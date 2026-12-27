@@ -77,7 +77,12 @@ def main():
     infra = {f: measure(UP / f, n) for f, n in INFRA.items()}
     core = {p.name: measure(p, None) for p in sorted(OURS.glob("*.py"))}
     compat = {p.name: measure(p, None) for p in sorted((OURS / "compat").glob("*.py"))}
-    out = {"upstream_matched": {"files": up, "total": total(up)},
+    import subprocess
+    root = Path(__file__).resolve().parents[2]
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
+    dirty = bool(subprocess.run(["git", "status", "--porcelain", "src"], cwd=root, capture_output=True,
+                                text=True).stdout.strip())
+    out = {"commit": commit, "src_dirty": dirty, "upstream_ref": "v2.1.0", "upstream_matched": {"files": up, "total": total(up)},
            "upstream_axes_infrastructure": {"files": infra, "total": total(infra)},
            "sindy_core": {"files": core, "total": total(core)},
            "sindy_compat": {"files": compat, "total": total(compat)}}
