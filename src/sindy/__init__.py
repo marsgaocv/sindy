@@ -5,20 +5,23 @@
     print(model.equations())
     future = model.forecast(x0, steps=100)
 """
-from .differentiation import FiniteDifference, SmoothedFiniteDifference, finite_difference
+from .controls import interpolate as interpolate_control
+from .differentiation import (FiniteDifference, SavitzkyGolay, SmoothedFiniteDifference,
+                              finite_difference)
 from .io import load, save
-from .libraries import Custom, Fourier, FunctionLibrary, Polynomial
-from .model import FitStatus, NotFittedError, SINDy, fit, r2_score, rmse
+from .libraries import Custom, Fourier, FunctionLibrary, Polynomial, Subset, Tensor
+from .model import DiscreteSINDy, FitStatus, NotFittedError, SINDy, fit, r2_score, rmse
 from .optimizers import SR3, STLSQ, ConvergenceWarning, Lasso, SolverStatus
-from .simulate import Forecast, RolloutStatus, simulate
+from .simulate import BatchForecast, Forecast, RolloutStatus, simulate
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.2.0.dev0"
 
 __all__ = [
-    "SINDy", "fit", "load", "save", "simulate",
-    "Polynomial", "Fourier", "Custom", "FunctionLibrary",
+    "SINDy", "DiscreteSINDy", "fit", "load", "save", "simulate",
+    "Polynomial", "Fourier", "Custom", "FunctionLibrary", "Tensor", "Subset",
     "STLSQ", "SR3", "Lasso",
-    "FiniteDifference", "SmoothedFiniteDifference", "finite_difference",
-    "Forecast", "FitStatus", "SolverStatus", "RolloutStatus", "NotFittedError", "ConvergenceWarning",
-    "r2_score", "rmse", "__version__",
+    "FiniteDifference", "SmoothedFiniteDifference", "SavitzkyGolay", "finite_difference",
+    "interpolate_control",
+    "Forecast", "BatchForecast", "FitStatus", "SolverStatus", "RolloutStatus", "NotFittedError",
+    "ConvergenceWarning", "r2_score", "rmse", "__version__",
 ]

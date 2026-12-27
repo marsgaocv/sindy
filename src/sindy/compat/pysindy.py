@@ -4,16 +4,22 @@
     model = ps.SINDy(feature_library=ps.PolynomialLibrary(3), optimizer=ps.STLSQ(threshold=0.1))
     model.fit(X, t=dt); model.print()
 
-Covered: SINDy fit / predict / simulate / score / coefficients / equations / print /
-get_feature_names / complexity; PolynomialLibrary, FourierLibrary, CustomLibrary,
-IdentityLibrary, `+`; STLSQ, SR3, WrappedOptimizer(sklearn Lasso); FiniteDifference,
-SmoothedFiniteDifference. Everything else raises an error naming its capability ID.
+Covered: SINDy and DiscreteSINDy fit / predict / simulate / score / coefficients / equations /
+print / get_feature_names / complexity, with controls `u` and multiple trajectories;
+PolynomialLibrary, FourierLibrary, CustomLibrary, IdentityLibrary, `+`, `*` / TensoredLibrary,
+GeneralizedLibrary; STLSQ, SR3, WrappedOptimizer(sklearn Lasso); FiniteDifference (uniform and
+non-uniform t), SmoothedFiniteDifference, SINDyDerivative(kind="savitzky_golay").
+Everything else raises an error naming its capability ID.
 
 Documented differences from PySINDy 2.1.0:
 * arrays are plain float64 ndarrays (no AxesArray, UTL-01);
 * `simulate` never truncates silently: on integrator failure it warns and pads with NaN;
 * SINDy-v1 keywords raise TypeError with the v2 replacement (Q-03);
-* no scikit-learn estimator API (get_params / clone / GridSearchCV, Q-04, INT-03).
+* no scikit-learn estimator API (get_params / clone / GridSearchCV, Q-04, INT-03);
+* GeneralizedLibrary applies `exclude_libraries` to tensored libraries consistently in
+  transform and names (upstream drops only their names, LD-C3).
+Kept for parity although the native API differs: `simulate` with sampled controls interpolates
+by cubic spline with extrapolation and drops the last time point with a warning (CTL-05).
 """
 from __future__ import annotations
 
@@ -25,12 +31,13 @@ import numpy as np
 from .. import differentiation as _d
 from .. import libraries as _l
 from .. import optimizers as _o
-from ..model import NotFittedError, SINDy as _SINDy, r2_score
+from ..model import DiscreteSINDy as _DiscreteSINDy, NotFittedError, SINDy as _SINDy, r2_score
 from ..simulate import simulate as _simulate
 
-__all__ = ["SINDy", "PolynomialLibrary", "FourierLibrary", "CustomLibrary", "IdentityLibrary",
-           "GeneralizedLibrary", "ConcatLibrary", "STLSQ", "SR3", "WrappedOptimizer",
-           "FiniteDifference", "SmoothedFiniteDifference"]
+__all__ = ["SINDy", "DiscreteSINDy", "PolynomialLibrary", "FourierLibrary", "CustomLibrary",
+           "IdentityLibrary", "GeneralizedLibrary", "ConcatLibrary", "TensoredLibrary", "STLSQ",
+           "SR3", "WrappedOptimizer", "FiniteDifference", "SmoothedFiniteDifference",
+           "SINDyDerivative"]
 
 
 def _nyi(cap, what):
@@ -47,11 +54,11 @@ def _no_verbose(cls, verbose):
 # Upstream v2.1.0 public names this layer does not provide, with their capability rows.
 _UNAVAILABLE = {
     "AxesArray": "UTL-01", "BaseDifferentiation": "DIF-01", "BaseOptimizer": "OPT-01",
-    "ConstrainedSR3": "OPT-17", "DiscreteSINDy": "DSC-01", "EnsembleOptimizer": "ENS-01",
+    "ConstrainedSR3": "OPT-17", "EnsembleOptimizer": "ENS-01",
     "FROLS": "OPT-24", "MIOSR": "OPT-25", "PDELibrary": "PDE-01", "ParameterizedLibrary": "LIB-17",
-    "SBR": "OPT-26", "SINDyDerivative": "DIF-11", "SINDyPI": "IMP-02", "SINDyPILibrary": "IMP-01",
+    "SBR": "OPT-26", "SINDyPI": "IMP-02", "SINDyPILibrary": "IMP-01",
     "SSR": "OPT-23", "SpectralDerivative": "DIF-10", "StableLinearSR3": "OPT-19",
-    "TensoredLibrary": "LIB-04", "TrappingSR3": "OPT-20", "WeakPDELibrary": "PDE-08",
+    "TrappingSR3": "OPT-20", "WeakPDELibrary": "PDE-08",
 }
 
 
@@ -109,9 +116,12 @@ class _Lib:
         return ConcatLibrary([self, other])
 
     def __mul__(self, other):
-        raise _nyi("LIB-04", "tensored libraries (lib1 * lib2, TensoredLibrary)")
+        if isinstance(self, TensoredLibrary):
+            return TensoredLibrary(self.libraries + [other])
+        return TensoredLibrary([self, other])
 
-    __rmul__ = __mul__
+    def __rmul__(self, other):
+        return TensoredLibrary([self, other])
 
 
 def _first(x):
@@ -157,13 +167,80 @@ class ConcatLibrary(_Lib):
         self.native = _l.Concat(tuple(_native_lib(lib) for lib in self.libraries))
 
 
-def GeneralizedLibrary(libraries, tensor_array=None, inputs_per_library=None,  # noqa: N802
-                       exclude_libraries=()):
-    """Only the concatenation case maps today (LIB-05); tensoring is LIB-04 (M4)."""
-    if tensor_array is not None or inputs_per_library is not None or list(exclude_libraries):
-        raise _nyi("LIB-04/LIB-05", "GeneralizedLibrary with tensor_array, inputs_per_library "
-                   "or exclude_libraries")
-    return ConcatLibrary(libraries)
+def _unique(seq):
+    return list(dict.fromkeys(int(i) for i in seq))
+
+
+def _on(lib, inputs):
+    native = _native_lib(lib)
+    return native if inputs is None else native.on(_unique(inputs))
+
+
+class TensoredLibrary(_Lib):
+    """Row-wise products of the libraries' features (LIB-04); `inputs_per_library[i]` selects
+    the input columns of library i (duplicates removed, order kept, as upstream)."""
+
+    def __init__(self, libraries, inputs_per_library=None):
+        self.libraries = list(libraries)
+        self.inputs_per_library = inputs_per_library
+        if len(self.libraries) < 2:
+            raise ValueError("TensoredLibrary needs at least two libraries")
+        if inputs_per_library is not None and len(inputs_per_library) != len(self.libraries):
+            raise ValueError("inputs_per_library needs one entry per library")
+        ins = inputs_per_library or [None] * len(self.libraries)
+        self.native = _l.Tensor(tuple(_on(lib, i) for lib, i in zip(self.libraries, ins)))
+
+    def _set_inputs_per_library(self, inputs_per_library):
+        self.__init__(self.libraries, inputs_per_library)
+
+
+class GeneralizedLibrary(_Lib):
+    """Concatenation of libraries on input subsets plus selected tensor products (LIB-05),
+    built from native `+`, `*` and `on`. Validation messages follow upstream."""
+
+    def __init__(self, libraries, tensor_array=None, inputs_per_library=None,
+                 exclude_libraries=()):
+        libraries = list(libraries)
+        if not libraries:
+            raise ValueError("Empty or nonsensical library list passed to this library.")
+        if inputs_per_library is not None:
+            if len(inputs_per_library) != len(libraries):
+                raise ValueError("If specifying different inputs for each library, then first "
+                                 "dimension of inputs_per_library must be equal to the number "
+                                 "of libraries being used.")
+            if isinstance(inputs_per_library, np.ndarray):
+                warnings.warn("inputs_per_library should no longer be passed as a numpy array",
+                              UserWarning)
+                inputs_per_library = [list(row) for row in inputs_per_library]
+            if any(i < 0 for inputs in inputs_per_library for i in inputs):
+                raise ValueError("The inputs_per_library parameter must be a numpy array of "
+                                 "integers with values between 0 and len(input_variables) - 1.")
+        if tensor_array is not None:
+            ta = np.asarray(tensor_array)
+            if ta.ndim != 2:
+                raise ValueError("Tensor product array should be 2D list.")
+            if ta.shape[-1] != len(libraries):
+                raise ValueError("If specifying tensor products between libraries, then last "
+                                 "dimension of tensor_array must be equal to the number of "
+                                 "libraries being used.")
+            if np.any(ta > 1) or np.any(ta < 0):
+                raise ValueError("The tensor_array parameter must be a numpy array of booleans, "
+                                 "so values must be either 0 or 1.")
+            if np.any(ta.sum(axis=1) < 2):
+                raise ValueError("If specifying libraries to tensor together, must specify at "
+                                 "least two libraries (there should be at least two entries "
+                                 "with value 1 in the tensor_array).")
+        self.libraries, self.tensor_array = libraries, tensor_array
+        self.inputs_per_library = inputs_per_library
+        self.exclude_libraries = list(exclude_libraries)
+        ins = inputs_per_library or [None] * len(libraries)
+        parts = [_on(lib, i) for lib, i in zip(libraries, ins)]
+        for row in ([] if tensor_array is None else np.asarray(tensor_array)):
+            parts.append(_l.Tensor(tuple(parts[j] for j in np.flatnonzero(row))))
+        keep = [p for k, p in enumerate(parts) if k not in self.exclude_libraries]
+        if not keep:
+            raise ValueError("exclude_libraries removes every library")
+        self.native = keep[0] if len(keep) == 1 else _l.Concat(tuple(keep))
 
 
 def _native_lib(lib):
@@ -285,10 +362,12 @@ def _native_opt(opt):
 
 # ----------------------------------------------------------------------------- differentiation
 def _dt_of(t, n):
+    """Scalar step, or the validated sample times (uniform or not; DAT-03, DIF-04)."""
     if np.ndim(t) == 0:
         return float(t)
-    from .._validate import time_step
-    return time_step(n, t=t)
+    from .._validate import sample_times
+    h, tt = sample_times(n, t=t)
+    return h if h is not None else tt
 
 
 class FiniteDifference:
@@ -334,6 +413,27 @@ class SmoothedFiniteDifference(FiniteDifference):
                 raise _nyi("DIF-09", f"savgol_filter options {sorted(kws)}")
 
 
+class SINDyDerivative(FiniteDifference):
+    """`derivative`-package methods (DIF-11). Native: kind="savitzky_golay" (DIF-13), which does
+    not smooth the state (the `derivative` package returns x unchanged), so save_smooth has no
+    effect. Other kinds raise NotImplementedError naming their capability."""
+    _KINDS = {"spline": "DIF-14", "trend_filtered": "DIF-15", "kalman": "DIF-16",
+              "finite_difference": "DIF-11", "spectral": "DIF-10"}
+
+    def __init__(self, axis=0, save_smooth=True, **kwargs):
+        self.axis, self.save_smooth, self.kwargs = axis, save_smooth, dict(kwargs)
+        kind = self.kwargs.get("kind")
+        if kind != "savitzky_golay":
+            raise _nyi(self._KINDS.get(kind, "DIF-11"), f"SINDyDerivative(kind={kind!r})")
+        if axis not in (0, -2):
+            raise _nyi("DAT-09", f"SINDyDerivative(axis={axis}) on (T, D) data")
+        extra = set(self.kwargs) - {"kind", "left", "right", "order", "iwindow"}
+        if extra:
+            raise _nyi("DIF-13", f"savitzky_golay options {sorted(extra)}")
+        self.native = _d.SavitzkyGolay(self.kwargs["left"], self.kwargs["right"],
+                                       self.kwargs["order"], self.kwargs.get("iwindow", False))
+
+
 def _native_diff(d):
     if d is None:
         return FiniteDifference(axis=-2)
@@ -342,36 +442,56 @@ def _native_diff(d):
     raise _nyi("DIF-11", f"differentiation method of type {type(d).__name__}")
 
 
-# ----------------------------------------------------------------------------- model
-class SINDy:
-    def __init__(self, optimizer=None, feature_library=None, differentiation_method=None, **kw):
-        _v1("SINDy", kw, {"feature_names": "pass feature_names to fit()",
-                          "t_default": "t is required in fit()",
-                          "discrete_time": "use DiscreteSINDy (FEATURE_MATRIX DSC-01, M4)"})
-        self.optimizer = _native_opt(optimizer)
-        self.feature_library = PolynomialLibrary() if feature_library is None else feature_library
-        self.differentiation_method = _native_diff(differentiation_method)
-        self._model = None
-
-    def fit(self, x, t, x_dot=None, u=None, feature_names=None, **kw):
-        _v1("SINDy.fit", kw, {"multiple_trajectories": "pass a list of trajectories",
-                              "unbias": "set unbias on the optimizer",
-                              "quiet": "removed", "ensemble": "use EnsembleOptimizer (ENS-01, M5)"})
-        if u is not None:
-            raise _nyi("CTL-01", "control inputs u")
-        multi = isinstance(x, (list, tuple))
-        xs = list(x) if multi else [x]
-        xs = [np.asarray(xi, dtype=np.float64) for xi in xs]
-        xs = [xi[:, None] if xi.ndim == 1 else xi for xi in xs]
-        if multi:
-            ts = list(t) if isinstance(t, (list, tuple)) else [t] * len(xs)
+def _coerce_u(u, x):
+    """Control coercion of PySINDy 2.1.0 (CTL-02): 1-D u of length n_samples → (n, 1); a scalar
+    or a vector of controls is broadcast over time; then the sample counts must agree."""
+    u = np.asarray(u, dtype=np.float64)
+    n = x.shape[0]
+    if u.ndim != x.ndim:
+        if u.size % n == 0 and u.size:
+            u = u.reshape(n, -1)
         else:
-            ts = [t]
-        dts = [_dt_of(ti, xi.shape[0]) for ti, xi in zip(ts, xs)]
-        lib = _native_lib(self.feature_library)
-        self._model = _SINDy(lib, self.optimizer.native, self.differentiation_method.native)
-        self._model.fit(xs if multi else xs[0], dt=dts if multi else dts[0],
-                        x_dot=x_dot, feature_names=feature_names)
+            try:
+                u = np.broadcast_to(u.reshape(1, -1), (n, u.size)).copy()
+            except ValueError as e:
+                raise ValueError("Could not reshape control input to match the input data.") from e
+    if u.shape[0] != n:
+        raise ValueError(f"control variables u must have same number of time points as x. u has "
+                         f"{u.shape[0]} time points and x has {n} time points")
+    return u
+
+
+def _split_names(feature_names, d, n_u):
+    if feature_names is None:
+        return None, None
+    names = list(feature_names)
+    if len(names) != d + n_u:
+        raise ValueError(f"feature_names has {len(names)} entries for {d} states and {n_u} "
+                         "controls")
+    return names[:d], (names[d:] or None)
+
+
+# ----------------------------------------------------------------------------- model
+def _as_list(x):
+    multi = isinstance(x, (list, tuple))
+    xs = [np.asarray(xi, dtype=np.float64) for xi in (x if multi else [x])]
+    return [xi[:, None] if xi.ndim == 1 else xi for xi in xs], multi
+
+
+def _per(v, n, multi):
+    if v is None:
+        return [None] * n
+    return list(v) if multi else [v]
+
+
+class _Base:
+    def _m(self):
+        if self._model is None:
+            raise NotFittedError(f"This {type(self).__name__} instance is not fitted yet. "
+                                 "Call 'fit' first.")
+        return self._model
+
+    def _after_fit(self, xs, n_u):
         m = self._model
         self.optimizer.coef_ = m.coefficients.T
         self.optimizer.ind_ = m.support.T
@@ -380,23 +500,28 @@ class SINDy:
         if isinstance(self.optimizer, STLSQ) and not np.all(np.any(m.support, axis=0)):
             warnings.warn(f"Sparsity parameter is too big ({self.optimizer.threshold}) and "
                           "eliminated all coefficients")
-        self.feature_library.fit(xs[0]) if isinstance(self.feature_library, _Lib) else None
-        self.feature_names = m.feature_names
-        self.n_features_in_ = xs[0].shape[1]
+        if isinstance(self.feature_library, _Lib):
+            self.feature_library.fit(xs[0] if not n_u else np.ones((1, xs[0].shape[1] + n_u)))
+        self.feature_names = m.feature_names + m.control_names
+        self.n_features_in_ = xs[0].shape[1] + n_u
         self.n_output_features_ = len(m.terms)
-        self.n_control_features_ = 0
-        return self
+        self.n_control_features_ = n_u
 
-    def _m(self):
-        if self._model is None:
-            raise NotFittedError("This SINDy instance is not fitted yet. Call 'fit' first.")
-        return self._model
+    def _controls(self, u, xs, multi):
+        if u is None:
+            return None, 0
+        us = [_coerce_u(ui, xi) for ui, xi in zip(_per(u, len(xs), multi), xs)]
+        return (us if multi else us[0]), us[0].shape[1]
 
-    def predict(self, x, u=None):
-        if u is not None:
-            warnings.warn("Control variables u were ignored because control variables were "
-                          "not used when the model was fit")
-        return self._m().predict_derivative(x)
+    def _pred_u(self, x, u):
+        if self.n_control_features_ == 0:
+            if u is not None:
+                warnings.warn("Control variables u were ignored because control variables were "
+                              "not used when the model was fit")
+            return None
+        if u is None:
+            raise TypeError("Model was fit using control variables, so u is required")
+        return u
 
     def coefficients(self):
         return self._m().coefficients.T
@@ -407,33 +532,72 @@ class SINDy:
     def equations(self, precision=3):
         return self._m().equations(precision)
 
+    @property
+    def complexity(self):
+        return self._m().complexity
+
+
+class SINDy(_Base):
+    def __init__(self, optimizer=None, feature_library=None, differentiation_method=None, **kw):
+        _v1("SINDy", kw, {"feature_names": "pass feature_names to fit()",
+                          "t_default": "t is required in fit()",
+                          "discrete_time": "use DiscreteSINDy (FEATURE_MATRIX DSC-01)"})
+        self.optimizer = _native_opt(optimizer)
+        self.feature_library = PolynomialLibrary() if feature_library is None else feature_library
+        self.differentiation_method = _native_diff(differentiation_method)
+        self._model = None
+
+    def fit(self, x, t, x_dot=None, u=None, feature_names=None, **kw):
+        _v1("SINDy.fit", kw, {"multiple_trajectories": "pass a list of trajectories",
+                              "unbias": "set unbias on the optimizer",
+                              "quiet": "removed", "ensemble": "use EnsembleOptimizer (ENS-01, M5)"})
+        xs, multi = _as_list(x)
+        ts = (list(t) if isinstance(t, (list, tuple)) else [t] * len(xs)) if multi else [t]
+        times = [_dt_of(ti, xi.shape[0]) for ti, xi in zip(ts, xs)]
+        us, n_u = self._controls(u, xs, multi)
+        names, cnames = _split_names(feature_names, xs[0].shape[1], n_u)
+        lib = _native_lib(self.feature_library)
+        self._model = _SINDy(lib, self.optimizer.native, self.differentiation_method.native)
+        kw = {"dt": times} if all(np.ndim(h) == 0 for h in times) else \
+            {"t": [h if np.ndim(h) else h * np.arange(xi.shape[0]) for h, xi in zip(times, xs)]}
+        if not multi:
+            kw = {k: v[0] for k, v in kw.items()}
+        self._model.fit(xs if multi else xs[0], x_dot=x_dot, feature_names=names, u=us,
+                        control_names=cnames, **kw)
+        self._after_fit(xs, n_u)
+        return self
+
+    def predict(self, x, u=None):
+        u = self._pred_u(x, u)
+        if u is None:
+            return self._m().predict_derivative(x)
+        if isinstance(x, (list, tuple)):
+            return [self._m().predict_derivative(xi, u=_coerce_u(ui, np.asarray(xi)))
+                    for xi, ui in zip(x, u)]
+        return self._m().predict_derivative(x, u=_coerce_u(u, np.asarray(x).reshape(len(x), -1)))
+
     def print(self, lhs=None, precision=3, **kwargs):
         names = lhs if lhs is not None else [f"({n})'" for n in self._m().feature_names]
         for name, eq in zip(names, self.equations(precision)):
             print(f"{name} = {eq}", **kwargs)
 
-    @property
-    def complexity(self):
-        return self._m().complexity
-
     def score(self, x, t, x_dot=None, u=None, metric=r2_score, **metric_kws):
         """PySINDy semantics: predict on the raw state, target from the differentiation method
         (which may smooth) or x_dot; rows with NaN are dropped (CA-5.15 is reproduced)."""
-        if u is not None:
-            raise _nyi("CTL-01", "control inputs u")
         if isinstance(x, (list, tuple)):
             ts = t if isinstance(t, (list, tuple)) else [t] * len(x)
             xds = x_dot if x_dot is not None else [None] * len(x)
-            pairs = [self._score_parts(xi, ti, xdi) for xi, ti, xdi in zip(x, ts, xds)]
+            us = u if u is not None else [None] * len(x)
+            pairs = [self._score_parts(xi, ti, xdi, ui) for xi, ti, xdi, ui in zip(x, ts, xds, us)]
             yt, yp = np.vstack([p[0] for p in pairs]), np.vstack([p[1] for p in pairs])
         else:
-            yt, yp = self._score_parts(x, t, x_dot)
+            yt, yp = self._score_parts(x, t, x_dot, u)
         return metric(yt, yp, **metric_kws)
 
-    def _score_parts(self, x, t, x_dot):
+    def _score_parts(self, x, t, x_dot, u):
         x = np.asarray(x, dtype=np.float64)
         x = x[:, None] if x.ndim == 1 else x
-        pred = self.predict(x)
+        pred = self.predict(x, u)
         xd = np.asarray(x_dot, dtype=np.float64).reshape(len(x), -1) if x_dot is not None else \
             self.differentiation_method._apply(x, t)[0]
         keep = np.all(np.isfinite(xd), axis=1) & np.all(np.isfinite(pred), axis=1)
@@ -441,13 +605,32 @@ class SINDy:
 
     def simulate(self, x0, t, u=None, integrator="solve_ivp", interpolator=None,
                  integrator_kws=None, interpolator_kws=None):
-        """States at every time in t, row 0 = x0 (PySINDy layout). Failure → warning + NaN rows."""
+        """States at every time in t, row 0 = x0 (PySINDy layout). Failure → warning + NaN rows.
+        With sampled controls (not callable) the upstream policy is kept: cubic interp1d with
+        extrapolation (or interpolator(t, u, **interpolator_kws)) and the last time dropped."""
         m = self._m()
-        if u is not None:
-            raise _nyi("CTL-04/CTL-05", "simulation with control inputs")
         if np.ndim(t) == 0:
             raise ValueError("For continuous time model, t must be an array of time points at "
                              "which to simulate")
+        t = np.asarray(t, dtype=np.float64)
+        u_fun = None
+        if u is None or self.n_control_features_ == 0:
+            if u is not None:
+                warnings.warn("Control variables u were ignored because control variables were "
+                              "not used when the model was fit")
+            if self.n_control_features_:
+                raise TypeError("Model was fit using control variables, so u is required")
+        elif callable(u):
+            u_fun = u
+        else:
+            if interpolator is None:
+                from scipy.interpolate import interp1d
+                u_fun = interp1d(t, u, axis=0, kind="cubic", fill_value="extrapolate")
+            else:
+                u_fun = interpolator(t, u, **(interpolator_kws or {}))
+            t = t[:-1]
+            warnings.warn("Last time point dropped in simulation because interpolation of "
+                          "control input was used. To avoid this, pass in a callable for u.")
         if integrator == "odeint":
             # SIM-02: mapped onto LSODA; odeint's rtol/atol are honoured, other odeint options
             # are refused (default tolerances 1.49012e-8 as scipy odeint).
@@ -467,11 +650,82 @@ class SINDy:
         else:
             raise ValueError("Integrator not supported, exiting")
         method = kws.pop("method", "RK45")
-        f = _simulate(m.rhs(), x0, t, method=method, **kws)
+        rhs = m.rhs() if u_fun is None else \
+            m.rhs(u=lambda tt: np.asarray(u_fun(tt), dtype=np.float64).reshape(-1))
+        f = _simulate(rhs, x0, t, method=method, **kws)
         if not f.status.ok:
             warnings.warn(f"simulation failed: {f.status.message}; rows after "
                           f"t={f.status.t_last_valid} are NaN")
         return f.states
+
+
+class DiscreteSINDy(_Base):
+    """PySINDy 2.1.0 DiscreteSINDy (DSC-01..05, PRT-03): fit(x, t, x_next=None, u=None,
+    feature_names=None) with `t` validated-as-present but unused, simulate(x0, t: int, u,
+    stop_condition) with row 0 = x0, score(x, t, u, x_next, metric) in upstream order."""
+
+    def __init__(self, optimizer=None, feature_library=None):
+        self.optimizer = _native_opt(optimizer)
+        self.feature_library = PolynomialLibrary() if feature_library is None else feature_library
+        self._model = None
+
+    def fit(self, x, t=None, x_next=None, u=None, feature_names=None):
+        xs, multi = _as_list(x)
+        us, n_u = self._controls(u, xs, multi)
+        names, cnames = _split_names(feature_names, xs[0].shape[1], n_u)
+        nx = None if x_next is None else (
+            [np.asarray(v, dtype=np.float64).reshape(len(v), -1) for v in x_next] if multi
+            else np.asarray(x_next, dtype=np.float64).reshape(len(x_next), -1))
+        self._model = _DiscreteSINDy(_native_lib(self.feature_library), self.optimizer.native)
+        self._model.fit(xs if multi else xs[0], x_next=nx, feature_names=names, u=us,
+                        control_names=cnames)
+        self._after_fit(xs, n_u)
+        return self
+
+    def predict(self, x, u=None):
+        u = self._pred_u(x, u)
+        if u is None:
+            return self._m().predict_next(x)
+        if isinstance(x, (list, tuple)):
+            return [self._m().predict_next(xi, u=_coerce_u(ui, np.asarray(xi)))
+                    for xi, ui in zip(x, u)]
+        return self._m().predict_next(x, u=_coerce_u(u, np.asarray(x).reshape(len(x), -1)))
+
+    def print(self, precision=3, **kwargs):
+        for n, eq in zip(self._m().feature_names, self.equations(precision)):
+            print(f"({n})[k+1] = {eq}", **kwargs)
+
+    def score(self, x, t=None, u=None, x_next=None, metric=r2_score, **metric_kws):
+        xs, multi = _as_list(x)
+        us = _per(u, len(xs), multi)
+        nxs = _per(x_next, len(xs), multi)
+        yt, yp = [], []
+        for xi, ui, ni in zip(xs, us, nxs):
+            pred = self.predict(xi, ui)
+            if ni is None:
+                yt.append(xi[1:]); yp.append(pred[:-1])
+            else:
+                yt.append(np.asarray(ni, dtype=np.float64).reshape(len(ni), -1)); yp.append(pred)
+        return metric(np.vstack(yt), np.vstack(yp), **metric_kws)
+
+    def simulate(self, x0, t, u=None, stop_condition=None):
+        """t: number of rows to return (row 0 = x0); u[i-1] drives step i; with a stop
+        condition the rows up to and including the stopping state are returned."""
+        m = self._m()
+        if u is None and self.n_control_features_ > 0:
+            raise TypeError("Model was fit using control variables, so u is required")
+        if isinstance(t, bool) or not isinstance(t, (int, np.integer)) or t <= 0:
+            raise ValueError(" t must be an integer")
+        if t == 1:
+            return np.asarray(x0, dtype=np.float64).reshape(1, -1)
+        if u is not None and self.n_control_features_ == 0:
+            warnings.warn("Control variables u were ignored because control variables were "
+                          "not used when the model was fit")
+            u = None
+        uu = None if u is None else np.asarray(u, dtype=np.float64).reshape(len(u), -1)[:t - 1]
+        f = m.forecast(np.asarray(x0, dtype=np.float64).ravel(), int(t) - 1, u=uu,
+                       include_initial=True, stop=stop_condition)
+        return f.states[:f.status.n_valid] if stop_condition is not None else f.states
 
 
 # ----------------------------------------------------------------------------- utils (UTL-09)

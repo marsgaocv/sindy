@@ -148,3 +148,119 @@ def simulate(rhs, x0, t, method: str = "LSODA", rtol: float = 1e-12, atol: float
     status = RolloutStatus(ok=n_valid == t.size and not msg, message=msg or "success",
                            t_last_valid=float(t[n_valid - 1]), n_valid=n_valid, nfev=nfev)
     return Forecast(t, states, status)
+
+
+@dataclass(frozen=True)
+class BatchForecast:
+    """Forecasts of M members on one common time grid."""
+    t: np.ndarray                   # (K,)
+    states: np.ndarray              # (M, K, D); NaN after each member's failure
+    status: tuple                   # M RolloutStatus
+
+    @property
+    def ok(self) -> bool:
+        return all(s.ok for s in self.status)
+
+    def __len__(self) -> int:
+        return self.states.shape[0]
+
+    def __getitem__(self, m: int) -> Forecast:
+        return Forecast(self.t, self.states[m], self.status[m])
+
+
+def _finish(states, t, nfev, msgs):
+    """Per-member status for a (M, K, D) rollout; rows after the first invalid one are NaN."""
+    out = []
+    for m in range(states.shape[0]):
+        finite = np.all(np.isfinite(states[m]), axis=1)
+        n_valid = int(np.argmin(finite)) if not finite.all() else t.size
+        states[m, n_valid:] = np.nan
+        msg = msgs[m] or ("" if n_valid == t.size else f"non-finite state at t={t[n_valid]:.6g}")
+        out.append(RolloutStatus(ok=n_valid == t.size and not msg, message=msg or "success",
+                                 t_last_valid=float(t[n_valid - 1]), n_valid=n_valid,
+                                 nfev=int(nfev)))
+    return tuple(out)
+
+
+def _check_batch(x0, t, max_abs):
+    t = _times(t)
+    x0 = np.atleast_2d(np.asarray(x0, dtype=np.float64))
+    if x0.ndim != 2 or not np.all(np.isfinite(x0)):
+        raise ValueError("initial states must be a finite (M, D) array")
+    if np.max(np.abs(x0), initial=0.0) > max_abs:
+        raise ValueError(f"|x0| exceeds max_abs={max_abs:.3g}")
+    return x0, t
+
+
+def rk4_batch(rhs, x0, t, max_abs: float = 1e10) -> BatchForecast:
+    """Fixed-step RK4 for M members at once: rhs(t, X) maps (M, D) states to (M, D) derivatives
+    row by row. Each member stops (NaN from then on) at its first non-finite state or when
+    |x|_inf > max_abs; other members are unaffected (rows never mix)."""
+    x0, t = _check_batch(x0, t, max_abs)
+    m = x0.shape[0]
+    x = np.full((m, t.size, x0.shape[1]), np.nan)
+    x[:, 0] = x0
+    msgs = [""] * m
+    alive = np.ones(m, dtype=bool)
+    with np.errstate(over="ignore", invalid="ignore"):
+        for k in range(t.size - 1):
+            h = t[k + 1] - t[k]
+            tk, xk = t[k], x[:, k]
+            k1 = rhs(tk, xk)
+            k2 = rhs(tk + h / 2, xk + h / 2 * k1)
+            k3 = rhs(tk + h / 2, xk + h / 2 * k2)
+            k4 = rhs(tk + h, xk + h * k3)
+            nxt = xk + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+            bad = alive & ~(np.all(np.isfinite(nxt), axis=1) &
+                            (np.max(np.abs(nxt), axis=1) <= max_abs))
+            for i in np.flatnonzero(bad):
+                msgs[i] = (f"non-finite state at t={t[k + 1]:.6g}" if not np.all(np.isfinite(nxt[i]))
+                           else f"state left the bound |x| <= {max_abs:.3g} at t={t[k + 1]:.6g} "
+                                "(divergence)")
+            alive &= ~bad
+            nxt[~alive] = np.nan
+            x[:, k + 1] = nxt
+            if not alive.any():
+                break
+    return BatchForecast(t, x, _finish(x, t, 4 * (t.size - 1), msgs))
+
+
+def iterate(step, x0, steps: int, max_abs: float = 1e10, stop=None):
+    """Discrete-time rollout x_{k+1} = step(k, X_k) for M members ((M, D) arrays).
+
+    Returns (states (M, steps + 1, D) with row 0 = x0, statuses). A member stops at its first
+    non-finite state, when |x|_inf > max_abs, or when stop(x) is true for its new state (then
+    that state is kept and the status says why); later rows are NaN."""
+    if isinstance(steps, bool) or not isinstance(steps, (int, np.integer)) or steps < 1:
+        raise ValueError("steps must be a positive integer")
+    x0 = np.atleast_2d(np.asarray(x0, dtype=np.float64))
+    if not np.all(np.isfinite(x0)):
+        raise ValueError("initial states must be finite")
+    if np.max(np.abs(x0), initial=0.0) > max_abs:
+        raise ValueError(f"|x0| exceeds max_abs={max_abs:.3g}")
+    m = x0.shape[0]
+    x = np.full((m, steps + 1, x0.shape[1]), np.nan)
+    x[:, 0] = x0
+    alive = np.ones(m, dtype=bool)
+    msgs, n_valid = [""] * m, np.full(m, steps + 1)
+    with np.errstate(over="ignore", invalid="ignore"):
+        for k in range(steps):
+            nxt = np.asarray(step(k, x[:, k]), dtype=np.float64)
+            for i in np.flatnonzero(alive):
+                if not np.all(np.isfinite(nxt[i])) or np.max(np.abs(nxt[i])) > max_abs:
+                    msgs[i] = (f"non-finite state at step {k + 1}" if not np.all(np.isfinite(nxt[i]))
+                               else f"state left the bound |x| <= {max_abs:.3g} at step {k + 1} "
+                                    "(divergence)")
+                    alive[i], n_valid[i] = False, k + 1
+                elif stop is not None and stop(nxt[i]):
+                    x[i, k + 1] = nxt[i]
+                    msgs[i] = f"stop condition met at step {k + 1}"
+                    alive[i], n_valid[i] = False, k + 2
+            x[alive, k + 1] = nxt[alive]
+            if not alive.any():
+                break
+    status = tuple(RolloutStatus(ok=not msgs[i] or msgs[i].startswith("stop condition"),
+                                 message=msgs[i] or "success", t_last_valid=float(n_valid[i] - 1),
+                                 n_valid=int(n_valid[i]), nfev=int(min(n_valid[i], steps + 1) - 1))
+                   for i in range(m))
+    return x, status

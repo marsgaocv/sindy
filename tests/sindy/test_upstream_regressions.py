@@ -81,9 +81,13 @@ def test_bug0006_even_d_odd_order_refused():
 
 @_tested("BUG-0007")
 def test_bug0007_non_uniform_t_never_assumed_uniform():
+    # M3 refused irregular grids; M4 differentiates on the actual times. x0 = t, x1 = t²
+    # gives x0' = 1, x1' = 2 x0 exactly (3-point stencils are exact for quadratics on any grid);
+    # treating the grid as uniform would not.
     t = np.linspace(0, 1, 50) ** 2
-    with pytest.raises(NotImplementedError, match="irregular"):
-        sindy.fit(np.stack([t, t], 1), t=t)
+    m = sindy.SINDy(sindy.Polynomial(1), sindy.STLSQ(threshold=0.1)).fit(np.stack([t, t * t], 1), t=t)
+    np.testing.assert_allclose(m.coefficients, [[1, 0], [0, 2], [0, 0]], atol=1e-9)
+    assert m.dt is None and m.status.irregular == (0,)
 
 
 @_tested("BUG-0009")

@@ -1,20 +1,34 @@
-"""The fitted model: SINDy (continuous time, ODE).
+"""Fitted models: SINDy (continuous time) and DiscreteSINDy (discrete time), ODE.
 
-Pipeline: validate → differentiate within each trajectory → Θ = library(x_used) →
-drop rows without a derivative (boundary="drop") → optimizer.fit(Θ, Ẋ) → Ξ (P×D).
+Pipeline per trajectory (plan §6.2, PR-06): validate → form targets **within** the trajectory
+(derivatives for SINDy, next states for DiscreteSINDy) → Θᵢ = library([xᵢ, uᵢ]) → drop rows
+without a target (boundary="drop"). Then, by `mode`:
+  shared          one Ξ (P×D) fitted on the stacked rows (equal sample weights by default,
+                  weights="trajectories" gives every trajectory the same total weight);
+  independent     one Ξᵢ per trajectory, coefficients (B, P, D), each fitted exactly as a
+                  single-trajectory model would be;
+  shared_support  one support (P×D) common to all trajectories, coefficients (B, P, D)
+                  (group-thresholded STLSQ, `STLSQ.fit_group`).
+Inputs: one trajectory (T, D), a list of trajectories (lengths may differ), or a (B, T, D) array.
+Sampling per trajectory: a scalar dt or a strictly increasing time array (irregular allowed).
+Controls u: (T, n_u) per trajectory; the library acts on the columns [x, u].
 """
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import controls as _ctl
 from . import differentiation as _diff
 from . import libraries as _lib
 from . import optimizers as _opt
-from ._validate import as_states, names as _names, time_step, unsupported
-from .simulate import Forecast, RolloutStatus, simulate
+from ._validate import as_states, names as _names, sample_times
+from .simulate import BatchForecast, Forecast, RolloutStatus, iterate, rk4_batch, simulate
+
+MODES = ("shared", "independent", "shared_support")
+WEIGHTS = ("samples", "trajectories")
 
 
 class NotFittedError(ValueError, AttributeError):
@@ -23,22 +37,32 @@ class NotFittedError(ValueError, AttributeError):
 
 @dataclass(frozen=True)
 class FitStatus:
-    solver: _opt.SolverStatus
-    n_samples: int              # regression rows used
-    n_dropped: int              # rows without a derivative (boundary="drop"), not used
+    solver: _opt.SolverStatus   # the (first) optimizer status; see `solvers` for all
+    n_samples: int              # regression rows used (all trajectories)
+    n_dropped: int              # rows without a target (boundary="drop"), not used
     n_trajectories: int
-    derivatives_supplied: bool
+    derivatives_supplied: bool  # targets given (x_dot / x_next) instead of computed
     regressed_on_smoothed: bool
+    mode: str = "shared"
+    solvers: tuple = ()         # one SolverStatus (shared) or one per trajectory
+    weights: str = "samples"
+    group: dict | None = field(default=None, compare=False)   # shared_support diagnostics
+    irregular: tuple = ()       # indices of trajectories with irregular sampling
 
     @property
     def ok(self) -> bool:
-        return self.solver.ok
+        return all(s.ok for s in (self.solvers or (self.solver,)))
 
     def as_dict(self) -> dict:
+        g = None if self.group is None else {
+            "support": np.asarray(self.group["support"]).astype(int).tolist(),
+            "weak_members": [list(v) for v in self.group["weak_members"]]}
         return {"solver": self.solver.as_dict(), "n_samples": self.n_samples,
                 "n_dropped": self.n_dropped, "n_trajectories": self.n_trajectories,
                 "derivatives_supplied": self.derivatives_supplied,
-                "regressed_on_smoothed": self.regressed_on_smoothed}
+                "regressed_on_smoothed": self.regressed_on_smoothed, "mode": self.mode,
+                "solvers": [s.as_dict() for s in (self.solvers or (self.solver,))],
+                "weights": self.weights, "group": g, "irregular": list(self.irregular)}
 
 
 def r2_score(y_true, y_pred) -> float:
@@ -60,117 +84,217 @@ def rmse(a, b) -> float:
 
 def _is_multi(x) -> bool:
     """A list/tuple of arrays is a list of trajectories. A nested list of numbers is ambiguous
-    (one trajectory, or many tiny ones?) and is refused (PySINDy fails obscurely, BUG-0043)."""
-    if not isinstance(x, (list, tuple)):
-        return False
-    if not all(isinstance(xi, np.ndarray) for xi in x):
-        raise TypeError("a list/tuple is read as a list of trajectories and must contain arrays; "
-                        "for one trajectory pass np.asarray(x) with shape (T, D)")
-    return True
+    (one trajectory, or many tiny ones?) and is refused (PySINDy fails obscurely, BUG-0043).
+    A 3-D array is a batch (B, T, D)."""
+    if isinstance(x, (list, tuple)):
+        if not all(isinstance(xi, np.ndarray) for xi in x):
+            raise TypeError("a list/tuple is read as a list of trajectories and must contain "
+                            "arrays; for one trajectory pass np.asarray(x) with shape (T, D)")
+        return True
+    return isinstance(x, np.ndarray) and x.ndim == 3
 
 
-class SINDy:
-    """Sparse identification of nonlinear dynamics, continuous time.
+def _trajectories(x, name):
+    if _is_multi(x):
+        if len(x) == 0:
+            raise ValueError("no trajectories given")
+        return [as_states(xi, f"{name}[{i}]") for i, xi in enumerate(x)], True
+    return [as_states(x, name)], False
 
-    library, optimizer, differentiation: immutable configuration objects (or duck-typed
-    equivalents providing the same methods). Defaults: Polynomial(2), STLSQ(), FiniteDifference().
-    """
+
+def _per_trajectory(v, n, multi, name):
+    """Optional per-trajectory array argument (controls, targets, weights) as a list of n."""
+    if v is None:
+        return [None] * n
+    if multi:
+        if not (isinstance(v, (list, tuple)) or (isinstance(v, np.ndarray) and v.ndim >= 2)) \
+                or len(v) != n:
+            raise ValueError(f"{name} must have one array per trajectory ({n})")
+        return list(v)
+    if isinstance(v, (list, tuple)) and v and all(isinstance(e, np.ndarray) for e in v):
+        raise ValueError(f"{name} is a list of arrays but x is a single trajectory")
+    return [v]
+
+
+def _times(xs, dt, t, multi):
+    """Per-trajectory sampling: a float step (uniform) or a validated time array (irregular)."""
+    if dt is not None and t is not None:
+        raise ValueError("pass exactly one of dt or t")
+    if dt is None and t is None:
+        raise ValueError("the sampling interval is required: pass dt= or t= (PySINDy's "
+                         "silent default t=1 was removed upstream too)")
+    n = len(xs)
+    if dt is not None:
+        if np.ndim(dt) == 0:
+            dts = [dt] * n
+        elif multi and isinstance(dt, (list, tuple, np.ndarray)) and len(dt) == n:
+            dts = list(dt)
+        else:
+            raise ValueError("dt must be a scalar, or (for a list of trajectories) a list with "
+                             "one dt per trajectory; pass sample times as t=")
+        return [sample_times(xi.shape[0], dt=h)[0] for xi, h in zip(xs, dts)]
+    if multi and isinstance(t, (list, tuple)):
+        if len(t) != n:
+            raise ValueError("for a list of trajectories pass one t per trajectory")
+        ts = list(t)
+    elif multi and np.ndim(t) == 1 and len({xi.shape[0] for xi in xs}) == 1:
+        ts = [t] * n                       # one shared grid for equally long trajectories
+    elif multi:
+        raise ValueError("for a list of trajectories pass a scalar dt, a list with one dt or t "
+                         "per trajectory, or one time array shared by equally long trajectories")
+    else:
+        ts = [t]
+    out = []
+    for xi, ti in zip(xs, ts):
+        h, tt = sample_times(xi.shape[0], t=ti)
+        out.append(h if h is not None else tt)
+    return out
+
+
+def _controls(us, xs, multi):
+    """Validated controls (T_i, n_u) per trajectory, or None."""
+    if all(u is None for u in us):
+        return None, 0
+    if any(u is None for u in us):
+        raise ValueError("controls must be given for every trajectory or for none")
+    out = [as_states(u, f"u[{i}]" if multi else "u") for i, u in enumerate(us)]
+    n_u = out[0].shape[1]
+    for i, (u, x) in enumerate(zip(out, xs)):
+        if u.shape[1] != n_u:
+            raise ValueError("all trajectories must have the same number of control inputs")
+        if u.shape[0] != x.shape[0]:
+            raise ValueError(f"u{f'[{i}]' if multi else ''} has {u.shape[0]} samples, x has "
+                             f"{x.shape[0]}; controls are sampled with the states")
+    return out, n_u
+
+
+def _weights(sws, xs, multi):
+    if all(w is None for w in sws):
+        return None
+    out = []
+    for i, (w, x) in enumerate(zip(sws, xs)):
+        w = np.ones(x.shape[0]) if w is None else np.asarray(w, dtype=np.float64)
+        if w.shape != (x.shape[0],):
+            raise ValueError(f"sample_weight{f'[{i}]' if multi else ''} must have shape "
+                             f"({x.shape[0]},), got {w.shape}")
+        out.append(w)
+    return out
+
+
+def _is_member_list(u, m):
+    return (isinstance(u, (list, tuple)) and len(u) == m
+            and all(callable(v) or isinstance(v, np.ndarray) for v in u)) or \
+        (isinstance(u, np.ndarray) and u.ndim == 3)
+
+
+class _Model:
+    """Shared fitting, prediction and display; subclasses define the targets and forecasts."""
+    kind = ""
+    _lhs = "({})'"
 
     def __init__(self, library=None, optimizer=None, differentiation=None):
         self.library = _lib.Polynomial(2) if library is None else library
         self.optimizer = _opt.STLSQ() if optimizer is None else optimizer
-        self.differentiation = _diff.FiniteDifference() if differentiation is None else differentiation
+        self.differentiation = _diff.FiniteDifference() if differentiation is None \
+            else differentiation
         self._fit = None
-        self._rhs_cache = None
+        self._rhs_cache = {}
 
     # ------------------------------------------------------------------ fitting
-    def fit(self, x, dt=None, t=None, x_dot=None, feature_names=None, time_unit=None) -> "SINDy":
-        """Fit on one trajectory (T, D) or a list of trajectories (pooled `shared` mode).
-
-        Exactly one of dt (scalar, or one per trajectory) and t (sample times, or one array per
-        trajectory) is required. x_dot, if given, replaces numerical differentiation."""
-        xs = list(x) if _is_multi(x) else [x]
-        if not xs:
-            raise ValueError("no trajectories given")
-        xs = [as_states(xi, f"x[{i}]" if _is_multi(x) else "x") for i, xi in enumerate(xs)]
+    def _common(self, x, u, feature_names, control_names):
+        xs, multi = _trajectories(x, "x")
         d = xs[0].shape[1]
         if any(xi.shape[1] != d for xi in xs):
             raise ValueError("all trajectories must have the same number of state variables")
-        dts = self._resolve_dt(xs, dt, t, multi=_is_multi(x))
-        used, xds = self._derivatives(xs, dts, x_dot, multi=_is_multi(x))
+        us, n_u = _controls(_per_trajectory(u, len(xs), multi, "u"), xs, multi)
+        if control_names is not None and not n_u:
+            raise ValueError("control_names given without controls u")
         names = _names(feature_names, d)
-        thetas, targets, dropped = [], [], 0
-        for xu, xd in zip(used, xds):
-            keep = np.all(np.isfinite(xd), axis=1)
-            dropped += int(np.sum(~keep))
-            thetas.append(self.library.transform(xu)[keep])
-            targets.append(xd[keep])
-        theta, y = np.vstack(thetas), np.vstack(targets)
-        if theta.shape[0] == 0:
-            raise ValueError("no samples left after dropping boundary rows")
-        res = self.optimizer.fit(theta, y)
-        _opt.warn_if_not_converged(type(self.optimizer).__name__, res.status)
-        smoothed = x_dot is None and bool(getattr(self.differentiation, "regress_on_smoothed", False))
-        status = FitStatus(res.status, theta.shape[0], dropped, len(xs), x_dot is not None,
-                           smoothed)
-        self._fit = {
-            "coef": np.array(res.coef, dtype=np.float64), "support": np.array(res.support, bool),
-            "feature_names": names, "terms": self.library.terms(d),
-            "term_names": self.library.names(names), "dt": dts[0] if len(dts) == 1 else dts,
-            "time_unit": time_unit, "status": status, "n_state": d,
-        }
-        if self._fit["coef"].shape != (len(self._fit["terms"]), d):
+        cnames = _names(control_names, n_u, default="u") if n_u else []
+        if set(names) & set(cnames):
+            raise ValueError("state and control names must differ")
+        return xs, multi, us, names, cnames
+
+    def _fit_rows(self, thetas, targets, weights, *, n_state, mode, weights_mode, names,
+                  control_names, time, time_unit, n_dropped, supplied, smoothed, irregular):
+        """Optimizer call(s) on the per-trajectory rows; store the fitted state."""
+        if mode not in MODES:
+            raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
+        if weights_mode not in WEIGHTS:
+            raise ValueError(f"weights must be one of {WEIGHTS}, got {weights_mode!r}")
+        if weights_mode == "trajectories" and mode != "shared":
+            raise ValueError('weights="trajectories" applies to mode="shared" only')
+        if mode != "shared" and any(th.shape[0] == 0 for th in thetas):
+            raise ValueError("a trajectory has no samples left after dropping boundary rows")
+        b = len(thetas)
+        if weights_mode == "trajectories":
+            n_tot = sum(th.shape[0] for th in thetas)
+            base = weights or [np.ones(th.shape[0]) for th in thetas]
+            weights = [w * (n_tot / b) / max(th.shape[0], 1) for w, th in zip(base, thetas)]
+        opt_name = type(self.optimizer).__name__
+        group = None
+        if mode == "shared":
+            theta, y = np.vstack(thetas), np.vstack(targets)
+            if theta.shape[0] == 0:
+                raise ValueError("no samples left after dropping boundary rows")
+            res = [self.optimizer.fit(theta, y) if weights is None else
+                   self.optimizer.fit(theta, y, sample_weight=np.concatenate(weights))]
+            coef, support = res[0].coef, res[0].support
+        elif mode == "independent":
+            res = [self.optimizer.fit(th, y) if weights is None else
+                   self.optimizer.fit(th, y, sample_weight=w)
+                   for th, y, w in zip(thetas, targets, weights or [None] * b)]
+            coef, support = [r.coef for r in res], [r.support for r in res]
+        else:
+            if not hasattr(self.optimizer, "fit_group"):
+                raise NotImplementedError(
+                    f'mode="shared_support" needs a group-sparse optimizer and {opt_name} has '
+                    "none (STLSQ provides a group threshold; FEATURE_MATRIX PR-02).")
+            res, group = self.optimizer.fit_group(thetas, targets, weights)
+            coef, support = [r.coef for r in res], [r.support for r in res]
+        for r in res:
+            _opt.warn_if_not_converged(opt_name, r.status, stacklevel=4)
+        coef = np.array(coef, dtype=np.float64)
+        terms = self.library.terms(n_state + len(control_names))
+        if coef.shape[-2:] != (len(terms), n_state):
             raise RuntimeError("optimizer returned coefficients of the wrong shape")
-        self._rhs_cache = None
+        status = FitStatus(res[0].status, sum(th.shape[0] for th in thetas), n_dropped, b,
+                           supplied, smoothed, mode, tuple(r.status for r in res), weights_mode,
+                           group, tuple(irregular))
+        self._fit = {"coef": coef, "support": np.array(support, dtype=bool),
+                     "feature_names": names, "control_names": control_names, "terms": terms,
+                     "term_names": self.library.names(self._display_inputs(names, control_names)),
+                     "dt": time, "time_unit": time_unit, "status": status, "n_state": n_state,
+                     "n_control": len(control_names), "mode": mode}
+        self._rhs_cache = {}
         return self
 
-    def _derivatives(self, xs, dts, x_dot, multi):
-        """(states the library is evaluated on, derivative targets), one pair per trajectory."""
-        if x_dot is None:
-            pairs = [self.differentiation.apply(xi, h) for xi, h in zip(xs, dts)]
-            return [p[1] for p in pairs], [p[0] for p in pairs]
-        xds = list(x_dot) if multi else [x_dot]
-        if len(xds) != len(xs):
-            raise ValueError("x_dot must have one array per trajectory")
-        xds = [as_states(v, "x_dot") for v in xds]
-        for xi, v in zip(xs, xds):
-            if v.shape != xi.shape:
-                raise ValueError(f"x_dot shape {v.shape} does not match x shape {xi.shape}")
-        return xs, xds
-
-    @staticmethod
-    def _resolve_dt(xs, dt, t, multi):
-        n = len(xs)
-        if dt is not None and t is not None:
-            raise ValueError("pass exactly one of dt or t")
-        if dt is None and t is None:
-            raise ValueError("the sampling interval is required: pass dt= or t= (PySINDy's "
-                             "silent default t=1 was removed upstream too)")
-        if multi:
-            src = dt if dt is not None else t
-            if dt is not None and np.ndim(dt) == 0:
-                return [time_step(xi.shape[0], dt=dt) for xi in xs]
-            if not isinstance(src, (list, tuple)) or len(src) != n:
-                raise ValueError("for a list of trajectories pass a scalar dt, or a list with one "
-                                 "dt or t per trajectory")
-            return [time_step(xi.shape[0], dt=s) if dt is not None else time_step(xi.shape[0], t=s)
-                    for xi, s in zip(xs, src)]
-        return [time_step(xs[0].shape[0], dt=dt, t=t)]
+    def _display_inputs(self, names, control_names):
+        return list(names) + list(control_names)
 
     # ------------------------------------------------------------------ fitted attributes
     def _get(self, key):
         if self._fit is None:
-            raise NotFittedError("this SINDy model is not fitted yet; call fit() first")
+            raise NotFittedError(f"this {type(self).__name__} model is not fitted yet; "
+                                 "call fit() first")
         return self._fit[key]
 
     @property
     def coefficients(self) -> np.ndarray:
-        """Ξ with shape (P, D): rows follow `terms`, columns follow `feature_names`."""
+        """Ξ with shape (P, D) (mode="shared") or (B, P, D) (per-trajectory modes): rows follow
+        `terms`, columns follow `feature_names`."""
         return self._get("coef").copy()
 
     @property
     def support(self) -> np.ndarray:
+        """Selected (term, equation) pairs, same shape as `coefficients`. In shared_support mode
+        every trajectory has the common support (group membership), even where its own
+        coefficient is small; status.group lists those weak members."""
         return self._get("support").copy()
+
+    @property
+    def mode(self) -> str:
+        return self._get("mode")
 
     @property
     def terms(self) -> list:
@@ -185,11 +309,21 @@ class SINDy:
         return list(self._get("feature_names"))
 
     @property
+    def control_names(self) -> list[str]:
+        return list(self._get("control_names"))
+
+    @property
+    def n_controls(self) -> int:
+        return self._get("n_control")
+
+    @property
     def status(self) -> FitStatus:
         return self._get("status")
 
     @property
     def dt(self):
+        """Sampling step(s) seen in fit: a float, or one entry per trajectory (None where a
+        trajectory was irregularly sampled)."""
         return self._get("dt")
 
     @property
@@ -199,73 +333,364 @@ class SINDy:
 
     @property
     def complexity(self) -> int:
-        """Number of selected (term, equation) pairs, from the explicit support (MOD-06)."""
+        """Number of selected (term, equation) pairs (MOD-06). Per-trajectory modes: the total
+        over trajectories (shared_support: B × the size of the common support)."""
         return int(self._get("support").sum())
 
     def params(self) -> dict:
         return {"library": self.library.params(), "optimizer": self.optimizer.params(),
                 "differentiation": self.differentiation.params()}
 
+    @property
+    def _per_traj(self) -> bool:
+        return self._get("coef").ndim == 3
+
+    def _coef_for(self, trajectory):
+        coef = self._get("coef")
+        if coef.ndim == 2:
+            if trajectory is not None:
+                raise ValueError('trajectory= applies to per-trajectory models (mode '
+                                 '"independent" or "shared_support")')
+            return coef
+        if trajectory is None:
+            raise ValueError(f"this model has one coefficient matrix per trajectory "
+                             f"({coef.shape[0]}); pass trajectory=i or a list of trajectories")
+        if isinstance(trajectory, bool) or not isinstance(trajectory, (int, np.integer)) or \
+                not -coef.shape[0] <= trajectory < coef.shape[0]:
+            raise IndexError(f"trajectory index {trajectory!r} out of range "
+                             f"({coef.shape[0]} trajectories)")
+        return coef[trajectory]
+
     # ------------------------------------------------------------------ prediction
-    def predict_derivative(self, x):
-        """dx/dt predicted by the model at the given states (T, D), or a list of them."""
-        if _is_multi(x):
-            return [self.predict_derivative(xi) for xi in x]
-        x = as_states(x)
+    def _inputs(self, x, u, name="x"):
+        x = as_states(x, name)
         if x.shape[1] != self._get("n_state"):
             raise ValueError(f"model has {self._get('n_state')} state variables, got {x.shape[1]}")
-        return self.library.transform(x) @ self._get("coef")
+        n_u = self._get("n_control")
+        if n_u == 0:
+            if u is not None:
+                raise ValueError("the model was fitted without controls; u must be None")
+            return x
+        if u is None:
+            raise ValueError(f"the model was fitted with {n_u} control input(s); pass u=")
+        u = as_states(u, "u")
+        if u.shape != (x.shape[0], n_u):
+            raise ValueError(f"u has shape {u.shape}, expected {(x.shape[0], n_u)}")
+        return np.hstack([x, u])
 
-    def rhs(self):
-        """Right-hand side f(t, x) evaluating only active terms (PR-14)."""
-        if self._rhs_cache is not None:
-            return self._rhs_cache
-        coef = self._get("coef")
-        cols = np.flatnonzero(np.any(coef != 0, axis=1))
-        c = coef[cols]
-        d = self._get("n_state")
-        if isinstance(self.library, _lib.Polynomial):
-            e = self.library.exponents(d)[cols].astype(np.float64)
+    def _predict(self, x, u=None, trajectory=None):
+        if _is_multi(x):
+            xs = list(x)
+            us = _per_trajectory(u, len(xs), True, "u")
+            if self._per_traj and trajectory is None:
+                if len(xs) != self._get("coef").shape[0]:
+                    raise ValueError(f"got {len(xs)} trajectories for a model of "
+                                     f"{self._get('coef').shape[0]}; pass trajectory=")
+                return [self._predict(xi, ui, i) for i, (xi, ui) in enumerate(zip(xs, us))]
+            return [self._predict(xi, ui, trajectory) for xi, ui in zip(xs, us)]
+        return self.library.transform(self._inputs(x, u)) @ self._coef_for(trajectory)
 
-            def f(t, x):
-                return np.prod(np.power(x, e), axis=1) @ c
-        elif cols.size == 0:
-            def f(t, x):
-                return np.zeros(d)
-        else:
-            lib = self.library
+    @staticmethod
+    def _active(coef):
+        """(columns, coefficients) of the terms used by any member; coef (P, D) or (M, P, D)."""
+        nz = np.any(coef != 0, axis=-1)
+        if nz.ndim == 2:
+            nz = np.any(nz, axis=0)
+        cols = np.flatnonzero(nz)
+        return cols, coef[..., cols, :]
 
-            def f(t, x):
-                return lib.transform(np.asarray(x)[None, :], cols)[0] @ c
-        self._rhs_cache = f
+    def _features(self, cols):
+        """z (M, n_in) -> Θ restricted to cols (M, k), evaluating only active terms (PR-14)."""
+        lib = self.library
+        if isinstance(lib, _lib.Polynomial):
+            e = lib.exponents(self._get("n_state") + self._get("n_control"))[cols]
+            e = e.astype(np.float64)
+            return lambda z: np.prod(np.power(z[:, None, :], e[None]), axis=2)
+        return lambda z: lib.transform(z, cols)
+
+    def _rhs_for(self, coef, uf):
+        """f(t, x) for one coefficient matrix and (if the model has controls) control uf(t)."""
+        cols, c = self._active(coef)
+        d, n_u, lib = self._get("n_state"), self._get("n_control"), self.library
+        if cols.size == 0:
+            return lambda t, x: np.zeros(d)
+        if isinstance(lib, _lib.Polynomial) and not n_u:
+            e = lib.exponents(d)[cols].astype(np.float64)
+            return lambda t, x: np.prod(np.power(x, e), axis=1) @ c
+
+        def f(t, x):
+            z = np.asarray(x, dtype=np.float64)
+            if n_u:
+                z = np.concatenate([z, uf(t)])
+            return lib.transform(z[None, :], cols)[0] @ c
         return f
 
-    def forecast(self, x0, steps: int | None = None, t=None, method: str = "LSODA",
-                 rtol: float = 1e-12, atol: float = 1e-12, include_initial: bool = False,
-                 **solver_options) -> Forecast:
-        """Integrate the model from state x0.
+    def rhs(self, trajectory=None, u=None):
+        """Right-hand side f(t, x) evaluating only active terms (PR-14). Models with controls
+        need u: a callable u(t) (shape checked on every call; see sindy.controls)."""
+        n_u = self._get("n_control")
+        if n_u and u is None:
+            raise ValueError(f"the model was fitted with {n_u} control input(s); pass u=")
+        if not n_u and u is not None:
+            raise ValueError("the model was fitted without controls; u must be None")
+        if u is not None:
+            if not callable(u):
+                raise TypeError("rhs(u=...) needs a callable u(t)")
+            return self._rhs_for(self._coef_for(trajectory), _ctl.as_function(u, n_u))
+        if trajectory not in self._rhs_cache:
+            self._rhs_cache[trajectory] = self._rhs_for(self._coef_for(trajectory), None)
+        return self._rhs_cache[trajectory]
 
-        Give either `steps` (uses the fitted dt; times dt, 2dt, ..., steps·dt after x0) or `t`
-        (t[0] is the time of x0). By default only future states are returned (PR-08)."""
+    def _batch_rhs(self, coefs, ufs):
+        """f(t, X) for M members: coefs (M, P, D), ufs list of M control functions or None."""
+        cols, c = self._active(coefs)
+        feats = self._features(cols)
+        n_u = self._get("n_control")
+        same = all(np.array_equal(c[0], ci) for ci in c[1:])
+
+        def f(t, x):
+            z = x if not n_u else np.hstack([x, np.array([uf(t) for uf in ufs])])
+            th = feats(z)
+            return th @ c[0] if same else np.einsum("mk,mkd->md", th, c)
+        return f
+
+    # ------------------------------------------------------------------ forecasting helpers
+    def _members(self, x0, trajectory):
+        """(M initial states, (M, P, D) coefficients, single?)."""
+        coef = self._get("coef")
         x0 = np.asarray(x0, dtype=np.float64)
-        if x0.ndim == 2 and x0.shape[0] == 1:
-            x0 = x0[0]
-        if x0.ndim != 1:
-            raise unsupported("PR-08", "batched initial conditions", "M4")
-        if x0.shape[0] != self._get("n_state"):
-            raise ValueError(f"x0 has {x0.shape[0]} entries, the model has {self._get('n_state')}")
+        single = x0.ndim == 1 or (x0.ndim == 2 and x0.shape[0] == 1 and coef.ndim == 2)
+        x0 = np.atleast_2d(x0)
+        if x0.ndim != 2:
+            raise ValueError(f"initial states must be (D,) or (M, D), got shape {x0.shape}")
+        if x0.shape[1] != self._get("n_state"):
+            raise ValueError(f"x0 has {x0.shape[1]} entries, the model has "
+                             f"{self._get('n_state')}")
+        m = x0.shape[0]
+        if coef.ndim == 2:
+            if trajectory is not None:
+                raise ValueError("trajectory= applies to per-trajectory models only")
+            return x0, np.broadcast_to(coef, (m,) + coef.shape), single
+        if trajectory is None:
+            if m != coef.shape[0] or x0.shape[0] == 1 and np.ndim(np.asarray(x0)) == 1:
+                raise ValueError(f"this model has one coefficient matrix per trajectory "
+                                 f"({coef.shape[0]}); pass {coef.shape[0]} initial states (one "
+                                 "per trajectory) or trajectory=i")
+            if single:
+                raise ValueError("pass trajectory=i to forecast one state with a per-trajectory "
+                                 "model")
+            return x0, coef, False
+        idx = np.broadcast_to(np.asarray(trajectory), (m,))
+        return x0, np.stack([self._coef_for(int(i)) for i in idx]), single
+
+    # ------------------------------------------------------------------ display
+    def equations(self, precision: int = 3, trajectory=None) -> list:
+        """Right-hand sides as strings, e.g. '-10.000 x0 + 10.000 x1' (PySINDy format). Terms
+        whose coefficient rounds to zero at this precision are hidden; summary() counts them.
+        Per-trajectory models: pass trajectory=i, or get one list per trajectory."""
+        if self._per_traj and trajectory is None:
+            return [self.equations(precision, i) for i in range(self._get("coef").shape[0])]
+        coef, tn = self._coef_for(trajectory), self._get("term_names")
+        out = []
+        for j in range(coef.shape[1]):
+            parts = [f"{c: .{precision}f} {n}" for c, n in zip(coef[:, j], tn)
+                     if np.round(c, precision) != 0]
+            out.append(" + ".join(parts) if parts else f"{0: .{precision}f}")
+        return out
+
+    def print(self, precision: int = 3, lhs=None, file=None, trajectory=None) -> None:
+        out = file or sys.stdout
+        names = lhs if lhs is not None else [self._lhs.format(n)
+                                             for n in self._get("feature_names")]
+        if self._per_traj and trajectory is None:
+            for i in range(self._get("coef").shape[0]):
+                print(f"trajectory {i}:", file=out)
+                for name, eq in zip(names, self.equations(precision, i), strict=True):
+                    print(f"  {name} = {eq}", file=out)
+            return
+        for name, eq in zip(names, self.equations(precision, trajectory), strict=True):
+            print(f"{name} = {eq}", file=out)
+
+    def summary(self, precision: int = 3) -> str:
+        st = self.status
+        coef = self._get("coef")
+        hidden = int(np.sum((coef != 0) & (np.round(coef, precision) == 0)))
+        lines = [f"{type(self).__name__} model ({self.kind} time)"
+                 + ("" if st.mode == "shared" and st.n_trajectories == 1 else f", mode={st.mode}")]
+        if coef.ndim == 2:
+            for n, eq in zip(self._get("feature_names"), self.equations(precision)):
+                lines.append(f"  {self._lhs.format(n)} = {eq}")
+        else:
+            lines.append(f"  {coef.shape[0]} coefficient matrices (one per trajectory); "
+                         "print() or equations(trajectory=i) shows them")
+        lines.append(f"terms: {coef.shape[-2]} candidates, {self.complexity} selected"
+                     + (f", {hidden} nonzero hidden by rounding at precision {precision}"
+                        if hidden else ""))
+        if st.group is not None:
+            lines.append(f"shared support: {int(np.sum(st.group['support']))} (term, equation) "
+                         f"pairs; {len(st.group['weak_members'])} of them below the threshold "
+                         "in some trajectory (status.group)")
+        solvers = st.solvers or (st.solver,)
+        for i, s in enumerate(solvers[:10]):
+            tag = "" if len(solvers) == 1 else f" [{i}]"
+            lines += [
+                f"solver{tag}: {type(self.optimizer).__name__} {s.state} after {s.iterations} "
+                f"iteration(s)" + (f" ({s.message})" if s.message else ""),
+                f"conditioning{tag}: rank {list(s.rank)} of {list(s.n_columns)} columns, "
+                f"cond {[float(f'{c:.3g}') for c in s.cond]}"
+                + ("  RANK DEFICIENT" if s.rank_deficient else ""),
+            ]
+            if s.near_threshold:
+                lines.append(f"near threshold{tag} (within 10%): {len(s.near_threshold)} "
+                             "coefficient(s)")
+        if len(solvers) > 10:
+            lines.append(f"... {len(solvers) - 10} more solver statuses in status.solvers")
+        if st.solver.column_scale is not None:
+            lines.append("columns normalized for the solve; coefficients shown in physical units")
+        if self._get("n_control"):
+            lines.append(f"controls: {', '.join(self._get('control_names'))} (library inputs "
+                         "after the states)")
+        lines.append(self._data_line(st))
+        lines.append(self._target_line(st))
+        return "\n".join(lines)
+
+    def _data_line(self, st):
+        return (f"data: {st.n_trajectories} trajectory(ies), {st.n_samples} rows used"
+                + (", equal trajectory weights" if st.weights == "trajectories" else ""))
+
+    def __repr__(self) -> str:
+        return (f"{type(self).__name__}(library={self.library!r}, optimizer={self.optimizer!r}"
+                + (f", differentiation={self.differentiation!r})" if self.kind == "continuous"
+                   else ")"))
+
+
+class SINDy(_Model):
+    """Sparse identification of nonlinear dynamics, continuous time.
+
+    library, optimizer, differentiation: immutable configuration objects (or duck-typed
+    equivalents providing the same methods). Defaults: Polynomial(2), STLSQ(), FiniteDifference().
+    """
+    kind = "continuous"
+
+    def fit(self, x, dt=None, t=None, x_dot=None, feature_names=None, time_unit=None, *,
+            u=None, control_names=None, mode: str = "shared", weights: str = "samples",
+            sample_weight=None) -> "SINDy":
+        """Fit on one trajectory (T, D), a list of trajectories, or a (B, T, D) array.
+
+        Sampling: exactly one of dt (scalar, or one per trajectory) or t (sample times: one
+        array, one per trajectory, or one shared by equally long trajectories; irregular grids
+        are allowed and never treated as uniform). x_dot replaces numerical differentiation
+        (one array per trajectory). u: controls (T, n_u) per trajectory, sampled with the
+        states; the library acts on [x, u]. mode: "shared" | "independent" | "shared_support"
+        (module docstring). weights="trajectories" (mode="shared") gives every trajectory the
+        same total weight; sample_weight: per-sample weights (one array per trajectory)."""
+        xs, multi, us, names, cnames = self._common(x, u, feature_names, control_names)
+        times = _times(xs, dt, t, multi)
+        sws = _weights(_per_trajectory(sample_weight, len(xs), multi, "sample_weight"), xs, multi)
+        used, xds = self._derivatives(xs, times, x_dot, multi)
+        thetas, targets, ws, dropped = [], [], [], 0
+        for i, (xu, xd) in enumerate(zip(used, xds)):
+            keep = np.all(np.isfinite(xd), axis=1)
+            dropped += int(np.sum(~keep))
+            z = xu if us is None else np.hstack([xu, us[i]])
+            thetas.append(self.library.transform(z)[keep])
+            targets.append(xd[keep])
+            if sws is not None:
+                ws.append(sws[i][keep])
+        hs = [h if np.ndim(h) == 0 else None for h in times]
+        smoothed = x_dot is None and bool(getattr(self.differentiation, "regress_on_smoothed",
+                                                  False))
+        self._fit_rows(thetas, targets, ws if sws is not None else None, n_state=xs[0].shape[1],
+                       mode=mode, weights_mode=weights, names=names, control_names=cnames,
+                       time=hs[0] if len(hs) == 1 else hs, time_unit=time_unit,
+                       n_dropped=dropped, supplied=x_dot is not None, smoothed=smoothed,
+                       irregular=[i for i, h in enumerate(hs) if h is None])
+        return self
+
+    def _derivatives(self, xs, times, x_dot, multi):
+        """(states the library is evaluated on, derivative targets), one pair per trajectory,
+        each formed within its own trajectory."""
+        if x_dot is None:
+            pairs = [self.differentiation.apply(xi, h) for xi, h in zip(xs, times)]
+            return [p[1] for p in pairs], [p[0] for p in pairs]
+        xds = [as_states(v, "x_dot") for v in _per_trajectory(x_dot, len(xs), multi, "x_dot")]
+        for xi, v in zip(xs, xds):
+            if v.shape != xi.shape:
+                raise ValueError(f"x_dot shape {v.shape} does not match x shape {xi.shape}")
+        return xs, xds
+
+    def predict_derivative(self, x, u=None, trajectory=None):
+        """dx/dt predicted at the given states (T, D) (and controls), or a list of them (for
+        per-trajectory models, trajectory i uses coefficients i unless trajectory= is given)."""
+        return self._predict(x, u, trajectory)
+
+    def forecast(self, x0, steps: int | None = None, t=None, method: str = "LSODA",
+                 rtol: float = 1e-12, atol: float = 1e-12, include_initial: bool = False, *,
+                 u=None, control: str = "linear", trajectory=None, max_abs: float = 1e10,
+                 **solver_options):
+        """Integrate the model from x0.
+
+        x0: one state (D,) → Forecast; or M states (M, D) → BatchForecast (member i uses
+        coefficients i of a per-trajectory model unless trajectory= picks them).
+        Give either `steps` (uses the fitted dt: times dt, ..., steps·dt after x0) or `t`
+        (t[0] is the time of x0; a list of arrays gives each member its own grid and returns a
+        list of Forecasts). u: a control callable u(t), or samples at the forecast times, one
+        per member allowed, interpolated by `control` ("linear", "zoh" or "cubic") and never
+        extrapolated. method="rk4" on a common grid integrates all members in one vectorized
+        loop; adaptive methods integrate each member separately (per-member status).
+        By default only future states are returned (PR-08)."""
+        x0m, coefs, single = self._members(x0, trajectory)
+        m = x0m.shape[0]
         if (steps is None) == (t is None):
             raise ValueError("pass exactly one of steps or t")
         if steps is not None:
             h = self._get("dt")
             if isinstance(h, list):
-                if len(set(h)) != 1:
-                    raise ValueError("trajectories had different dt; pass t= explicitly")
+                if len(set(h)) != 1 or h[0] is None:
+                    raise ValueError("trajectories had different or irregular sampling; pass t=")
                 h = h[0]
+            if h is None:
+                raise ValueError("the model was fitted on irregularly sampled data; pass t=")
             if isinstance(steps, bool) or not isinstance(steps, (int, np.integer)) or steps < 1:
                 raise ValueError("steps must be a positive integer")
             t = h * np.arange(steps + 1)
-        out = simulate(self.rhs(), x0, t, method=method, rtol=rtol, atol=atol, **solver_options)
+        kw = dict(method=method, rtol=rtol, atol=atol, max_abs=max_abs, control=control,
+                  solver_options=solver_options)
+        if isinstance(t, (list, tuple)) and len(t) and np.ndim(t[0]) == 1:
+            if len(t) != m:
+                raise ValueError(f"got {len(t)} time grids for {m} initial states")
+            us = list(u) if _is_member_list(u, m) else [u] * m
+            return [self._one(x0m[i], coefs[i], np.asarray(ti, dtype=np.float64), us[i],
+                              include_initial, **kw) for i, ti in enumerate(t)]
+        t = np.asarray(t, dtype=np.float64)
+        if single:
+            return self._one(x0m[0], coefs[0], t, u, include_initial, **kw)
+        us = list(u) if _is_member_list(u, m) else [u] * m
+        if method == "rk4":
+            if solver_options:
+                raise ValueError(f"rk4 takes no solver options, got {sorted(solver_options)}")
+            ufs = None if not self._get("n_control") else \
+                [self._control(ui, t, control) for ui in us]
+            out = rk4_batch(self._batch_rhs(coefs, ufs), x0m, t, max_abs)
+        else:
+            fs = [self._one(x0m[i], coefs[i], t, us[i], True, **kw) for i in range(m)]
+            out = BatchForecast(t, np.stack([f.states for f in fs]), tuple(f.status for f in fs))
+        return out if include_initial else _drop_first(out)
+
+    def _control(self, u, t, kind):
+        n_u = self._get("n_control")
+        if not n_u:
+            if u is not None:
+                raise ValueError("the model was fitted without controls; u must be None")
+            return None
+        return _ctl.as_function(u, n_u, t, kind)
+
+    def _one(self, x0, coef, t, u, include_initial, *, method, rtol, atol, max_abs, control,
+             solver_options):
+        uf = self._control(u, t, control)
+        f = self._rhs_for(coef, uf)
+        out = simulate(f, x0, t, method=method, rtol=rtol, atol=atol, max_abs=max_abs,
+                       **solver_options)
         if include_initial:
             return out
         st = out.status
@@ -274,88 +699,180 @@ class SINDy:
                                       st.nfev))
 
     # ------------------------------------------------------------------ scoring
-    def _targets(self, x, dt, t, x_dot):
-        x = as_states(x)
-        if x_dot is not None:
-            xd = as_states(x_dot, "x_dot")
-            if xd.shape != x.shape:
-                raise ValueError("x_dot shape does not match x")
-            return x, xd
-        h = time_step(x.shape[0], dt=dt, t=t)
-        xd, used = self.differentiation.apply(x, h)
-        return used, xd
+    def score(self, x, dt=None, t=None, x_dot=None, *, u=None, trajectory=None) -> float:
+        """Derivative-level R² (uniform average over outputs), pooled over trajectories. The
+        prediction is evaluated on the same state used to form the target (the smoothed state
+        when the differentiator smooths; PySINDy predicts on the raw state, upstream CA-5.15)."""
+        xs, multi = _trajectories(x, "x")
+        times = _times(xs, dt, t, multi) if x_dot is None else [None] * len(xs)
+        used, xds = self._derivatives(xs, times, x_dot, multi)
+        us = _per_trajectory(u, len(xs), multi, "u")
+        ys, ps = [], []
+        for i, (xu, xd) in enumerate(zip(used, xds)):
+            keep = np.all(np.isfinite(xd), axis=1)
+            tr = trajectory if (trajectory is not None or not self._per_traj) else i
+            ps.append(self._predict(xu, us[i], tr)[keep])
+            ys.append(xd[keep])
+        return r2_score(np.vstack(ys), np.vstack(ps))
 
-    def score(self, x, dt=None, t=None, x_dot=None) -> float:
-        """Derivative-level R² (uniform average over outputs). The prediction is evaluated on the
-        same state used to form the target (the smoothed state when the differentiator smooths;
-        PySINDy predicts on the raw state instead, upstream CA-5.15)."""
-        used, xd = self._targets(x, dt, t, x_dot)
-        keep = np.all(np.isfinite(xd), axis=1)
-        return r2_score(xd[keep], self.predict_derivative(used)[keep])
-
-    def rollout_error(self, x, dt=None, t=None, **forecast_kw) -> dict:
+    def rollout_error(self, x, dt=None, t=None, *, u=None, trajectory=None,
+                      **forecast_kw) -> dict:
         """Forecast from x[0] over the sampling times of x and compare with x (PR-30, basic).
-        rmse = ||X̂ - X||_F/sqrt(K·D) over valid rows; nrmse = rmse / std(X)."""
+        rmse = ||X̂ - X||_F/sqrt(K·D) over valid rows; nrmse = rmse / std(X). With controls,
+        u holds the control samples at the times of x (or a callable)."""
         x = as_states(x, min_samples=2)
         if t is None:
-            t = time_step(x.shape[0], dt=dt) * np.arange(x.shape[0])
-        f = self.forecast(x[0], t=t, include_initial=True, **forecast_kw)
+            h, _ = sample_times(x.shape[0], dt=dt)
+            t = h * np.arange(x.shape[0])
+        f = self.forecast(x[0], t=t, include_initial=True, u=u, trajectory=trajectory,
+                          **forecast_kw)
         n = f.status.n_valid
         e = rmse(f.states[:n], x[:n])
         return {"rmse": e, "nrmse": e / float(np.std(x)) if np.std(x) > 0 else float("nan"),
                 "ok": f.status.ok, "t_last_valid": f.status.t_last_valid, "n_valid": n}
 
-    # ------------------------------------------------------------------ display
-    def equations(self, precision: int = 3) -> list[str]:
-        """Right-hand sides as strings, e.g. '-10.000 x0 + 10.000 x1' (PySINDy format). Terms
-        whose coefficient rounds to zero at this precision are hidden; summary() counts them."""
-        coef, tn = self._get("coef"), self._get("term_names")
-        out = []
-        for j in range(coef.shape[1]):
-            parts = [f"{c: .{precision}f} {n}" for c, n in zip(coef[:, j], tn)
-                     if np.round(c, precision) != 0]
-            out.append(" + ".join(parts) if parts else f"{0: .{precision}f}")
-        return out
+    def _data_line(self, st):
+        unit = f" {self._get('time_unit')}" if self._get("time_unit") else ""
+        return (f"data: {st.n_trajectories} trajectory(ies), {st.n_samples} rows used, "
+                f"{st.n_dropped} boundary rows dropped, dt={self._get('dt')}{unit}"
+                + (f", irregular sampling in trajectories {list(st.irregular)}"
+                   if st.irregular else "")
+                + (", equal trajectory weights" if st.weights == "trajectories" else ""))
 
-    def print(self, precision: int = 3, lhs=None, file=None) -> None:
-        names = lhs if lhs is not None else [f"({n})'" for n in self._get("feature_names")]
-        for name, eq in zip(names, self.equations(precision), strict=True):
-            print(f"{name} = {eq}", file=file or sys.stdout)
+    def _target_line(self, st):
+        return "derivatives: " + ("supplied" if st.derivatives_supplied else
+                                  f"{self.differentiation.params().get('type')}, regression on "
+                                  + ("smoothed" if st.regressed_on_smoothed else "raw")
+                                  + " state")
 
-    def summary(self, precision: int = 3) -> str:
-        st = self.status
-        s = st.solver
-        coef = self._get("coef")
-        hidden = int(np.sum((coef != 0) & (np.round(coef, precision) == 0)))
-        lines = ["SINDy model (continuous time)"]
-        for n, eq in zip(self._get("feature_names"), self.equations(precision)):
-            lines.append(f"  ({n})' = {eq}")
-        lines += [
-            f"terms: {coef.shape[0]} candidates, {self.complexity} selected"
-            + (f", {hidden} nonzero hidden by rounding at precision {precision}" if hidden else ""),
-            f"solver: {type(self.optimizer).__name__} {s.state} after {s.iterations} iteration(s)"
-            + (f" ({s.message})" if s.message else ""),
-            f"conditioning: rank {list(s.rank)} of {list(s.n_columns)} columns, "
-            f"cond {[float(f'{c:.3g}') for c in s.cond]}"
-            + ("  RANK DEFICIENT" if s.rank_deficient else ""),
-        ]
-        if s.near_threshold:
-            lines.append(f"near threshold (within 10%): {len(s.near_threshold)} coefficient(s)")
-        if s.column_scale is not None:
-            lines.append("columns normalized for the solve; coefficients shown in physical units")
-        lines += [
-            f"data: {st.n_trajectories} trajectory(ies), {st.n_samples} rows used, "
-            f"{st.n_dropped} boundary rows dropped, dt={self._get('dt')}"
-            + (f" {self._get('time_unit')}" if self._get("time_unit") else ""),
-            "derivatives: " + ("supplied" if st.derivatives_supplied else
-                               f"{self.differentiation.params().get('type')}, regression on "
-                               + ("smoothed" if st.regressed_on_smoothed else "raw") + " state"),
-        ]
-        return "\n".join(lines)
 
-    def __repr__(self) -> str:
-        return (f"SINDy(library={self.library!r}, optimizer={self.optimizer!r}, "
-                f"differentiation={self.differentiation!r})")
+class DiscreteSINDy(_Model):
+    """Sparse identification of a discrete-time map x_{k+1} = Θ(x_k, u_k) Ξ (DSC-01..05).
+
+    Targets are next states formed within each trajectory: by default x[1:] from x[:-1] (and
+    u[:-1]); or explicit `x_next` with the same shape as x (then every row is used). No time
+    step is involved. Equations print as "(x0)[k+1] = 0.500 x0[k]" (PRT-03)."""
+    kind = "discrete"
+    _lhs = "({})[k+1]"
+
+    def __init__(self, library=None, optimizer=None):
+        super().__init__(library, optimizer, None)
+
+    def fit(self, x, x_next=None, feature_names=None, *, u=None, control_names=None,
+            mode: str = "shared", weights: str = "samples",
+            sample_weight=None) -> "DiscreteSINDy":
+        """Fit on one trajectory (T, D), a list, or a (B, T, D) array; see SINDy.fit for
+        u, mode, weights and sample_weight (weights of the rows that are used as sources)."""
+        xs, multi, us, names, cnames = self._common(x, u, feature_names, control_names)
+        nexts = _per_trajectory(x_next, len(xs), multi, "x_next")
+        sws = _weights(_per_trajectory(sample_weight, len(xs), multi, "sample_weight"), xs, multi)
+        thetas, targets, ws = [], [], []
+        for i, xi in enumerate(xs):
+            if nexts[i] is None:
+                if xi.shape[0] < 2:
+                    raise ValueError("each trajectory needs at least two samples")
+                src, tgt, rows = xi[:-1], xi[1:], slice(0, -1)
+            else:
+                tgt = as_states(nexts[i], "x_next")
+                if tgt.shape != xi.shape:
+                    raise ValueError(f"x_next shape {tgt.shape} does not match x {xi.shape}")
+                src, rows = xi, slice(None)
+            z = src if us is None else np.hstack([src, us[i][rows]])
+            thetas.append(self.library.transform(z))
+            targets.append(tgt)
+            if sws is not None:
+                ws.append(sws[i][rows])
+        self._fit_rows(thetas, targets, ws if sws is not None else None, n_state=xs[0].shape[1],
+                       mode=mode, weights_mode=weights, names=names, control_names=cnames,
+                       time=None, time_unit=None, n_dropped=0,
+                       supplied=any(v is not None for v in nexts), smoothed=False, irregular=[])
+        return self
+
+    def _display_inputs(self, names, control_names):
+        return [f"{n}[k]" for n in list(names) + list(control_names)]
+
+    def predict_next(self, x, u=None, trajectory=None):
+        """x_{k+1} predicted from states x_k (T, D) (and controls u_k), or a list of them."""
+        return self._predict(x, u, trajectory)
+
+    def forecast(self, x0, steps: int, *, u=None, trajectory=None, include_initial: bool = False,
+                 stop=None, max_abs: float = 1e10):
+        """Iterate the map `steps` times from x0 (D,) → Forecast, or from M states (M, D) →
+        BatchForecast. u: controls (steps, n_u) where u[k] is used for x_{k+1} = f(x_k, u_k)
+        (one array per member allowed: (M, steps, n_u)), or a callable u(k). stop: optional
+        predicate on a new state; that member stops there and its status says so.
+        Times in the result are step indices."""
+        if isinstance(steps, bool) or not isinstance(steps, (int, np.integer)) or steps < 1:
+            raise ValueError("steps must be a positive integer")
+        x0m, coefs, single = self._members(x0, trajectory)
+        m, n_u = x0m.shape[0], self._get("n_control")
+        cols, c = self._active(coefs)
+        feats = self._features(cols)
+        same = all(np.array_equal(c[0], ci) for ci in c[1:])
+        uk = self._step_controls(u, m, int(steps), n_u)
+
+        def step(k, x):
+            z = x if not n_u else np.hstack([x, uk(k)])
+            th = feats(z)
+            return th @ c[0] if same else np.einsum("mk,mkd->md", th, c)
+
+        states, status = iterate(step, x0m, int(steps), max_abs, stop)
+        out = BatchForecast(np.arange(steps + 1, dtype=np.float64), states, status)
+        if not include_initial:
+            out = _drop_first(out)
+        return out[0] if single else out
+
+    @staticmethod
+    def _step_controls(u, m, steps, n_u):
+        if not n_u:
+            if u is not None:
+                raise ValueError("the model was fitted without controls; u must be None")
+            return None
+        if u is None:
+            raise ValueError(f"the model was fitted with {n_u} control input(s); pass u=")
+        if callable(u):
+            return lambda k: np.tile(_ctl._check_u(u(k), n_u, f"step {k}"), (m, 1))
+        a = np.asarray(u, dtype=np.float64)
+        if a.ndim == 1:
+            a = a[:, None]
+        if a.ndim == 2:
+            a = np.broadcast_to(a, (m,) + a.shape)
+        if a.shape != (m, steps, n_u):
+            raise ValueError(f"u must have shape ({steps}, {n_u}) (or one per member: "
+                             f"({m}, {steps}, {n_u})), got {np.shape(u)}")
+        if not np.all(np.isfinite(a)):
+            raise ValueError("controls must be finite")
+        return lambda k: a[:, k]
+
+    def score(self, x, x_next=None, *, u=None, trajectory=None) -> float:
+        """Next-state R² (uniform average over outputs), pooled over trajectories."""
+        xs, multi = _trajectories(x, "x")
+        us = _per_trajectory(u, len(xs), multi, "u")
+        nexts = _per_trajectory(x_next, len(xs), multi, "x_next")
+        ys, ps = [], []
+        for i, xi in enumerate(xs):
+            tr = trajectory if (trajectory is not None or not self._per_traj) else i
+            if nexts[i] is None:
+                ui = None if us[i] is None else as_states(us[i], "u")[:-1]
+                ps.append(self._predict(xi[:-1], ui, tr))
+                ys.append(xi[1:])
+            else:
+                ps.append(self._predict(xi, us[i], tr))
+                ys.append(as_states(nexts[i], "x_next"))
+        return r2_score(np.vstack(ys), np.vstack(ps))
+
+    def _target_line(self, st):
+        return "targets: next states " + ("(supplied x_next)" if st.derivatives_supplied
+                                          else "x[k+1] from x[k]")
+
+    def params(self) -> dict:
+        return {"library": self.library.params(), "optimizer": self.optimizer.params()}
+
+
+def _drop_first(out: BatchForecast) -> BatchForecast:
+    st = tuple(RolloutStatus(s.ok, s.message, s.t_last_valid, max(s.n_valid - 1, 0), s.nfev)
+               for s in out.status)
+    return BatchForecast(out.t[1:], out.states[:, 1:], st)
 
 
 def fit(x, dt=None, t=None, *, library=None, optimizer=None, differentiation=None,

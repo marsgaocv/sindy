@@ -97,7 +97,10 @@ def lstsq_svd(a: np.ndarray, b: np.ndarray, alpha: float = 0.0, rcond: float | N
     return x, rank, cond
 
 
-def _check_inputs(theta, y):
+def _check_inputs(theta, y, sample_weight=None):
+    """Validated float64 (Θ, Y). With per-sample weights w ≥ 0 the rows are scaled by sqrt(w)
+    (OPT-07), so every objective's squared residual becomes Σ w_i r_i² (duplicating a sample
+    equals weight 2). Returns (Θ, Y, n_eff) with n_eff = Σ w (the N in Lasso's 1/(2N))."""
     theta = np.asarray(theta, dtype=np.float64)
     y = np.asarray(y, dtype=np.float64)
     if y.ndim == 1:
@@ -106,7 +109,15 @@ def _check_inputs(theta, y):
         raise ValueError(f"expected Θ (N, P) and Y (N, D); got {theta.shape} and {y.shape}")
     if not (np.all(np.isfinite(theta)) and np.all(np.isfinite(y))):
         raise ValueError("Θ and Y must be finite")
-    return theta, y
+    if sample_weight is None:
+        return theta, y, float(theta.shape[0])
+    w = np.asarray(sample_weight, dtype=np.float64)
+    if w.shape != (theta.shape[0],):
+        raise ValueError(f"sample_weight must have shape ({theta.shape[0]},), got {w.shape}")
+    if not np.all(np.isfinite(w)) or np.any(w < 0) or not np.any(w > 0):
+        raise ValueError("sample_weight must be finite, non-negative and not all zero")
+    r = np.sqrt(w)[:, None]
+    return theta * r, y * r, float(np.sum(w))
 
 
 def _normalize(theta, on: bool):
@@ -202,16 +213,27 @@ def _check_common(max_iter):
 
 
 # --------------------------------------------------------------------------- STLSQ
+THRESHOLD_UNITS = ("normalized", "physical")
+
+
 @dataclass(frozen=True)
 class STLSQ(_Config):
-    """Sequentially thresholded least squares (OPT-08). `threshold` acts on coefficients in
-    the units of the (optionally normalized) columns, as in PySINDy (Q-08 open)."""
+    """Sequentially thresholded least squares (OPT-08).
+
+    threshold_units (Q-08, D-0014) only matters with normalize_columns=True:
+      "normalized" (default, PySINDy semantics): the threshold acts on the coefficients of the
+                   unit-norm columns;
+      "physical":  it acts on the coefficients in the units of the original columns, so the
+                   selected terms do not depend on the column scaling (ridge alpha still acts on
+                   the normalized coefficients).
+    The default stays "normalized" until the Q-08 study (experiments/m4-q08-*) concludes."""
     threshold: float = 0.1
     alpha: float = 0.05
     max_iter: int = 20
     normalize_columns: bool = False
     unbias: bool = True
     initial_guess: np.ndarray | None = field(default=None, compare=False)
+    threshold_units: str = "normalized"
 
     def __post_init__(self):
         _check_common(self.max_iter)
@@ -219,49 +241,122 @@ class STLSQ(_Config):
             raise ValueError("threshold must be non-negative")
         if not self.alpha >= 0:
             raise ValueError("alpha must be non-negative")
+        if self.threshold_units not in THRESHOLD_UNITS:
+            raise ValueError(f"threshold_units must be one of {THRESHOLD_UNITS}, "
+                             f"got {self.threshold_units!r}")
 
-    def fit(self, theta, y) -> Result:
-        theta, y = _check_inputs(theta, y)
-        p, d = theta.shape[1], y.shape[1]
-        xs, norms = _normalize(theta, self.normalize_columns)
-        gram = _gram(xs, y)                       # every iteration solves a block of it
-        support = np.ones((p, d), dtype=bool)
-        # The initial guess only seeds the first support comparison (as upstream, OP-B-6).
-        prev = (_solve_grouped(xs, y, support, 0.0, gram)[0] if self.initial_guess is None
-                else _initial(xs, y, self.initial_guess, norms)) != 0
-        coef = np.zeros((p, d))
-        state, msg, it = "max_iter", f"support still changing after max_iter={self.max_iter}", 0
-        rank, ncol, cond, meth = [0] * d, [0] * d, [float("nan")] * d, [""] * d
-        for it in range(1, self.max_iter + 1):
-            if not support.any():
-                coef = np.zeros((p, d))
-                state, msg = "converged", f"threshold {self.threshold} eliminated every term"
-                it -= 1
-                break
-            raw, rank, ncol, cond, meth = _solve_grouped(xs, y, support, self.alpha, gram)
-            new = support & (np.abs(raw) >= self.threshold)
-            coef = np.where(new, raw, 0.0)
-            near_src = raw
-            if np.array_equal(new, support) or np.array_equal(new, prev):
-                support = new
-                state, msg = "converged", "support unchanged"
-                break
-            prev, support = support, new
+    def fit(self, theta, y, sample_weight=None) -> Result:
+        theta, y, _ = _check_inputs(theta, y, sample_weight)
+        return _stlsq(self, [theta], [y], group=False)[0][0]
+
+    def fit_group(self, thetas, ys, sample_weights=None):
+        """Shared-support STLSQ over B problems (plan §6.2 `shared_support`, PR-02).
+
+        One support per (term, target), common to all problems, selected by a group threshold:
+        a term is kept while the root-mean-square over problems of its ridge coefficient, in
+        threshold units, is >= threshold. Coefficients are then refitted per problem on the common
+        support (unbias=True) or kept from the last ridge solve. With B identical problems this
+        is exactly STLSQ on one of them. Returns (list of B Results, group info dict)."""
+        if not len(thetas) or len(thetas) != len(ys):
+            raise ValueError("fit_group needs equally many (≥ 1) design matrices and targets")
+        sw = [None] * len(thetas) if sample_weights is None else list(sample_weights)
+        pairs = [_check_inputs(t, v, w)[:2] for t, v, w in zip(thetas, ys, sw)]
+        if len({(t.shape[1], v.shape[1]) for t, v in pairs}) != 1:
+            raise ValueError("all problems must have the same terms and targets")
+        return _stlsq(self, [t for t, _ in pairs], [v for _, v in pairs], group=True)
+
+
+def _stlsq(cfg: STLSQ, thetas, ys, group: bool):
+    """STLSQ iterations for B problems in lockstep. group=False: B independent problems (B = 1
+    for STLSQ.fit, arithmetic identical to a single fit). group=True: one shared support."""
+    b = len(thetas)
+    p, d = thetas[0].shape[1], ys[0].shape[1]
+    xs, norms, grams, units = [], [], [], []
+    for th, y in zip(thetas, ys):
+        x, nm = _normalize(th, cfg.normalize_columns)
+        xs.append(x)
+        norms.append(nm)
+        grams.append(_gram(x, y))                # every iteration solves a block of it
+        # coefficients in threshold units = coefficients in solve units / unit
+        units.append(nm[:, None] if (nm is not None and cfg.threshold_units == "physical")
+                     else np.ones((1, 1)))
+    supports = [np.ones((p, d), dtype=bool) for _ in range(b)]
+    # The initial guess only seeds the first support comparison (as upstream, OP-B-6).
+    prevs = [(_solve_grouped(xs[k], ys[k], supports[k], 0.0, grams[k])[0]
+              if cfg.initial_guess is None else
+              _initial(xs[k], ys[k], cfg.initial_guess, norms[k])) != 0 for k in range(b)]
+    if group:
+        prevs = [np.logical_or.reduce(prevs)] * b
+    coefs = [np.zeros((p, d)) for _ in range(b)]
+    raws = [np.zeros((p, d)) for _ in range(b)]
+    diag = [([0] * d, [0] * d, [float("nan")] * d, [""] * d) for _ in range(b)]
+    state = ["max_iter"] * b
+    msg = [f"support still changing after max_iter={cfg.max_iter}"] * b
+    iters = [0] * b
+    active = list(range(b))
+    for it in range(1, cfg.max_iter + 1):
+        if not active:
+            break
+        done = []
+        for k in active:
+            if not supports[k].any():
+                coefs[k] = np.zeros((p, d))
+                state[k], msg[k] = "converged", f"threshold {cfg.threshold} eliminated every term"
+                iters[k] = it - 1
+                done.append(k)
+        active = [k for k in active if k not in done]
+        if not active:
+            break
+        for k in active:
+            raws[k], *diag[k] = _solve_grouped(xs[k], ys[k], supports[k], cfg.alpha, grams[k])
+            iters[k] = it
+        if group:
+            mag = np.sqrt(np.mean([(raws[k] / units[k]) ** 2 for k in active], axis=0))
+            new = supports[active[0]] & (mag >= cfg.threshold)
+            news = {k: new for k in active}
         else:
-            near_src = raw
+            news = {k: supports[k] & (np.abs(raws[k] / units[k]) >= cfg.threshold)
+                    for k in active}
+        done = []
+        for k in active:
+            coefs[k] = np.where(news[k], raws[k], 0.0)
+            if np.array_equal(news[k], supports[k]) or np.array_equal(news[k], prevs[k]):
+                supports[k] = news[k]
+                state[k], msg[k] = "converged", "support unchanged"
+                done.append(k)
+            else:
+                prevs[k], supports[k] = supports[k], news[k]
+        active = [k for k in active if k not in done]
+    results = []
+    for k in range(b):
+        rank, ncol, cond, meth = diag[k]
         near = ()
-        if self.threshold > 0 and support.size:
-            r = np.abs(near_src) / self.threshold
+        if cfg.threshold > 0 and supports[k].size:
+            r = np.abs(raws[k] / units[k]) / cfg.threshold
             hit = np.argwhere((r > 0.9) & (r < 1.1))
-            near = tuple((int(a), int(b), float(near_src[a, b])) for a, b in hit)
-        if self.unbias and support.any():
-            coef, rank, ncol, cond, meth = _unbias(xs, y, support, gram)
-        if norms is not None:
-            coef = coef / norms[:, None]
-        status = SolverStatus(state, it, msg, tuple(rank), tuple(ncol), tuple(cond), near,
-                              None if norms is None else tuple(map(float, norms)),
+            near = tuple((int(a), int(c), float(raws[k][a, c])) for a, c in hit)
+        coef = coefs[k]
+        if cfg.unbias and supports[k].any():
+            coef, rank, ncol, cond, meth = _unbias(xs[k], ys[k], supports[k], grams[k])
+        if norms[k] is not None:
+            coef = coef / norms[k][:, None]
+        status = SolverStatus(state[k], iters[k], msg[k], tuple(rank), tuple(ncol), tuple(cond),
+                              near, None if norms[k] is None else tuple(map(float, norms[k])),
                               solve_method=tuple(meth))
-        return Result(coef, support, status)
+        results.append(Result(coef, supports[k], status))
+    info = None
+    if group:
+        # Group membership vs individual magnitude: for each selected (term, target), the
+        # fraction of problems whose own final coefficient is below the threshold (in threshold
+        # units). Nonzero fractions flag heterogeneous or violated shared-support assumptions.
+        sup = supports[0]
+        mags = np.array([np.abs(r.coef * (norms[k][:, None] if norms[k] is not None else 1.0)
+                                / units[k]) for k, r in enumerate(results)])
+        frac = np.mean(mags < cfg.threshold, axis=0)
+        info = {"support": sup.copy(),
+                "weak_members": tuple((int(a), int(c), float(frac[a, c]))
+                                      for a, c in np.argwhere(sup & (frac > 0)))}
+    return results, info
 
 
 # --------------------------------------------------------------------------- prox / penalties
@@ -322,8 +417,8 @@ class SR3(_Config):
         """lam giving an L0 hard threshold equal to `threshold` (OPT-15): threshold²/(2nu)."""
         return threshold ** 2 / (2.0 * nu)
 
-    def fit(self, theta, y) -> Result:
-        theta, y = _check_inputs(theta, y)
+    def fit(self, theta, y, sample_weight=None) -> Result:
+        theta, y, _ = _check_inputs(theta, y, sample_weight)
         xs, norms = _normalize(theta, self.normalize_columns)
         n, p = xs.shape
         w = _initial(xs, y, self.initial_guess, norms)
@@ -385,15 +480,17 @@ class Lasso(_Config):
         if not self.alpha >= 0:
             raise ValueError("alpha must be non-negative")
 
-    def fit(self, theta, y) -> Result:
-        theta, y = _check_inputs(theta, y)
+    def fit(self, theta, y, sample_weight=None) -> Result:
+        """With sample_weight, N in 1/(2N) is Σw (scikit-learn rescales weights to sum to N),
+        so duplicating a sample equals giving it weight 2."""
+        theta, y, n_eff = _check_inputs(theta, y, sample_weight)
         xs, norms = _normalize(theta, self.normalize_columns)
         n, p = xs.shape
         coef = np.zeros((p, y.shape[1])) if self.initial_guess is None else \
             _initial(xs, y, self.initial_guess, norms).copy()
         iters, states, gaps = [], [], []
         for i in range(y.shape[1]):
-            w, k, conv, gap = _lasso_cd(xs, y[:, i], self.alpha * n, coef[:, i], self.max_iter,
+            w, k, conv, gap = _lasso_cd(xs, y[:, i], self.alpha * n_eff, coef[:, i], self.max_iter,
                                         self.tol)
             coef[:, i] = w
             iters.append(k)

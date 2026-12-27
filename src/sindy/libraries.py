@@ -7,14 +7,17 @@ A library maps states X (N, D) to a design matrix Θ (N, P). Every library provi
 Canonical terms: a polynomial term is a tuple of exponents (one per state variable);
 Fourier terms are ("sin"|"cos", k, i); custom terms are ("custom", function_index, inputs);
 terms of a callable library are ("callable", j).
-Libraries combine with `+` (column concatenation, LIB-03). Display-name formats follow
-PySINDy 2.1.0 (LIB-16), so equations read the same in both packages.
+Libraries combine with `+` (column concatenation, LIB-03) and `*` (row-wise tensor product,
+LIB-04: every pair of columns multiplied, first factor outermost), and `lib.on(inputs)` restricts
+a library to a subset of the input columns (inputs are the state columns followed by the control
+columns). Tensor terms are ("tensor", t1, t2, ...); subset terms are ("on", inputs, t).
+Display-name formats follow PySINDy 2.1.0 (LIB-16), so equations read the same in both packages.
 """
 from __future__ import annotations
 
 import inspect
 from dataclasses import dataclass, field, replace
-from itertools import combinations, combinations_with_replacement
+from itertools import combinations, combinations_with_replacement, product
 from math import comb
 from typing import Callable, Sequence
 
@@ -30,6 +33,17 @@ class Library:
         left = self.libraries if isinstance(self, Concat) else (self,)
         right = other.libraries if isinstance(other, Concat) else (other,)
         return Concat(tuple(left) + tuple(right))
+
+    def __mul__(self, other: "Library") -> "Tensor":
+        if not isinstance(other, Library):
+            return NotImplemented
+        left = self.libraries if isinstance(self, Tensor) else (self,)
+        right = other.libraries if isinstance(other, Tensor) else (other,)
+        return Tensor(tuple(left) + tuple(right))
+
+    def on(self, inputs) -> "Subset":
+        """This library evaluated on the listed input columns only (LIB-04/LIB-05 inputs)."""
+        return Subset(self, tuple(int(i) for i in inputs))
 
     def n_terms(self, d: int) -> int:
         return len(self.terms(d))
@@ -339,6 +353,86 @@ class Concat(Library):
         return {"type": "concat", "libraries": [lib.params() for lib in self.libraries]}
 
 
+# --------------------------------------------------------------------------- subsets, tensors
+@dataclass(frozen=True)
+class Subset(Library):
+    """`library` evaluated on input columns `inputs` (in that order)."""
+    library: Library = None
+    inputs: tuple = ()
+
+    def __post_init__(self):
+        if not isinstance(self.library, Library):
+            raise TypeError("Subset needs a library")
+        if not self.inputs or any(isinstance(i, bool) or not isinstance(i, (int, np.integer))
+                                  or i < 0 for i in self.inputs):
+            raise ValueError(f"inputs must be a non-empty list of non-negative column indices, "
+                             f"got {self.inputs!r}")
+        if len(set(self.inputs)) != len(self.inputs):
+            raise ValueError(f"inputs contain duplicates: {list(self.inputs)}")
+
+    def _check(self, d):
+        if max(self.inputs) >= d:
+            raise ValueError(f"library inputs {list(self.inputs)} out of range for {d} input "
+                             "columns (states followed by controls)")
+
+    def terms(self, d: int) -> list:
+        self._check(d)
+        return [("on", self.inputs, t) for t in self.library.terms(len(self.inputs))]
+
+    def n_terms(self, d: int) -> int:
+        self._check(d)
+        return self.library.n_terms(len(self.inputs))
+
+    def names(self, input_names) -> list[str]:
+        self._check(len(input_names))
+        return self.library.names([input_names[i] for i in self.inputs])
+
+    def transform(self, x, columns=None) -> np.ndarray:
+        x = as_states(x)
+        self._check(x.shape[1])
+        return self.library.transform(x[:, list(self.inputs)], columns)
+
+    def params(self) -> dict:
+        return {"type": "subset", "inputs": list(self.inputs), "library": self.library.params()}
+
+
+@dataclass(frozen=True)
+class Tensor(Library):
+    """Row-wise tensor product of libraries (`a * b`): columns θ_i^a · θ_j^b for every pair,
+    index i·n_b + j (first factor outermost), names "name_a name_b" as PySINDy (LIB-04)."""
+    libraries: tuple = ()
+
+    def __post_init__(self):
+        if len(self.libraries) < 2:
+            raise ValueError("a tensor product needs at least two libraries")
+
+    def _sizes(self, d):
+        return [lib.n_terms(d) for lib in self.libraries]
+
+    def terms(self, d: int) -> list:
+        return [("tensor",) + c for c in product(*(lib.terms(d) for lib in self.libraries))]
+
+    def n_terms(self, d: int) -> int:
+        return int(np.prod(self._sizes(d)))
+
+    def names(self, input_names) -> list[str]:
+        return [" ".join(c) for c in product(*(lib.names(input_names) for lib in self.libraries))]
+
+    def transform(self, x, columns=None) -> np.ndarray:
+        x = as_states(x)
+        sizes = self._sizes(x.shape[1])
+        cols = _cols(int(np.prod(sizes)), columns)
+        idx = np.unravel_index(cols, sizes) if cols.size else [np.zeros(0, int)] * len(sizes)
+        out = np.ones((x.shape[0], cols.size))
+        for lib, ix in zip(self.libraries, idx):
+            need, inv = np.unique(ix, return_inverse=True)
+            out *= lib.transform(x, need)[:, inv]
+        return out
+
+    def params(self) -> dict:
+        return {"type": "tensor", "libraries": [lib.params() for lib in self.libraries]}
+
+
 def from_params(p: dict, functions=None) -> Library:
     p = dict(p)
     kind = p.pop("type")
@@ -346,8 +440,11 @@ def from_params(p: dict, functions=None) -> Library:
         return Polynomial(**p)
     if kind == "fourier":
         return Fourier(**p)
-    if kind == "concat":
-        return Concat(tuple(from_params(q, functions) for q in p["libraries"]))
+    if kind in ("concat", "tensor"):
+        parts = tuple(from_params(q, functions) for q in p["libraries"])
+        return Concat(parts) if kind == "concat" else Tensor(parts)
+    if kind == "subset":
+        return Subset(from_params(p["library"], functions), tuple(p["inputs"]))
     if kind in ("custom", "callable"):
         if functions is None:
             raise ValueError(f"a {kind} library holds user functions that cannot be serialized; "

@@ -31,7 +31,8 @@ def test_public_namespace_matches_all():
     for name in sindy.__all__:
         assert hasattr(sindy, name), name
     public = {n for n in dir(sindy) if not n.startswith("_") and n not in
-              {"differentiation", "libraries", "optimizers", "model", "simulate", "io", "compat"}}
+              {"differentiation", "libraries", "optimizers", "model", "simulate", "io", "compat",
+               "controls"}}
     assert public <= set(sindy.__all__) | {"simulate"}, public - set(sindy.__all__)
 
 
@@ -67,10 +68,10 @@ def test_inputs_never_mutated():
 
 @cap("C7", "PR-24")
 @pytest.mark.parametrize("call,cap_id", [
-    (lambda: sindy.fit(np.ones((3, 4, 2)), dt=1), "DAT-09"),
-    (lambda: sindy.fit(np.arange(10.0)[:, None], t=np.arange(10.0) ** 2), "DAT-03"),
+    (lambda: sindy.fit(np.ones((2, 3, 4, 2)), dt=1), "DAT-09"),
     (lambda: sindy.SR3(regularizer="weighted_l0"), "OPT-13"),
-    (lambda: sindy.fit(np.random.rand(20, 2), dt=0.1).forecast(np.ones((2, 2)), steps=2), "PR-08"),
+    (lambda: sindy.SINDy(optimizer=sindy.SR3()).fit([np.random.rand(20, 2)] * 2, dt=0.1,
+                                                     mode="shared_support"), "PR-02"),
 ])
 def test_unsupported_requests_name_capability(call, cap_id):
     with pytest.raises(NotImplementedError, match=cap_id):

@@ -190,9 +190,9 @@ def test_time_arguments():
         sindy.fit(x)
     with pytest.raises(ValueError, match="exactly one"):
         sindy.fit(x, dt=0.01, t=t)
-    stretched = t ** 1.5
-    with pytest.raises(NotImplementedError, match="DAT-03"):
-        sindy.fit(x, t=stretched)
+    stretched = t ** 1.5                     # irregular grid (M4): accepted, never "uniform"
+    m = sindy.fit(x, t=stretched)
+    assert m.dt is None and m.status.irregular == (0,)
 
 
 @cap("DAT-01", "DAT-08", "C1")
@@ -200,7 +200,7 @@ def test_input_validation():
     with pytest.raises(ValueError, match="non-finite"):
         sindy.fit(np.array([[1.0, np.nan], [2, 3], [4, 5]]), dt=1.0)
     with pytest.raises(NotImplementedError, match="DAT-09"):
-        sindy.fit(np.ones((4, 5, 2)), dt=1.0)
+        sindy.fit(np.ones((2, 4, 5, 2)), dt=1.0)                # PDE layout (M5)
     m = sindy.SINDy(sindy.Polynomial(1), sindy.STLSQ(threshold=0)).fit(np.arange(10.0), dt=1.0)
     assert m.coefficients.shape == (2, 1)                       # 1-D input = one state variable
     with pytest.raises(ValueError, match="feature_names"):
@@ -289,8 +289,7 @@ def test_load_custom_library_requires_library(tmp_path):
 @cap("PR-08")
 def test_forecast_argument_errors():
     m = sindy.fit(np.random.default_rng(0).standard_normal((30, 2)), dt=0.1)
-    with pytest.raises(NotImplementedError, match="PR-08"):
-        m.forecast(np.ones((3, 2)), steps=3)
+    assert m.forecast(np.ones((3, 2)), steps=3).states.shape == (3, 3, 2)   # batched (M4)
     with pytest.raises(ValueError):
         m.forecast(np.ones(2))
     with pytest.raises(ValueError):

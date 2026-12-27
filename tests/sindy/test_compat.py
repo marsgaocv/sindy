@@ -103,9 +103,13 @@ def test_unavailable_upstream_names_name_their_capability(name, capid):
 
 
 @cap("PR-27", "LIB-04")
-def test_tensor_product_is_explicitly_unsupported():
-    with pytest.raises(NotImplementedError, match="LIB-04"):
-        ps.PolynomialLibrary() * ps.FourierLibrary()
+def test_tensor_product_maps_to_native_tensor():
+    lib = ps.PolynomialLibrary(1) * ps.FourierLibrary()
+    assert isinstance(lib, ps.TensoredLibrary)
+    x = np.random.default_rng(0).standard_normal((5, 2))
+    np.testing.assert_allclose(lib.fit_transform(x),
+                               (sindy.Polynomial(1) * sindy.Fourier()).transform(x))
+    assert lib.get_feature_names()[:2] == ["1 sin(1 x0)", "1 cos(1 x0)"]
 
 
 @cap("PR-27")
@@ -114,8 +118,8 @@ def test_v1_keywords_raise_with_hint():
         ps.SR3(nu=1.0)
     with pytest.raises(TypeError, match="feature_names"):
         ps.SINDy(feature_names=["a"])
-    with pytest.raises(NotImplementedError, match="CTL-01"):
-        ps.SINDy().fit(np.ones((10, 2)), t=0.1, u=np.ones((10, 1)))
+    with pytest.raises(TypeError, match="DiscreteSINDy"):
+        ps.SINDy(discrete_time=True)
 
 
 @cap("PR-27", "DIF-01")
@@ -191,3 +195,80 @@ def test_non_convergence_warns_natively_and_in_compat():
     assert m.status.solver.state == "max_iter"
     with pytest.warns(sindy.ConvergenceWarning):
         ps.SR3(max_iter=1, tol=1e-12).fit(theta, y)
+
+
+# ------------------------------------------------------------------ M4 compat paths
+@cap("PR-27", "CTL-01", "CTL-02", "CTL-05")
+def test_compat_controls_fit_predict_simulate():
+    from scipy.integrate import solve_ivp
+    t = np.arange(0, 5, 0.002)
+    uf = lambda tt: np.sin(2 * tt)
+    x = solve_ivp(lambda tt, y: [-y[0] + uf(tt), -0.5 * y[1] + y[0] * uf(tt)], (0, t[-1]),
+                  [1.0, 0.0], t_eval=t, rtol=1e-12, atol=1e-12).y.T
+    m = ps.SINDy(feature_library=ps.PolynomialLibrary(2),
+                 differentiation_method=ps.FiniteDifference(order=4)).fit(x, t=0.002, u=uf(t))
+    assert m.n_control_features_ == 1 and m.feature_names == ["x0", "x1", "u0"]
+    assert "x0 u0" in m.get_feature_names()
+    native = sindy.SINDy(sindy.Polynomial(2), sindy.STLSQ(), sindy.FiniteDifference(order=4)).fit(
+        x, dt=0.002, u=uf(t))
+    np.testing.assert_array_equal(m.coefficients(), native.coefficients.T)
+    np.testing.assert_allclose(m.predict(x, u=uf(t)), native.predict_derivative(x, u=uf(t)[:, None]))
+    with pytest.raises(TypeError, match="u is required"):
+        m.simulate(x[0], t[:50])
+    tt = t[:200]
+    with pytest.warns(UserWarning, match="Last time point dropped"):
+        s = m.simulate(x[0], tt, u=uf(tt))
+    assert s.shape == (199, 2)                               # upstream layout, last point dropped
+    s2 = m.simulate(x[0], tt, u=lambda q: np.array([uf(q)]))
+    assert s2.shape == (200, 2)
+    np.testing.assert_allclose(s2, x[:200], atol=1e-3)
+    m.score(x, t=0.002, u=uf(t))
+
+
+@cap("PR-27", "DSC-01", "DSC-02", "DSC-04", "DSC-05", "PRT-03")
+def test_compat_discrete_sindy(capsys):
+    x = np.empty((200, 1))
+    x[0] = 0.4
+    for k in range(199):
+        x[k + 1] = 3.6 * x[k] * (1 - x[k])
+    m = ps.DiscreteSINDy(feature_library=ps.PolynomialLibrary(2)).fit(x, t=1)
+    np.testing.assert_allclose(m.coefficients(), [[0, 3.6, -3.6]], atol=1e-10)
+    m.print()
+    assert capsys.readouterr().out.strip() == "(x0)[k+1] =  3.600 x0[k] + -3.600 x0[k]^2"
+    s = m.simulate(x[0], 10)
+    assert s.shape == (10, 1)
+    np.testing.assert_allclose(s, x[:10], atol=1e-10)
+    stop = m.simulate(x[0], 50, stop_condition=lambda v: v[0] > 0.85)
+    assert stop[-1, 0] > 0.85 and stop.shape[0] < 50
+    assert m.score(x, t=1) == pytest.approx(1.0)
+    with pytest.raises(ValueError, match="integer"):
+        m.simulate(x[0], 2.5)
+
+
+@cap("PR-27", "LIB-05")
+def test_compat_generalized_library():
+    x = np.random.default_rng(2).standard_normal((6, 3))
+    g = ps.GeneralizedLibrary([ps.PolynomialLibrary(2), ps.FourierLibrary()],
+                              tensor_array=[[1, 1]], inputs_per_library=[[0, 1], [2]])
+    th = g.fit_transform(x)
+    p, f = sindy.Polynomial(2).on([0, 1]), sindy.Fourier().on([2])
+    np.testing.assert_allclose(th, (p + f + p * f).transform(x))
+    assert len(g.get_feature_names()) == th.shape[1]
+    ex = ps.GeneralizedLibrary([ps.PolynomialLibrary(2), ps.FourierLibrary()],
+                               tensor_array=[[1, 1]], exclude_libraries=[2])
+    assert ex.fit_transform(x).shape[1] == len(ex.get_feature_names()) == 10 + 6
+    with pytest.raises(ValueError, match="2D"):
+        ps.GeneralizedLibrary([ps.PolynomialLibrary()], tensor_array=[1, 1])
+
+
+@cap("PR-27", "DAT-03", "DIF-04", "DIF-13")
+def test_compat_nonuniform_t_and_savitzky_golay():
+    t = np.sort(np.r_[0, np.random.default_rng(3).uniform(0, 4, 500), 4])
+    x = np.stack([np.exp(-0.5 * t), np.exp(-2 * t)], 1)
+    m = ps.SINDy(feature_library=ps.PolynomialLibrary(1)).fit(x, t=t)
+    np.testing.assert_allclose(m.coefficients(), [[0, -0.5, 0], [0, 0, -2]], atol=2e-3)
+    sg = ps.SINDyDerivative(kind="savitzky_golay", left=0.1, right=0.1, order=3)
+    m2 = ps.SINDy(feature_library=ps.PolynomialLibrary(1), differentiation_method=sg).fit(x, t=t)
+    np.testing.assert_allclose(m2.coefficients(), [[0, -0.5, 0], [0, 0, -2]], atol=2e-3)
+    with pytest.raises(NotImplementedError, match="DIF-16"):
+        ps.SINDyDerivative(kind="kalman", alpha=1)

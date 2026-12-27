@@ -1,10 +1,16 @@
-"""Numerical differentiation along the time axis of uniformly sampled (T, D) trajectories.
+"""Numerical differentiation along the time axis of (T, D) trajectories.
 
-Finite-difference weights come from Fornberg's recursion on integer offsets and are scaled by
-dt**d afterwards, which avoids solving an ill-conditioned Vandermonde system (upstream LD-C20).
+The sampling of one trajectory is either a positive scalar step (uniform) or a strictly
+increasing array of sample times (any spacing; irregular grids are never treated as uniform).
+Finite-difference weights come from Fornberg's recursion: on integer offsets scaled by dt**d for a
+uniform step, or on the actual time offsets of every stencil for a time array (vectorized over
+rows). This avoids solving an ill-conditioned Vandermonde system (upstream LD-C20).
 Stencil placement follows PySINDy 2.1.0 `FiniteDifference` so results agree with the reference:
 centred (or left-biased for odd stencil widths) interior stencils of width
 `2*((d+1)//2) - 1 + order`, and one-sided boundary stencils of width `d + order`.
+On an irregular grid a stencil of width w gives accuracy order w - d for the d-th derivative,
+which is `order` for odd d and `order - 1` for even d at interior points (centred symmetric
+cancellation needs a uniform grid; upstream LD §4.1).
 """
 from __future__ import annotations
 
@@ -14,33 +20,38 @@ from typing import Callable
 
 import numpy as np
 
-from ._validate import as_states, positive_scalar
+from ._validate import as_states, positive_scalar, sample_times
 
 
 def fornberg_weights(offsets, d: int) -> np.ndarray:
-    """Weights w such that sum_k w[k] f(x0 + offsets[k] h) ≈ h**d f^(d)(x0) (Fornberg 1988)."""
+    """Weights w such that sum_k w[k] f(x0 + z[k]) ≈ f^(d)(x0) for offsets z (Fornberg 1988).
+
+    offsets: (n,) or (R, n) (one stencil per row, vectorized). With integer offsets the result
+    approximates h**d f^(d), i.e. divide by h**d for a uniform step h."""
     z = np.asarray(offsets, dtype=np.float64)
-    n = z.size
+    single = z.ndim == 1
+    z = np.atleast_2d(z)
+    n = z.shape[1]
     if d >= n:
         raise ValueError(f"a stencil of {n} points cannot approximate derivative order {d}")
-    c = np.zeros((n, d + 1))
-    c[0, 0] = 1.0
-    c1, c4 = 1.0, z[0]
+    c = np.zeros((z.shape[0], n, d + 1))
+    c[:, 0, 0] = 1.0
+    c1, c4 = np.ones(z.shape[0]), z[:, 0]
     for i in range(1, n):
         mn = min(i, d)
-        c2, c5, c4 = 1.0, c4, z[i]
+        c2, c5, c4 = np.ones(z.shape[0]), c4, z[:, i]
         for j in range(i):
-            c3 = z[i] - z[j]
-            c2 *= c3
+            c3 = z[:, i] - z[:, j]
+            c2 = c2 * c3
             if j == i - 1:
                 for k in range(mn, 0, -1):
-                    c[i, k] = c1 * (k * c[i - 1, k - 1] - c5 * c[i - 1, k]) / c2
-                c[i, 0] = -c1 * c5 * c[i - 1, 0] / c2
+                    c[:, i, k] = c1 * (k * c[:, i - 1, k - 1] - c5 * c[:, i - 1, k]) / c2
+                c[:, i, 0] = -c1 * c5 * c[:, i - 1, 0] / c2
             for k in range(mn, 0, -1):
-                c[j, k] = (c4 * c[j, k] - k * c[j, k - 1]) / c3
-            c[j, 0] = c4 * c[j, 0] / c3
+                c[:, j, k] = (c4 * c[:, j, k] - k * c[:, j, k - 1]) / c3
+            c[:, j, 0] = c4 * c[:, j, 0] / c3
         c1 = c2
-    return c[:, d]
+    return c[0, :, d] if single else c[:, :, d]
 
 
 def _stencils(n_samples: int, d: int, order: int, boundary: str):
@@ -59,16 +70,19 @@ def _stencils(n_samples: int, d: int, order: int, boundary: str):
     return blocks
 
 
-def finite_difference(x, dt: float, order: int = 2, d: int = 1,
-                      boundary: str = "one_sided") -> np.ndarray:
-    """d-th time derivative of a (T, D) trajectory sampled every dt.
+def finite_difference(x, dt=None, order: int = 2, d: int = 1,
+                      boundary: str = "one_sided", t=None) -> np.ndarray:
+    """d-th time derivative of a (T, D) trajectory.
 
-    boundary="one_sided" fills the first and last rows with one-sided stencils of the same
-    accuracy order; boundary="drop" leaves them NaN (the model drops those rows and reports the
-    count)."""
+    Sampling: `dt` (positive scalar step) or `t` (strictly increasing sample times, any spacing;
+    an array passed as `dt` is read as `t`). boundary="one_sided" fills the first and last rows
+    with one-sided stencils of the same width rule; boundary="drop" leaves them NaN (the model
+    drops those rows and reports the count)."""
     _check_fd(order, d, boundary)
     x = as_states(x)
-    h = positive_scalar(dt, "dt")
+    if t is None and dt is not None and np.ndim(dt) == 1:
+        dt, t = None, dt
+    h, tt = sample_times(x.shape[0], dt=dt, t=t)
     width = 2 * ((d + 1) // 2) - 1 + order
     need = max(width, d + order) if boundary == "one_sided" else width
     if x.shape[0] < need:
@@ -76,11 +90,16 @@ def finite_difference(x, dt: float, order: int = 2, d: int = 1,
                          f"least {need} samples, got {x.shape[0]}")
     out = np.full_like(x, np.nan)
     for rows, offs in _stencils(x.shape[0], d, order, boundary):
-        w = fornberg_weights(offs, d) / h ** d
+        if h is not None:                            # uniform: one weight vector per block
+            w = np.broadcast_to(fornberg_weights(offs, d) / h ** d, (rows.size, offs.size))
+        else:                                        # irregular: weights from actual offsets
+            idx = rows[:, None] + offs[None, :]
+            w = fornberg_weights(tt[idx] - tt[rows][:, None], d)
         acc = np.zeros((rows.size, x.shape[1]))
-        for k, wk in zip(offs, w):
-            if wk != 0.0:
-                acc += wk * x[rows + k]
+        for k, ok in enumerate(offs):
+            wk = w[:, k]
+            if h is None or wk[0] != 0.0:
+                acc += wk[:, None] * x[rows + ok]
         out[rows] = acc
     return out
 
@@ -112,7 +131,8 @@ class FiniteDifference:
         return finite_difference(x, dt, self.order, self.d, self.boundary)
 
     def apply(self, x, dt):
-        """Return (x_dot, x_used): x_used is the state the regression should use."""
+        """Return (x_dot, x_used): x_used is the state the regression should use.
+        dt: uniform step, or an array of sample times."""
         x = as_states(x)
         return self(x, dt), x
 
@@ -160,6 +180,10 @@ class SmoothedFiniteDifference:
         return savgol(x, self.window_length, self.polyorder)
 
     def apply(self, x, dt):
+        if np.ndim(dt) == 1 and self.smoother is None and sample_times(len(dt), t=dt)[0] is None:
+            raise ValueError("Savitzky-Golay smoothing assumes uniform sampling; on an irregular "
+                             "time grid pass smoother= (a callable valid for that grid) or use "
+                             "FiniteDifference / SavitzkyGolay, which handle irregular grids")
         xs = self.smooth(x)
         x_dot = finite_difference(xs, dt, self.order, self.d, self.boundary)
         return x_dot, (xs if self.regress_on_smoothed else as_states(x))
@@ -177,6 +201,65 @@ class SmoothedFiniteDifference:
     replace = replace
 
 
+@dataclass(frozen=True)
+class SavitzkyGolay:
+    """Local-polynomial derivative (DIF-13; the `derivative` package's SavitzkyGolay used by
+    PySINDy's `SINDyDerivative(kind="savitzky_golay")`): at each sample t_i, fit a polynomial of
+    degree `order` by least squares to the samples in the window [t_i - left, t_i + right]
+    (window edges snapped to the nearest sample, truncated at the ends of the trajectory) and
+    return its derivative at t_i. `left`/`right` are in time units, or in samples with
+    `iwindow=True`. Any sampling (uniform or irregular). The regression uses the raw state.
+
+    Numerical method (class 2, vs the reference): the polynomial is fitted in the shifted
+    variable s = t - t_i and solved by SVD least squares, so the derivative is the linear
+    coefficient. The reference fits in absolute t and differentiates the power series at t_i,
+    which loses accuracy when |t_i| is large relative to the window (cancellation)."""
+    left: float = 0.5
+    right: float = 0.5
+    order: int = 3
+    iwindow: bool = False
+
+    def __post_init__(self):
+        if isinstance(self.order, bool) or not isinstance(self.order, (int, np.integer)) \
+                or self.order < 1:
+            raise ValueError("order must be a positive integer (degree >= 1 to differentiate)")
+        if not (self.left >= 0 and self.right >= 0 and self.left + self.right > 0):
+            raise ValueError("left and right must be non-negative and not both zero")
+
+    def __call__(self, x, dt) -> np.ndarray:
+        x = as_states(x)
+        h, tt = sample_times(x.shape[0], t=dt) if np.ndim(dt) == 1 else \
+            sample_times(x.shape[0], dt=dt)
+        n = x.shape[0]
+        if tt is None:
+            tt = h * np.arange(n)
+        out = np.empty_like(x)
+        for i in range(n):
+            if self.iwindow:
+                lo, hi = max(0, i - int(self.left)), min(n - 1, i + int(self.right))
+            else:
+                lo = int(np.argmin(np.abs(tt - (tt[i] - self.left))))
+                hi = int(np.argmin(np.abs(tt - (tt[i] + self.right))))
+            if hi - lo < self.order:
+                raise ValueError(f"window at sample {i} has {hi - lo + 1} points, fewer than "
+                                 f"order + 1 = {self.order + 1}; widen left/right")
+            s = tt[lo:hi + 1] - tt[i]
+            v = np.vander(s, self.order + 1, increasing=True)
+            coef = np.linalg.lstsq(v, x[lo:hi + 1], rcond=None)[0]
+            out[i] = coef[1]
+        return out
+
+    def apply(self, x, dt):
+        x = as_states(x)
+        return self(x, dt), x
+
+    def params(self) -> dict:
+        return {"type": "savitzky_golay", "left": self.left, "right": self.right,
+                "order": self.order, "iwindow": self.iwindow}
+
+    replace = replace
+
+
 def from_params(p: dict):
     p = dict(p)
     kind = p.pop("type")
@@ -186,4 +269,6 @@ def from_params(p: dict):
         if p.pop("custom_smoother", False):
             raise ValueError("a custom smoother cannot be restored; pass differentiation=")
         return SmoothedFiniteDifference(**p)
+    if kind == "savitzky_golay":
+        return SavitzkyGolay(**p)
     raise ValueError(f"unknown differentiation type {kind!r}")
