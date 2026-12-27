@@ -1,0 +1,90 @@
+"""Evaluator: builds adapter inputs (no test targets) and scores adapter outputs.
+
+Split isolation: the adapter receives
+  * fit.npz    – observed train and validation trajectories, time grid, spatial grid;
+  * query.npz  – test *inputs* only: clean test states (for derivative prediction) and the
+                 test initial states + target times (for forecasting).
+Test targets (true derivatives, future states) and the scoring scale stay in evaluator.npz,
+which the adapter never receives. Forecasts are scored on future samples only.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from . import metrics, systems
+
+
+def _canon(term) -> tuple:
+    if isinstance(term, (list, tuple)) and term and term[0] == "pde":
+        return ("pde", int(term[1]), int(term[2]))
+    return tuple(int(v) for v in term)
+
+
+def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
+    p = dict(case["params"])
+    sys_overrides = p.pop("system", {})
+    method = p.pop("method", {})
+    control = p.pop("control", {})
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    data = systems.generate(case["system"], case["seed"], sys_overrides)
+    sysm = systems.REGISTRY[case["system"]]
+    dt_true = float(data["params"]["dt"])
+    dt_given = dt_true * float(control.get("dt_factor", 1.0))   # negative control hook
+    fit = {"x_train": data["obs_train"], "x_valid": data["obs_valid"],
+           "t": data["t"] * (dt_given / dt_true)}
+    if "x_grid" in data:
+        fit["x_grid"] = data["x_grid"]
+    np.savez(artifact_dir / "fit.npz", **fit)
+    # Disjoint test trajectories: derivative queries reveal full states, so they must never be
+    # the trajectories whose futures are scored (FAILURES.md F-0004).
+    n_test = data["clean_test"].shape[0]
+    if n_test < 2:
+        raise ValueError("need >= 2 test trajectories (derivative and forecast sets are disjoint)")
+    d_idx, f_idx = np.arange(0, n_test, 2), np.arange(1, n_test, 2)
+    query = {"x_query": data["clean_test"][d_idx], "x0": data["clean_test"][f_idx, 0],
+             "t_forecast": data["t"] * (dt_given / dt_true)}
+    np.savez(artifact_dir / "query.npz", **query)
+    ev = {"dx_test": data["dx_test"][d_idx], "clean_test": data["clean_test"][f_idx],
+          "scale": data["scale"], "t": data["t"]}
+    # `ev` stays in the evaluator process memory only; the worker can read the run directory,
+    # so test targets are never written there. They are regenerated deterministically on resume.
+    spec = {"system": case["system"], "kind": sysm.kind, "dim": sysm.dim,
+            "state_names": sysm.state_names, "method": method, "task": case["task"],
+            "dtype": case.get("dtype", "float64"), "timing": p.get("timing", {}),
+            "fit_path": str(artifact_dir / "fit.npz"),
+            "query_path": str(artifact_dir / "query.npz"),
+            "output_path": str(artifact_dir / "output.npz"),
+            "data_hash": systems.data_hash(data), "generator": systems.GENERATOR_VERSION}
+    (artifact_dir / "spec.json").write_text(json.dumps(spec, indent=1))
+    return {"spec": spec, "evaluator": ev, "truth": sysm.truth}
+
+
+def score(prep: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    spec, ev, truth = prep["spec"], prep["evaluator"], prep["truth"]
+    out: dict[str, Any] = {"scoring_version": metrics.SCORING_VERSION}
+    out_path = Path(spec["output_path"])
+    if result.get("status") != "completed" or not out_path.exists():
+        return out
+    o = np.load(out_path, allow_pickle=False)
+    terms = [_canon(tm) for tm in json.loads(str(o["terms_json"]))]
+    coef = o["coef"]                                    # (P, D) canonical convention
+    if coef.shape != (len(terms), spec["dim"]):
+        out["adapter_contract_error"] = f"coef shape {coef.shape} vs {len(terms)} terms"
+        return out
+    est = {}
+    for i, tm in enumerate(terms):
+        for d in range(spec["dim"]):
+            est[(d, tm)] = est.get((d, tm), 0.0) + float(coef[i, d])
+    out.update(metrics.support_metrics(est, truth))
+    if "deriv_pred" in o:
+        out.update(metrics.derivative_error(o["deriv_pred"], ev["dx_test"]))
+    if "forecast" in o:
+        true_future = ev["clean_test"]
+        weights = None
+        out.update(metrics.forecast_metrics(o["forecast"], true_future, ev["t"], ev["scale"],
+                                            weights=weights))
+    return out

@@ -79,6 +79,9 @@ def append(path: Path, type_: str, prefix: str = "E", **fields: Any) -> dict[str
                   "ts": now(), "pid": os.getpid(), **fields}
             schemas.validate_event(ev)
             data = (json.dumps(ev, sort_keys=False, default=str) + "\n").encode()
+            size = os.fstat(fd).st_size
+            if size and os.pread(fd, 1, size - 1) != b"\n":
+                data = b"\n" + data   # isolate a torn line left by a killed writer
             os.write(fd, data)
             os.fsync(fd)
         finally:

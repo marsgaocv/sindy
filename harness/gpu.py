@@ -1,14 +1,23 @@
-"""GPU discovery and allocation on a shared host: only GPUs without foreign compute processes."""
+"""GPU discovery and allocation on a shared host.
+
+Only GPUs that are in the budget's allow-list and have no foreign compute processes are used.
+Reservations are cross-process: an exclusive non-blocking ``flock`` on
+``/tmp/sindy-gpu-<index>.lock`` is held for the lifetime of the case.
+"""
 from __future__ import annotations
 
+import fcntl
+import os
+import shutil
 import subprocess
-import threading
+import time
 
-_lock = threading.Lock()
-_held: set[int] = set()
+LOCK_DIR = os.environ.get("SINDY_GPU_LOCK_DIR", "/tmp")
 
 
 def inventory() -> list[dict]:
+    if shutil.which("nvidia-smi") is None:
+        return []
     q = subprocess.run(["nvidia-smi", "--query-gpu=index,uuid,name,memory.used,memory.total,"
                         "utilization.gpu,driver_version", "--format=csv,noheader,nounits"],
                        capture_output=True, text=True)
@@ -32,15 +41,33 @@ def idle_ids(budget: dict) -> list[int]:
             if g["index"] in allowed and not g["foreign_processes"] and g["mem_used_mib"] < 500]
 
 
-def acquire(budget: dict) -> int | None:
-    with _lock:
+class Reservation:
+    def __init__(self, index: int, fd: int):
+        self.index, self.fd = index, fd
+
+    def release(self) -> None:
+        fcntl.flock(self.fd, fcntl.LOCK_UN)
+        os.close(self.fd)
+
+
+def _try_lock(i: int) -> Reservation | None:
+    fd = os.open(os.path.join(LOCK_DIR, f"sindy-gpu-{i}.lock"), os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    return Reservation(i, fd)
+
+
+def acquire(budget: dict, wait_s: float, stop=None) -> Reservation | None:
+    """Block (polling) until an idle allowed GPU can be reserved, or ``wait_s`` elapses."""
+    t0 = time.time()
+    while True:
         for i in idle_ids(budget):
-            if i not in _held:
-                _held.add(i)
-                return i
-    return None
-
-
-def release(i: int | None) -> None:
-    with _lock:
-        _held.discard(i)
+            r = _try_lock(i)
+            if r is not None:
+                return r
+        if time.time() - t0 > wait_s or (stop is not None and stop.is_set()):
+            return None
+        time.sleep(2.0)

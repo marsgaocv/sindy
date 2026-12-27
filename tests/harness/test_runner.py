@@ -1,11 +1,31 @@
-"""M0 gate: success, visible failure, rejection, interrupted resume without double counting."""
+"""M0 gate: success, visible failure, rejection, interrupted resume without double counting,
+plus regression tests for docs/reviews/2026-12-26-m0-harness.md findings 1-7 and 13."""
+import collections
 import json
+import os
 import signal
+import subprocess
 import time
 
+import yaml
 from conftest import ROOT, only_run, read_jsonl
 
 P = ROOT / "experiments"
+
+
+def executions(d):
+    out = []
+    for f in (d / "work").glob("*/executions.log"):
+        out += f.read_text().split()
+    return out
+
+
+def proto(tmp_path, base, **changes):
+    p = yaml.safe_load((P / base).read_text())
+    p.update(changes)
+    f = tmp_path / f"{p['protocol_id']}.yaml"
+    f.write_text(yaml.safe_dump(p))
+    return str(f)
 
 
 def test_synthetic_success(h):
@@ -17,8 +37,7 @@ def test_synthetic_success(h):
     ends = [e for e in read_jsonl(h.log) if e["type"] == "run_end"]
     assert ends[-1]["status"] == "completed"
     assert (d / "manifest.json").exists() and (d / "report.md").exists()
-    cfg = d / "config.json"
-    assert not (cfg.stat().st_mode & 0o222), "config.json must be read-only"
+    assert not ((d / "config.json").stat().st_mode & 0o222), "config.json must be read-only"
     res = json.loads(next((d / "cases").glob("*.json")).read_text())
     assert res["provenance"]["executable"].endswith("sindy-dev/bin/python")
 
@@ -27,8 +46,10 @@ def test_failures_are_visible(h):
     r = h("bench", "--protocol", str(P / "m0-selftest-fail-v1.yaml"), "--adapter", "synthetic")
     assert r.returncode == 1
     d = only_run(h.runs)
-    by = {json.loads(f.read_text())["case"]["system"]: json.loads(f.read_text())
-          for f in (d / "cases").glob("*.json")}
+    by = {}
+    for f in (d / "cases").glob("*.json"):
+        x = json.loads(f.read_text())
+        by[x["case"]["system"]] = x
     assert by["synthetic_ok"]["status"] == "completed"
     assert by["synthetic_fail"]["status"] == "failed"
     assert "deliberate synthetic failure" in by["synthetic_fail"]["failure_reason"]
@@ -52,114 +73,189 @@ def test_unknown_adapter_rejected(h):
     assert r.returncode == 2
 
 
-def _wait_for_completed(d, n, timeout=60):
-    t0 = time.time()
-    while time.time() - t0 < timeout:
-        ends = [e for e in read_jsonl(d / "events.jsonl")
-                if e["type"] == "case_end" and e["status"] == "completed"]
-        if len(ends) >= n:
-            return ends
-        time.sleep(0.05)
-    raise TimeoutError
+def test_malformed_grid_rejected_not_crashed(h, tmp_path):  # review #7
+    f = proto(tmp_path, "m0-selftest-ok-v1.yaml", protocol_id="m0-badgrid-v1", grid={"n": 5})
+    r = h("bench", "--protocol", f, "--adapter", "synthetic")
+    assert r.returncode == 2 and "REJECTED" in r.stderr, r.stderr
+    assert read_jsonl(h.log)[-1]["type"] == "run_rejected"
 
 
+def test_oversubscribed_cores_rejected(h, tmp_path):  # review #7
+    f = proto(tmp_path, "m0-selftest-ok-v1.yaml", protocol_id="m0-cores-v1",
+              max_concurrent_jobs=16, threads=8)
+    r = h("bench", "--protocol", f, "--adapter", "synthetic")
+    assert r.returncode == 2 and "allowed cores" in r.stderr
+
+
+# ----------------------------------------------------------------------------- interruption
 def _run_dir_when_created(h, timeout=30):
     t0 = time.time()
     while time.time() - t0 < timeout:
         ds = list(h.runs.glob("R*/events.jsonl")) if h.runs.exists() else []
         if ds:
             return ds[0].parent
-        time.sleep(0.05)
+        time.sleep(0.02)
     raise TimeoutError
 
 
-def _check_resumed_run(h, d, completed_before):
+def _wait_mid_run(d, n_completed, timeout=60):
+    """Wait until >= n cases completed AND at least one case is in flight (deterministic kill)."""
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        ev = read_jsonl(d / "events.jsonl")
+        done = [e for e in ev if e["type"] == "case_end" and e["status"] == "completed"]
+        ended = {(e["task_key"], e["attempt"]) for e in ev if e["type"] == "case_end"}
+        inflight = [e for e in ev if e["type"] == "case_start"
+                    and (e["task_key"], e["attempt"]) not in ended]
+        if len(done) >= n_completed and inflight:
+            return done
+        time.sleep(0.02)
+    raise TimeoutError
+
+
+def _check_resumed_run(h, d, completed_before, expect_abandoned):
     cfg = json.loads((d / "config.json").read_text())
     keys = [c["task_key"] for c in cfg["cases"]]
     ev = read_jsonl(d / "events.jsonl")
-    finals = {}
-    for e in ev:
-        if e["type"] == "case_end" and e["status"] != "interrupted":
-            assert e["task_key"] not in finals, f"double-counted {e['task_key']}"
-            finals[e["task_key"]] = e
+    finals = collections.Counter(e["task_key"] for e in ev
+                                 if e["type"] == "case_end" and e["status"] != "interrupted")
     assert sorted(finals) == sorted(keys)
-    execs = (d / "executions.log").read_text().split()
+    assert set(finals.values()) == {1}, f"double-counted: {finals}"
+    ex = collections.Counter(executions(d))
     for k in completed_before:  # results finished before the interruption were never re-run
-        assert execs.count(k) == 1
-    reused = {e["task_key"] for e in ev if e["type"] == "case_reused"}
-    assert reused == set(completed_before)
-    starts = {(e["task_key"], e["attempt"]) for e in ev if e["type"] == "case_start"}
-    terms = {(e["task_key"], e["attempt"]) for e in ev
-             if e["type"] in ("case_end", "case_abandoned")}
-    assert starts == terms, "every case attempt has exactly one terminal event"
-    end = [e for e in read_jsonl(h.log) if e["type"] == "run_end"][-1]
-    assert end["counts"] == {"completed": 8} and end["attempt"] == 2
-    return ev
+        assert ex[k] == 1
+    reused = collections.Counter(e["task_key"] for e in ev if e["type"] == "case_reused")
+    assert set(reused) == set(completed_before) and set(reused.values()) == {1}
+    starts = collections.Counter((e["task_key"], e["attempt"]) for e in ev
+                                 if e["type"] == "case_start")
+    terms = collections.Counter((e["task_key"], e["attempt"]) for e in ev
+                                if e["type"] in ("case_end", "case_abandoned"))
+    assert starts == terms and set(starts.values()) == {1}, "one terminal event per attempt"
+    if expect_abandoned:
+        assert any(e["type"] == "case_abandoned" for e in ev)
+    ends = [e for e in read_jsonl(h.log) if e["type"] == "run_end" and e["run_id"] == d.name]
+    assert len(ends) == 1 and ends[0]["counts"] == {"completed": 8} and ends[0]["attempt"] == 2
 
 
-def test_hard_kill_then_resume_no_double_counting(h):
+def _start_and_kill(h, sig, n=3):
     proc = h("bench", "--protocol", str(P / "m0-selftest-interrupt-v1.yaml"), "--adapter",
              "synthetic", popen=True)
     d = _run_dir_when_created(h)
-    done = _wait_for_completed(d, 3)
-    proc.send_signal(signal.SIGKILL)  # runner dies without writing anything
-    proc.wait()
-    time.sleep(0.2)
+    _wait_mid_run(d, n)
+    proc.send_signal(sig)
+    rc = proc.wait(timeout=30)
     completed_before = {e["task_key"] for e in read_jsonl(d / "events.jsonl")
                         if e["type"] == "case_end" and e["status"] == "completed"}
-    assert len(completed_before) >= len(done)
-    st = h("status")
-    assert "stale" in st.stdout
+    return d, rc, completed_before
+
+
+def test_hard_kill_then_resume_no_double_counting(h):
+    d, _, before = _start_and_kill(h, signal.SIGKILL)
+    assert "stale" in h("status").stdout
     r = h("resume", "--run", d.name)
     assert r.returncode == 0, r.stdout + r.stderr
-    ev = _check_resumed_run(h, d, completed_before)
-    assert any(e["type"] == "case_abandoned" for e in ev), "in-flight cases must be abandoned"
+    _check_resumed_run(h, d, before, expect_abandoned=True)
     assert [e for e in read_jsonl(h.log) if e["type"] == "run_resume"][0]["prior_state"] == "stale"
     r2 = h("resume", "--run", d.name)  # idempotent
     assert r2.returncode == 0 and "nothing to resume" in r2.stdout
 
 
 def test_sigint_graceful_interrupt_then_resume(h):
-    proc = h("bench", "--protocol", str(P / "m0-selftest-interrupt-v1.yaml"), "--adapter",
-             "synthetic", popen=True)
-    d = _run_dir_when_created(h)
-    _wait_for_completed(d, 2)
-    proc.send_signal(signal.SIGINT)
-    assert proc.wait(timeout=30) == 3
+    d, rc, before = _start_and_kill(h, signal.SIGINT, n=2)
+    assert rc == 3
     assert json.loads((d / "status.json").read_text())["state"] == "interrupted"
     assert any(e["type"] == "run_interrupted" for e in read_jsonl(h.log))
-    completed_before = {e["task_key"] for e in read_jsonl(d / "events.jsonl")
-                        if e["type"] == "case_end" and e["status"] == "completed"}
     r = h("resume", "--run", d.name)
     assert r.returncode == 0, r.stdout + r.stderr
-    _check_resumed_run(h, d, completed_before)
+    _check_resumed_run(h, d, before, expect_abandoned=False)
+
+
+def test_concurrent_resumes_are_serialized(h):  # review #1 (critical)
+    d, _, before = _start_and_kill(h, signal.SIGKILL)
+    a = h("resume", "--run", d.name, popen=True)
+    b = h("resume", "--run", d.name, popen=True)
+    ra, rb = a.wait(timeout=120), b.wait(timeout=120)
+    errs = a.stderr.read() + b.stderr.read()
+    assert sorted([ra, rb])[0] == 0 and sorted([ra, rb])[1] != 0, errs
+    assert "locked by another process" in errs
+    _check_resumed_run(h, d, before, expect_abandoned=True)
 
 
 def test_tampered_result_is_not_reused(h):
-    proc = h("bench", "--protocol", str(P / "m0-selftest-interrupt-v1.yaml"), "--adapter",
-             "synthetic", popen=True)
-    d = _run_dir_when_created(h)
-    ends = _wait_for_completed(d, 2)
-    proc.send_signal(signal.SIGKILL)
-    proc.wait()
-    victim = d / "cases" / f"{ends[0]['task_key']}.json"
+    d, _, before = _start_and_kill(h, signal.SIGKILL, n=2)
+    victim_key = sorted(before)[0]
+    victim = d / "cases" / f"{victim_key}.json"
     victim.write_text(victim.read_text().replace('"completed"', '"completed" ', 1))
+    assert h("resume", "--run", d.name).returncode == 0
+    assert collections.Counter(executions(d))[victim_key] == 2, "hash mismatch forces re-execution"
+
+
+def test_tampered_config_refused(h):  # review #4
+    d, _, _ = _start_and_kill(h, signal.SIGKILL, n=2)
+    cfgp = d / "config.json"
+    os.chmod(cfgp, 0o644)
+    cfg = json.loads(cfgp.read_text())
+    cfg["cases"] = cfg["cases"][:3]
+    cfgp.write_text(json.dumps(cfg))
     r = h("resume", "--run", d.name)
-    assert r.returncode == 0
-    execs = (d / "executions.log").read_text().split()
-    assert execs.count(ends[0]["task_key"]) == 2, "hash mismatch must force a fresh execution"
+    assert r.returncode != 0 and "tampered" in r.stderr
 
 
-def test_code_identity_ignores_journal(tmp_path):
-    """F-0002: journal/ledger/results writes must not change code identity."""
+# ----------------------------------------------------------------------------- worker abuse
+def _single(h, tmp_path, system, sandbox=True):
+    f = proto(tmp_path, "m0-selftest-ok-v1.yaml", protocol_id=f"m0-{system.replace('_', '-')}-v1",
+              systems=[system], seeds=[1], sandbox=sandbox)
+    r = h("bench", "--protocol", f, "--adapter", "synthetic")
+    d = only_run(h.runs)
+    return r, d, json.loads(next((d / "cases").glob("*.json")).read_text())
+
+
+def test_worker_cannot_spoof_results_or_edit_code(h, tmp_path):  # review #2
+    r, d, res = _single(h, tmp_path, "synthetic_evil")
+    assert res["status"] == "completed"
+    assert res["extra"]["ok"] == [], f"sandboxed worker wrote to {res['extra']['ok']}"
+    assert json.loads((d / "status.json").read_text())["counts"] == {"completed": 1}
+
+
+def test_spoofed_case_file_is_not_counted(h, tmp_path):  # review #2 (defence in depth)
+    r, d, _ = _single(h, tmp_path, "synthetic_fail")
+    fake = d / "cases" / "deadbeefdeadbeef.json"
+    fake.write_text(json.dumps({"status": "completed"}))
+    sys_path = ROOT
+    out = subprocess.run([str(ROOT / "h"), "status"], cwd=sys_path, env=h.env,
+                         capture_output=True, text=True).stdout
+    assert "{'failed': 1}" in out
+
+
+def test_non_utf8_stderr_crash_is_recorded(h, tmp_path):  # review #3
+    r, d, res = _single(h, tmp_path, "synthetic_badbytes")
+    assert r.returncode == 1 and res["status"] == "failed"
+    assert "exited 3 without result" in res["failure_reason"]
+    assert json.loads((d / "status.json").read_text())["state"] == "completed_with_failures"
+
+
+def test_worker_cannot_report_interrupted(h, tmp_path):  # review #6
+    r, d, res = _single(h, tmp_path, "synthetic_badstatus")
+    assert res["status"] == "failed" and "may not report" in res["failure_reason"]
+
+
+def test_code_identity_ignores_non_code_files(tmp_path, monkeypatch):  # F-0002
     import sys
     sys.path.insert(0, str(ROOT))
     from harness import config
+    repo = tmp_path / "repo"
+    (repo / "harness").mkdir(parents=True)
+    (repo / "research").mkdir()
+    (repo / "harness" / "a.py").write_text("x = 1\n")
+    (repo / "research" / "EXPERIMENT_LOG.jsonl").write_text("{}\n")
+    g = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(g + ["init", "-q"], check=True)
+    subprocess.run(g + ["add", "-A"], check=True)
+    subprocess.run(g + ["commit", "-qm", "x"], check=True)
+    monkeypatch.setattr(config, "ROOT", repo)
     before = config.code_identity()
-    log = ROOT / "research" / "HYPOTHESES.md"  # tracked, non-code (journal itself is live)
-    original = log.read_bytes()
-    try:
-        log.write_bytes(original + b"\n")
-        assert config.code_identity() == before
-    finally:
-        log.write_bytes(original)
+    assert before["dirty"] is False
+    (repo / "research" / "EXPERIMENT_LOG.jsonl").write_text("{}\n{}\n")
+    assert config.code_identity() == before
+    (repo / "harness" / "a.py").write_text("x = 2\n")
+    assert config.code_identity()["dirty"] is True

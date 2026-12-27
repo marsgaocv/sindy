@@ -46,3 +46,14 @@ def test_worker_cannot_unmask():
     r = subprocess.run(cmd, capture_output=True, text=True)
     assert "HARMLESS-DUMMY" not in r.stdout
     assert r.returncode != 0
+
+
+def test_proc_and_bind_routes_blocked():
+    """Review: /proc/<host pid>/root and bind-mount routes to the private dir are blocked."""
+    host = __import__("os").getpid()
+    probe = (f"cat /proc/{host}/root{FIXTURE} 2>/dev/null; "
+             f"mkdir -p /tmp/sindy-probe-$$ && mount --bind {config.PRIVATE_DIR.parent} "
+             f"/tmp/sindy-probe-$$ 2>/dev/null && cat /tmp/sindy-probe-$$/{config.PRIVATE_DIR.name}/"
+             f"{FIXTURE.name}; exit 0")
+    r = subprocess.run(sandbox.wrap(["sh", "-c", probe]), capture_output=True, text=True)
+    assert "HARMLESS-DUMMY" not in r.stdout

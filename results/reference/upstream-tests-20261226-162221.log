@@ -1,0 +1,859 @@
+..s.FFFFFFFF                                                             [100%]
+=================================== FAILURES ===================================
+___________________ test_notebook[10_PDEFIND_examples.ipynb] ___________________
+
+filename = '10_PDEFIND_examples.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+>           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.MZmH7jyZX0/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f10c2f55fd0>
+cell = {'cell_type': 'code', 'execution_count': 1, 'metadata': {'ExecuteTime': {'end_time': '2020-10-22T22:20:41.222450Z', 's...grator_keywords[\'rtol\'] = 1e-12\nintegrator_keywords[\'method\'] = \'LSODA\'\nintegrator_keywords[\'atol\'] = 1e-12'}
+cell_index = 1
+exec_reply = {'buffers': [], 'content': {'ename': 'ModuleNotFoundError', 'engine_info': {'engine_id': -1, 'engine_uuid': '4e290132-...e, 'engine': '4e290132-8187-466b-a6d7-b7d18877abfd', 'started': '2026-12-27T00:22:32.722255Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -> None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+>           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           import matplotlib.pyplot as plt
+E           from mpl_toolkits.mplot3d import Axes3D
+E           import numpy as np
+E           from sklearn.linear_model import Lasso
+E           from scipy.io import loadmat
+E           from sklearn.metrics import mean_squared_error
+E           from scipy.integrate import solve_ivp
+E           
+E           import pysindy as ps
+E           
+E           # Ignore matplotlib deprecation warnings
+E           import warnings
+E           warnings.filterwarnings("ignore", category=UserWarning)
+E           
+E           # Seed the random number generators for reproducibility
+E           np.random.seed(100)
+E           
+E           integrator_keywords = {}
+E           integrator_keywords['rtol'] = 1e-12
+E           integrator_keywords['method'] = 'LSODA'
+E           integrator_keywords['atol'] = 1e-12
+E           ------------------
+E           
+E           
+E           [0;31m---------------------------------------------------------------------------[0m
+E           [0;31mModuleNotFoundError[0m                       Traceback (most recent call last)
+E           Cell [0;32mIn[1], line 9[0m
+E           [1;32m      6[0m [38;5;28;01mfrom[39;00m [38;5;21;01msklearn[39;00m[38;5;21;01m.[39;00m[38;5;21;01mmetrics[39;00m [38;5;28;01mimport[39;00m mean_squared_error
+E           [1;32m      7[0m [38;5;28;01mfrom[39;00m [38;5;21;01mscipy[39;00m[38;5;21;01m.[39;00m[38;5;21;01mintegrate[39;00m [38;5;28;01mimport[39;00m solve_ivp
+E           [0;32m----> 9[0m [38;5;28;01mimport[39;00m [38;5;21;01mpysindy[39;00m [38;5;28;01mas[39;00m [38;5;21;01mps[39;00m
+E           [1;32m     11[0m [38;5;66;03m# Ignore matplotlib deprecation warnings[39;00m
+E           [1;32m     12[0m [38;5;28;01mimport[39;00m [38;5;21;01mwarnings[39;00m
+E           
+E           [0;31mModuleNotFoundError[0m: No module named 'pysindy'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError
+__________________ test_notebook[11_SSR_FROLS_examples.ipynb] __________________
+
+filename = '11_SSR_FROLS_examples.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+>           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.MZmH7jyZX0/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f10c293d010>
+cell = {'cell_type': 'code', 'execution_count': 1, 'metadata': {'execution': {'iopub.status.busy': '2026-12-27T00:22:35.68192...rtol\'] = 1e-12\nintegrator_keywords[\'method\'] = \'LSODA\'\nintegrator_keywords[\'atol\'] = 1e-12', 'id': 'c9e68bcf'}
+cell_index = 2
+exec_reply = {'buffers': [], 'content': {'ename': 'ModuleNotFoundError', 'engine_info': {'engine_id': -1, 'engine_uuid': 'ff7c58f8-...e, 'engine': 'ff7c58f8-2d83-4ff8-a960-32747faa2d78', 'started': '2026-12-27T00:22:35.682483Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -> None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+>           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           import matplotlib.pyplot as plt
+E           import numpy as np
+E           from scipy.integrate import solve_ivp
+E           from sklearn.metrics import mean_squared_error
+E           
+E           import pysindy as ps
+E           from pysindy.utils import lorenz
+E           
+E           # Ignore odeint warnings when model is unstable
+E           import warnings
+E           from scipy.integrate.odepack import ODEintWarning
+E           warnings.filterwarnings("ignore", category=ODEintWarning)
+E           
+E           # Seed the random number generators for reproducibility
+E           np.random.seed(100)
+E           
+E           # integration keywords for solve_ivp, typically needed for chaotic systems
+E           integrator_keywords = {}
+E           integrator_keywords['rtol'] = 1e-12
+E           integrator_keywords['method'] = 'LSODA'
+E           integrator_keywords['atol'] = 1e-12
+E           ------------------
+E           
+E           
+E           [0;31m---------------------------------------------------------------------------[0m
+E           [0;31mModuleNotFoundError[0m                       Traceback (most recent call last)
+E           Cell [0;32mIn[1], line 6[0m
+E           [1;32m      3[0m [38;5;28;01mfrom[39;00m [38;5;21;01mscipy[39;00m[38;5;21;01m.[39;00m[38;5;21;01mintegrate[39;00m [38;5;28;01mimport[39;00m solve_ivp
+E           [1;32m      4[0m [38;5;28;01mfrom[39;00m [38;5;21;01msklearn[39;00m[38;5;21;01m.[39;00m[38;5;21;01mmetrics[39;00m [38;5;28;01mimport[39;00m mean_squared_error
+E           [0;32m----> 6[0m [38;5;28;01mimport[39;00m [38;5;21;01mpysindy[39;00m [38;5;28;01mas[39;00m [38;5;21;01mps[39;00m
+E           [1;32m      7[0m [38;5;28;01mfrom[39;00m [38;5;21;01mpysindy[39;00m[38;5;21;01m.[39;00m[38;5;21;01mutils[39;00m [38;5;28;01mimport[39;00m lorenz
+E           [1;32m      9[0m [38;5;66;03m# Ignore odeint warnings when model is unstable[39;00m
+E           
+E           [0;31mModuleNotFoundError[0m: No module named 'pysindy'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError
+_______________ test_notebook[12_weakform_SINDy_examples.ipynb] ________________
+
+filename = '12_weakform_SINDy_examples.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+>           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.MZmH7jyZX0/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f10c29edd50>
+cell = {'cell_type': 'code', 'execution_count': 1, 'metadata': {'ExecuteTime': {'end_time': '2020-10-22T22:20:41.222450Z', 's...{}\nintegrator_keywords["rtol"] = 1e-12\nintegrator_keywords["method"] = "LSODA"\nintegrator_keywords["atol"] = 1e-12'}
+cell_index = 1
+exec_reply = {'buffers': [], 'content': {'ename': 'ModuleNotFoundError', 'engine_info': {'engine_id': -1, 'engine_uuid': '768f61d0-...e, 'engine': '768f61d0-ab1f-46bc-87ca-d2c2d9e6ad23', 'started': '2026-12-27T00:22:38.058505Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -> None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+>           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           import matplotlib.pyplot as plt
+E           import numpy as np
+E           from scipy.integrate import solve_ivp
+E           from sklearn.linear_model import Lasso
+E           from scipy.io import loadmat
+E           from sklearn.metrics import mean_squared_error
+E           from pysindy.utils.odes import lorenz
+E           
+E           import pysindy as ps
+E           
+E           # Ignore matplotlib deprecation warnings
+E           import warnings
+E           
+E           warnings.filterwarnings("ignore", category=UserWarning)
+E           warnings.filterwarnings("ignore", category=FutureWarning)
+E           
+E           # Seed the random number generators for reproducibility
+E           np.random.seed(100)
+E           
+E           # integration keywords for solve_ivp, typically needed for chaotic systems
+E           integrator_keywords = {}
+E           integrator_keywords["rtol"] = 1e-12
+E           integrator_keywords["method"] = "LSODA"
+E           integrator_keywords["atol"] = 1e-12
+E           ------------------
+E           
+E           
+E           [0;31m---------------------------------------------------------------------------[0m
+E           [0;31mModuleNotFoundError[0m                       Traceback (most recent call last)
+E           Cell [0;32mIn[1], line 7[0m
+E           [1;32m      5[0m [38;5;28;01mfrom[39;00m [38;5;21;01mscipy[39;00m[38;5;21;01m.[39;00m[38;5;21;01mio[39;00m [38;5;28;01mimport[39;00m loadmat
+E           [1;32m      6[0m [38;5;28;01mfrom[39;00m [38;5;21;01msklearn[39;00m[38;5;21;01m.[39;00m[38;5;21;01mmetrics[39;00m [38;5;28;01mimport[39;00m mean_squared_error
+E           [0;32m----> 7[0m [38;5;28;01mfrom[39;00m [38;5;21;01mpysindy[39;00m[38;5;21;01m.[39;00m[38;5;21;01mutils[39;00m[38;5;21;01m.[39;00m[38;5;21;01modes[39;00m [38;5;28;01mimport[39;00m lorenz
+E           [1;32m      9[0m [38;5;28;01mimport[39;00m [38;5;21;01mpysindy[39;00m [38;5;28;01mas[39;00m [38;5;21;01mps[39;00m
+E           [1;32m     11[0m [38;5;66;03m# Ignore matplotlib deprecation warnings[39;00m
+E           
+E           [0;31mModuleNotFoundError[0m: No module named 'pysindy'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError
+________________ test_notebook[6_deeptime_compatibility.ipynb] _________________
+
+filename = '6_deeptime_compatibility.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+>           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.MZmH7jyZX0/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f10c2c3c050>
+cell = {'cell_type': 'code', 'execution_count': 1, 'metadata': {'ExecuteTime': {'end_time': '2020-10-28T01:40:55.561490Z', 's...{}\nintegrator_keywords['rtol'] = 1e-10\nintegrator_keywords['method'] = 'LSODA'\nintegrator_keywords['atol'] = 1e-10"}
+cell_index = 2
+exec_reply = {'buffers': [], 'content': {'ename': 'ModuleNotFoundError', 'engine_info': {'engine_id': -1, 'engine_uuid': '7b2b132c-...e, 'engine': '7b2b132c-27c9-4cfa-a71a-91336eba9cb7', 'started': '2026-12-27T00:22:40.397408Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -> None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+>           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           import matplotlib.pyplot as plt
+E           import numpy as np
+E           from scipy.integrate import solve_ivp
+E           from pysindy.utils import lorenz
+E           
+E           import pysindy as ps
+E           
+E           integrator_keywords = {}
+E           integrator_keywords['rtol'] = 1e-10
+E           integrator_keywords['method'] = 'LSODA'
+E           integrator_keywords['atol'] = 1e-10
+E           ------------------
+E           
+E           
+E           [0;31m---------------------------------------------------------------------------[0m
+E           [0;31mModuleNotFoundError[0m                       Traceback (most recent call last)
+E           Cell [0;32mIn[1], line 4[0m
+E           [1;32m      2[0m [38;5;28;01mimport[39;00m [38;5;21;01mnumpy[39;00m [38;5;28;01mas[39;00m [38;5;21;01mnp[39;00m
+E           [1;32m      3[0m [38;5;28;01mfrom[39;00m [38;5;21;01mscipy[39;00m[38;5;21;01m.[39;00m[38;5;21;01mintegrate[39;00m [38;5;28;01mimport[39;00m solve_ivp
+E           [0;32m----> 4[0m [38;5;28;01mfrom[39;00m [38;5;21;01mpysindy[39;00m[38;5;21;01m.[39;00m[38;5;21;01mutils[39;00m [38;5;28;01mimport[39;00m lorenz
+E           [1;32m      6[0m [38;5;28;01mimport[39;00m [38;5;21;01mpysindy[39;00m [38;5;28;01mas[39;00m [38;5;21;01mps[39;00m
+E           [1;32m      8[0m integrator_keywords [38;5;241m=[39m {}
+E           
+E           [0;31mModuleNotFoundError[0m: No module named 'pysindy'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError
+______________ test_notebook[4_scikit_learn_compatibility.ipynb] _______________
+
+filename = '4_scikit_learn_compatibility.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+>           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.MZmH7jyZX0/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f10c1d65150>
+cell = {'cell_type': 'code', 'execution_count': 1, 'metadata': {'ExecuteTime': {'end_time': '2020-08-22T22:47:55.509529Z', 's...grator_keywords[\'rtol\'] = 1e-15\nintegrator_keywords[\'method\'] = \'LSODA\'\nintegrator_keywords[\'atol\'] = 1e-10'}
+cell_index = 3
+exec_reply = {'buffers': [], 'content': {'ename': 'ModuleNotFoundError', 'engine_info': {'engine_id': -1, 'engine_uuid': '39065ea2-...e, 'engine': '39065ea2-47a5-4386-bdfb-3f30c2e1989b', 'started': '2026-12-27T00:22:42.940763Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -> None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+>           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           import numpy as np
+E           from scipy.integrate import solve_ivp
+E           from pysindy.utils import lorenz
+E           import pysindy as ps
+E           
+E           # ignore user warnings
+E           import warnings
+E           warnings.filterwarnings("ignore", category=UserWarning)
+E           warnings.filterwarnings("ignore", category=FutureWarning)
+E           
+E           # Integrator keywords for solve_ivp
+E           integrator_keywords = {}
+E           integrator_keywords['rtol'] = 1e-15
+E           integrator_keywords['method'] = 'LSODA'
+E           integrator_keywords['atol'] = 1e-10
+E           ------------------
+E           
+E           
+E           [0;31m---------------------------------------------------------------------------[0m
+E           [0;31mModuleNotFoundError[0m                       Traceback (most recent call last)
+E           Cell [0;32mIn[1], line 3[0m
+E           [1;32m      1[0m [38;5;28;01mimport[39;00m [38;5;21;01mnumpy[39;00m [38;5;28;01mas[39;00m [38;5;21;01mnp[39;00m
+E           [1;32m      2[0m [38;5;28;01mfrom[39;00m [38;5;21;01mscipy[39;00m[38;5;21;01m.[39;00m[38;5;21;01mintegrate[39;00m [38;5;28;01mimport[39;00m solve_ivp
+E           [0;32m----> 3[0m [38;5;28;01mfrom[39;00m [38;5;21;01mpysindy[39;00m[38;5;21;01m.[39;00m[38;5;21;01mutils[39;00m [38;5;28;01mimport[39;00m lorenz
+E           [1;32m      4[0m [38;5;28;01mimport[39;00m [38;5;21;01mpysindy[39;00m [38;5;28;01mas[39;00m [38;5;21;01mps[39;00m
+E           [1;32m      6[0m [38;5;66;03m# ignore user warnings[39;00m
+E           
+E           [0;31mModuleNotFoundError[0m: No module named 'pysindy'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError
+___________________ test_notebook[15_pysindy_lectures.ipynb] ___________________
+
+filename = '15_pysindy_lectures.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+>           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.MZmH7jyZX0/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f10c2f64190>
+cell = {'cell_type': 'code', 'execution_count': 1, 'metadata': {'ExecuteTime': {'end_time': '2020-10-22T22:20:41.222450Z', 's...ng)\nwarnings.simplefilter("ignore", category=FutureWarning)\nwarnings.simplefilter("ignore", category=ODEintWarning)'}
+cell_index = 2
+exec_reply = {'buffers': [], 'content': {'ename': 'ModuleNotFoundError', 'engine_info': {'engine_id': -1, 'engine_uuid': '0e46b7e3-...e, 'engine': '0e46b7e3-c6b1-4d4d-92eb-f2c378320d11', 'started': '2026-12-27T00:22:44.595717Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -> None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+>           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           import matplotlib.pyplot as plt
+E           import matplotlib.gridspec as gridspec
+E           from IPython.display import Image
+E           from mpl_toolkits.mplot3d import Axes3D
+E           import numpy as np
+E           from scipy.integrate import solve_ivp
+E           from sklearn.metrics import mean_squared_error
+E           from sklearn.linear_model import LinearRegression
+E           from sklearn.linear_model import Lasso
+E           from sklearn.linear_model import ElasticNet
+E           from sklearn.linear_model import Ridge
+E           from sklearn.linear_model import OrthogonalMatchingPursuit
+E           from sklearn.linear_model import Lars
+E           from sklearn.linear_model import LassoLars
+E           
+E           from pysindy.utils import lorenz, lorenz_control, enzyme
+E           import pysindy as ps
+E           
+E           # bad code but allows us to ignore warnings
+E           import warnings
+E           from scipy.integrate.odepack import ODEintWarning
+E           warnings.simplefilter("ignore", category=UserWarning)
+E           warnings.simplefilter("ignore", category=FutureWarning)
+E           warnings.simplefilter("ignore", category=ODEintWarning)
+E           ------------------
+E           
+E           
+E           [0;31m---------------------------------------------------------------------------[0m
+E           [0;31mModuleNotFoundError[0m                       Traceback (most recent call last)
+E           Cell [0;32mIn[1], line 16[0m
+E           [1;32m     13[0m [38;5;28;01mfrom[39;00m [38;5;21;01msklearn[39;00m[38;5;21;01m.[39;00m[38;5;21;01mlinear_model[39;00m [38;5;28;01mimport[39;00m Lars
+E           [1;32m     14[0m [38;5;28;01mfrom[39;00m [38;5;21;01msklearn[39;00m[38;5;21;01m.[39;00m[38;5;21;01mlinear_model[39;00m [38;5;28;01mimport[39;00m LassoLars
+E           [0;32m---> 16[0m [38;5;28;01mfrom[39;00m [38;5;21;01mpysindy[39;00m[38;5;21;01m.[39;00m[38;5;21;01mutils[39;00m [38;5;28;01mimport[39;00m lorenz, lorenz_control, enzyme
+E           [1;32m     17[0m [38;5;28;01mimport[39;00m [38;5;21;01mpysindy[39;00m [38;5;28;01mas[39;00m [38;5;21;01mps[39;00m
+E           [1;32m     19[0m [38;5;66;03m# bad code but allows us to ignore warnings[39;00m
+E           
+E           [0;31mModuleNotFoundError[0m: No module named 'pysindy'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError
+__________________ test_notebook[9_sindypi_with_sympy.ipynb] ___________________
+
+filename = '9_sindypi_with_sympy.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+>           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.MZmH7jyZX0/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f10c28b4dd0>
+cell = {'cell_type': 'code', 'execution_count': 1, 'metadata': {'execution': {'iopub.status.busy': '2026-12-27T00:22:46.91691...{}\nintegrator_keywords['rtol'] = 1e-12\nintegrator_keywords['method'] = 'LSODA'\nintegrator_keywords['atol'] = 1e-12"}
+cell_index = 1
+exec_reply = {'buffers': [], 'content': {'ename': 'ModuleNotFoundError', 'engine_info': {'engine_id': -1, 'engine_uuid': '74352827-...e, 'engine': '74352827-aebb-46bd-a4b3-0d631b7fb87c', 'started': '2026-12-27T00:22:46.917568Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -> None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+>           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           # Import libraries.
+E           import numpy as np
+E           from matplotlib import pyplot as plt
+E           import pysindy as ps 
+E           from pysindy.differentiation import FiniteDifference
+E           from pysindy.utils import enzyme, bacterial
+E           import sympy as sp
+E           from scipy.integrate import solve_ivp
+E           from sklearn.metrics import r2_score
+E           
+E           # For reproducibility
+E           np.random.seed(100)
+E           
+E           integrator_keywords = {}
+E           integrator_keywords['rtol'] = 1e-12
+E           integrator_keywords['method'] = 'LSODA'
+E           integrator_keywords['atol'] = 1e-12
+E           ------------------
+E           
+E           
+E           [0;31m---------------------------------------------------------------------------[0m
+E           [0;31mModuleNotFoundError[0m                       Traceback (most recent call last)
+E           Cell [0;32mIn[1], line 4[0m
+E           [1;32m      2[0m [38;5;28;01mimport[39;00m [38;5;21;01mnumpy[39;00m [38;5;28;01mas[39;00m [38;5;21;01mnp[39;00m
+E           [1;32m      3[0m [38;5;28;01mfrom[39;00m [38;5;21;01mmatplotlib[39;00m [38;5;28;01mimport[39;00m pyplot [38;5;28;01mas[39;00m plt
+E           [0;32m----> 4[0m [38;5;28;01mimport[39;00m [38;5;21;01mpysindy[39;00m [38;5;28;01mas[39;00m [38;5;21;01mps[39;00m 
+E           [1;32m      5[0m [38;5;28;01mfrom[39;00m [38;5;21;01mpysindy[39;00m[38;5;21;01m.[39;00m[38;5;21;01mdifferentiation[39;00m [38;5;28;01mimport[39;00m FiniteDifference
+E           [1;32m      6[0m [38;5;28;01mfrom[39;00m [38;5;21;01mpysindy[39;00m[38;5;21;01m.[39;00m[38;5;21;01mutils[39;00m [38;5;28;01mimport[39;00m enzyme, bacterial
+E           
+E           [0;31mModuleNotFoundError[0m: No module named 'pysindy'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError
+______________________ test_notebook[13_ensembling.ipynb] ______________________
+
+filename = '13_ensembling.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+>           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.MZmH7jyZX0/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f10c2f0ce10>
+cell = {'cell_type': 'code', 'execution_count': 1, 'metadata': {'ExecuteTime': {'end_time': '2020-10-22T22:20:41.222450Z', 's...grator_keywords[\'rtol\'] = 1e-12\nintegrator_keywords[\'method\'] = \'LSODA\'\nintegrator_keywords[\'atol\'] = 1e-12'}
+cell_index = 1
+exec_reply = {'buffers': [], 'content': {'ename': 'ModuleNotFoundError', 'engine_info': {'engine_id': -1, 'engine_uuid': 'e534a17d-...e, 'engine': 'e534a17d-dad8-4074-abf8-3d95354da1d2', 'started': '2026-12-27T00:22:48.971415Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -> None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+>           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           import matplotlib.pyplot as plt
+E           from mpl_toolkits.mplot3d import Axes3D
+E           import numpy as np
+E           from scipy.integrate import solve_ivp
+E           from sklearn.metrics import mean_squared_error
+E           from pysindy.utils.odes import lorenz
+E           
+E           # Ignore integration and solver convergence warnings
+E           import warnings
+E           from scipy.integrate.odepack import ODEintWarning
+E           warnings.simplefilter("ignore", category=UserWarning)
+E           warnings.simplefilter("ignore", category=ODEintWarning)
+E           
+E           import pysindy as ps
+E           
+E           # Seed the random number generators for reproducibility
+E           np.random.seed(100)
+E           
+E           # integration keywords for solve_ivp, typically needed for chaotic systems
+E           integrator_keywords = {}
+E           integrator_keywords['rtol'] = 1e-12
+E           integrator_keywords['method'] = 'LSODA'
+E           integrator_keywords['atol'] = 1e-12
+E           ------------------
+E           
+E           
+E           [0;31m---------------------------------------------------------------------------[0m
+E           [0;31mModuleNotFoundError[0m                       Traceback (most recent call last)
+E           Cell [0;32mIn[1], line 6[0m
+E           [1;32m      4[0m [38;5;28;01mfrom[39;00m [38;5;21;01mscipy[39;00m[38;5;21;01m.[39;00m[38;5;21;01mintegrate[39;00m [38;5;28;01mimport[39;00m solve_ivp
+E           [1;32m      5[0m [38;5;28;01mfrom[39;00m [38;5;21;01msklearn[39;00m[38;5;21;01m.[39;00m[38;5;21;01mmetrics[39;00m [38;5;28;01mimport[39;00m mean_squared_error
+E           [0;32m----> 6[0m [38;5;28;01mfrom[39;00m [38;5;21;01mpysindy[39;00m[38;5;21;01m.[39;00m[38;5;21;01mutils[39;00m[38;5;21;01m.[39;00m[38;5;21;01modes[39;00m [38;5;28;01mimport[39;00m lorenz
+E           [1;32m      8[0m [38;5;66;03m# Ignore integration and solver convergence warnings[39;00m
+E           [1;32m      9[0m [38;5;28;01mimport[39;00m [38;5;21;01mwarnings[39;00m
+E           
+E           [0;31mModuleNotFoundError[0m: No module named 'pysindy'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError
+=============================== warnings summary ===============================
+../../home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/stable_linear_sr3.py:141
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/stable_linear_sr3.py:141: UserWarning: This optimizer is set up to only be used with a purely linear library in the variables. No constant or nonlinear terms!
+    warnings.warn(
+
+../../home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/stable_linear_sr3.py:146
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/stable_linear_sr3.py:146: UserWarning: This optimizer uses CVXPY if the reg_weight_lam is nonzero,  meaning the optimization will be much slower for large datasets.
+    warnings.warn(
+
+../../home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/trapping_sr3.py:298
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/trapping_sr3.py:298: UserWarning: eta was not set, so defaulting to eta = 1e20 with alpha_m = 1e-2 * eta, alpha_A = eta. Here eta is so large that the stability term in the optimization will be ignored.
+    warnings.warn(
+
+../../home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/trapping_sr3.py:316
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/trapping_sr3.py:316: UserWarning: alpha was not set, so defaulting to alpha = 1e20 which is solarge that the ||Qijk|| term in the optimization will be essentially ignored.
+    warnings.warn(
+
+../../home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/trapping_sr3.py:324
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/trapping_sr3.py:324: UserWarning: beta was not set, so defaulting to beta = 1e20 which is solarge that the ||Qijk + Qjik + Qkij|| term in the optimization will be essentially ignored.
+    warnings.warn(
+
+test/test_notebooks.py::test_notebook_script[tutorial_1]
+test/test_notebooks.py::test_notebook_script[tutorial_1]
+test/test_notebooks.py::test_notebook_script[tutorial_1]
+test/test_notebooks.py::test_notebook_script[tutorial_1]
+test/test_notebooks.py::test_notebook_script[tutorial_1]
+test/test_notebooks.py::test_notebook_script[tutorial_1]
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/stlsq.py:234: UserWarning: Sparsity parameter is too big (0.1) and eliminated all coefficients
+    warnings.warn(
+
+test/test_notebooks.py::test_notebook_script[tutorial_2]
+test/test_notebooks.py::test_notebook_script[tutorial_2]
+test/test_notebooks.py::test_notebook_script[tutorial_2]
+test/test_notebooks.py::test_notebook_script[tutorial_2]
+test/test_notebooks.py::test_notebook_script[tutorial_2]
+test/test_notebooks.py::test_notebook_script[tutorial_2]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/seaborn/matrix.py:243: PendingDeprecationWarning: The set_bad function will be deprecated in a future version. Use cmap.with_extremes(bad=...) or Colormap(bad=...) instead.
+    self.cmap.set_bad(bad)
+
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/sr3.py:374: ConvergenceWarning: SR3 did not converge after 30 iterations.
+    warnings.warn(
+
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/_constrained_sr3.py:151: UserWarning: constraint_lhs and constraint_rhs passed to the optimizer,  but user did not specify if the constraints were equality or inequality constraints. Assuming equality constraints.
+    warnings.warn(
+
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/_constrained_sr3.py:318: UserWarning: Target format constraints are deprecated.
+    self.constraint_lhs = reorder_constraints(self.constraint_lhs, n_features)
+
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/_constrained_sr3.py:392: ConvergenceWarning: ConstrainedSR3 did not converge after 30 iterations.
+    warnings.warn(
+
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/_constrained_sr3.py:398: UserWarning: Target format constraints are deprecated.
+    self.constraint_lhs = reorder_constraints(
+
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/sklearn/linear_model/_coordinate_descent.py:842: ConvergenceWarning: Objective did not converge. You might want to increase the number of iterations, check the scale of the features or consider increasing regularisation. Duality gap: 5.544399e+01, tolerance: 3.415e+01
+    model = cd_fast.enet_coordinate_descent(
+
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/sklearn/linear_model/_coordinate_descent.py:842: ConvergenceWarning: Objective did not converge. You might want to increase the number of iterations, check the scale of the features or consider increasing regularisation. Duality gap: 1.416747e+00, tolerance: 1.059e+00
+    model = cd_fast.enet_coordinate_descent(
+
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/sklearn/linear_model/_coordinate_descent.py:842: ConvergenceWarning: Objective did not converge. You might want to increase the number of iterations, check the scale of the features or consider increasing regularisation. Duality gap: 3.070328e+01, tolerance: 2.352e+01
+    model = cd_fast.enet_coordinate_descent(
+
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/stlsq.py:224: UserWarning: Sparsity parameter is too big (0.1) and eliminated all coefficients
+    warnings.warn(
+
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/_core.py:621: UserWarning: Last time point dropped in simulation because interpolation of control input was used. To avoid this, pass in a callable for u.
+    warnings.warn(
+
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/feature_library/sindy_pi_library.py:146: UserWarning: This library is deprecated in PySINDy versions > 1.7. Please use the PDE or WeakPDE libraries instead. 
+    warnings.warn(
+
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/feature_library/weak_pde_library.py:177: UserWarning: is_uniform and periodic have been deprecated.in favor of differetiation_method and diff_kwargs.
+    warnings.warn(
+
+test/test_notebooks.py::test_notebook_script[1_feature_overview]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/pysindy/optimizers/stlsq.py:224: UserWarning: Sparsity parameter is too big (8) and eliminated all coefficients
+    warnings.warn(
+
+test/test_notebooks.py: 16 warnings
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/traitlets/traitlets.py:1396: DeprecationWarning: Passing unrecognized arguments to super(ExecutePreprocessor).__init__(kernel=<function _create_kernel at 0x7f10cb127f60>).
+  object.__init__() takes exactly one argument (the instance to initialize)
+  This is deprecated in traitlets 4.2.This error will be raised in a future release of traitlets.
+    warn(
+
+test/test_notebooks.py::test_notebook[11_SSR_FROLS_examples.ipynb]
+  /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbformat/validator.py:434: MissingIDFieldWarning: Cell is missing an id field, this will become a hard error in future nbformat versions. You may want to use `normalize()` on your notebooks before validations (available since nbformat 5.1.4). Previous versions of nbformat are fixing this issue transparently, and will stop doing so in the future.
+    _validate(nbdict, ref, version, version_minor, relax_add_props)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/mars/sindy/results/reference/upstream-tests-20261226-162221.xml -
+============================= slowest 40 durations =============================
+2.98s call     test/test_notebooks.py::test_notebook[10_PDEFIND_examples.ipynb]
+2.32s call     test/test_notebooks.py::test_notebook_script[1_feature_overview]
+2.32s call     test/test_notebooks.py::test_notebook[13_ensembling.ipynb]
+2.26s call     test/test_notebooks.py::test_notebook[11_SSR_FROLS_examples.ipynb]
+2.26s call     test/test_notebooks.py::test_notebook[12_weakform_SINDy_examples.ipynb]
+2.18s call     test/test_notebooks.py::test_notebook[15_pysindy_lectures.ipynb]
+2.10s call     test/test_notebooks.py::test_notebook[6_deeptime_compatibility.ipynb]
+2.08s call     test/test_notebooks.py::test_notebook_script[tutorial_2]
+1.88s call     test/test_notebooks.py::test_notebook[9_sindypi_with_sympy.ipynb]
+1.77s call     test/test_notebooks.py::test_notebook[4_scikit_learn_compatibility.ipynb]
+0.03s call     test/test_notebooks.py::test_notebook_script[tutorial_1]
+
+(25 durations < 0.005s hidden.  Use -vv to show these durations.)
+=========================== short test summary info ============================
+FAILED test/test_notebooks.py::test_notebook[10_PDEFIND_examples.ipynb] - nbc...
+FAILED test/test_notebooks.py::test_notebook[11_SSR_FROLS_examples.ipynb] - n...
+FAILED test/test_notebooks.py::test_notebook[12_weakform_SINDy_examples.ipynb]
+FAILED test/test_notebooks.py::test_notebook[6_deeptime_compatibility.ipynb]
+FAILED test/test_notebooks.py::test_notebook[4_scikit_learn_compatibility.ipynb]
+FAILED test/test_notebooks.py::test_notebook[15_pysindy_lectures.ipynb] - nbc...
+FAILED test/test_notebooks.py::test_notebook[9_sindypi_with_sympy.ipynb] - nb...
+FAILED test/test_notebooks.py::test_notebook[13_ensembling.ipynb] - nbclient....
+SKIPPED [1] test/test_notebooks.py:72: Notebook runs too slowly.  Test manually
+8 failed, 3 passed, 1 skipped, 659 deselected, 52 warnings in 24.04s
+Command exited with non-zero status 1
+	Command being timed: "/home/mars/anaconda3/envs/sindy-ref/bin/python -m pytest test -p no:cacheprovider -q -rfEs --durations=40 --junitxml=/home/mars/sindy/results/reference/upstream-tests-20261226-162221.xml -m slow or notebooks"
+	User time (seconds): 25.11
+	System time (seconds): 3.93
+	Percent of CPU this job got: 106%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:27.16
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 516956
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 190
+	Minor (reclaiming a frame) page faults: 707409
+	Voluntary context switches: 9291
+	Involuntary context switches: 2484
+	Swaps: 0
+	File system inputs: 109336
+	File system outputs: 1512
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

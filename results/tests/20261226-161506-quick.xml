@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="12" time="30.458" timestamp="2026-12-26T16:15:06.566452-08:00" hostname="rackjesh"><testcase classname="tests.harness.test_isolation" name="test_fixture_exists_outside_tree" time="0.000" /><testcase classname="tests.harness.test_isolation" name="test_sandboxed_worker_cannot_read_private" time="0.806" /><testcase classname="tests.harness.test_isolation" name="test_unsandboxed_control_can_read" time="0.659" /><testcase classname="tests.harness.test_isolation" name="test_worker_cannot_unmask" time="0.102" /><testcase classname="tests.harness.test_runner" name="test_synthetic_success" time="1.055" /><testcase classname="tests.harness.test_runner" name="test_failures_are_visible" time="0.802" /><testcase classname="tests.harness.test_runner" name="test_invalid_protocol_rejected_before_scheduling" time="0.231" /><testcase classname="tests.harness.test_runner" name="test_unknown_adapter_rejected" time="0.213" /><testcase classname="tests.harness.test_runner" name="test_hard_kill_then_resume_no_double_counting" time="8.560"><failure message="AssertionError: in-flight cases must be abandoned&#10;assert False&#10; +  where False = any(&lt;generator object test_hard_kill_then_resume_no_double_counting.&lt;locals&gt;.&lt;genexpr&gt; at 0x7f9d93306400&gt;)">h = &lt;function h.&lt;locals&gt;.run at 0x7f9d932f1620&gt;
+
+    def test_hard_kill_then_resume_no_double_counting(h):
+        proc = h("bench", "--protocol", str(P / "m0-selftest-interrupt-v1.yaml"), "--adapter",
+                 "synthetic", popen=True)
+        d = _run_dir_when_created(h)
+        done = _wait_for_completed(d, 3)
+        proc.send_signal(signal.SIGKILL)  # runner dies without writing anything
+        proc.wait()
+        time.sleep(0.2)
+        completed_before = {e["task_key"] for e in read_jsonl(d / "events.jsonl")
+                            if e["type"] == "case_end" and e["status"] == "completed"}
+        assert len(completed_before) &gt;= len(done)
+        st = h("status")
+        assert "stale" in st.stdout
+        r = h("resume", "--run", d.name)
+        assert r.returncode == 0, r.stdout + r.stderr
+        ev = _check_resumed_run(h, d, completed_before)
+&gt;       assert any(e["type"] == "case_abandoned" for e in ev), "in-flight cases must be abandoned"
+E       AssertionError: in-flight cases must be abandoned
+E       assert False
+E        +  where False = any(&lt;generator object test_hard_kill_then_resume_no_double_counting.&lt;locals&gt;.&lt;genexpr&gt; at 0x7f9d93306400&gt;)
+
+tests/harness/test_runner.py:116: AssertionError</failure></testcase><testcase classname="tests.harness.test_runner" name="test_sigint_graceful_interrupt_then_resume" time="8.221" /><testcase classname="tests.harness.test_runner" name="test_tampered_result_is_not_reused" time="9.698" /><testcase classname="tests.harness.test_runner" name="test_code_identity_ignores_journal" time="0.038" /></testsuite></testsuites>
