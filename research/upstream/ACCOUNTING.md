@@ -148,3 +148,15 @@ Classes with pysindy-owned members present at runtime but absent statically:
 - **AUDIT FINDING: bug reports with no traceable fix commit.** 113 selected GitHub items (107 issues) link to no regression record, so no fix commit names them; 46 carry a silent-numerical signal and 11 a boundary signal (heuristic keyword classes). `bug`-labelled ones: #94, #100, #107, #115, #124, #125, #137, #148, #150, #155, #158, #164, #169, #431, #472. They are the backlog for regression-fixture review before the matching capabilities are verified.
 - Unavailable sources: GitHub issue and pull-request comment threads, review comments and timelines (only issue/PR metadata and opening bodies were fetched; see github/manifest.json); GitHub Releases pages beyond the annotated tag messages (the tag messages are saved in release_notes/; no in-tree CHANGELOG exists at the reference tag); external example repositories in examples/external.yml (not fetched).
 
+
+## Upstream test-count reconciliation (659 vs 671), 2026-12-27
+The two figures count different collections; neither is a discrepancy.
+- **671** = every test case in `tests.jsonl` (unique IDs, no duplicates).
+- **659** = the upstream default tier. Upstream `pyproject.toml:94` sets `addopts = '-m "not slow and not notebooks"'`;
+  junit `results/reference/upstream-tests-20261226-162126.xml` has tests=659, failures=0, skipped=13 (646 passed).
+- **12** = the slow/notebook tier, run separately with the markers enabled; junit
+  `upstream-tests-20261226-163340.xml` has tests=12, failures=8, skipped=1 (3 passed). All 12 are in
+  `test/test_notebooks.py` (8 `slow` notebook tests, 4 `notebooks` script tests).
+- `test/test_notebooks.py` has 13 entries in total: the 13th, `test_external[external_notebook0]`, carries
+  no marker, so it is collected in the default tier and skipped (empty parameter set).
+- Totals: 646 + 3 = 649 passed, 13 + 1 = 14 skipped, 8 failed; 649 + 14 + 8 = 671.

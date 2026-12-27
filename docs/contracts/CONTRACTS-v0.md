@@ -1,4 +1,4 @@
-# First public contracts: CONTRACTS-v0.1 (frozen at M2; C9 pending OD-1)
+# First public contracts: CONTRACTS-v0.2 (frozen at M2; C9 frozen under D-0009)
 
 Status: frozen at the M2 gate (plan §4 M2: "Freeze first public contracts and dependency policy").
 Changing a frozen item requires a new decision record (D-xxxx) and a version bump here. M3 implements
@@ -71,18 +71,27 @@ A versioned, JSON-plus-arrays format (`format_version`). It holds terms in canon
 normalization transforms, time units, configuration and status. Round-trip prediction and term
 order are tested.
 
-## C9. Backend and dependency policy (**not frozen; blocked on OD-1**)
-The M2 decision record presents two options (docs/backend/M2_DECISION.md §Options for OD-1):
-- **(A) Torch-first single backend.** This is the preregistered rule outcome.
-- **(B) NumPy/SciPy core with an optional Torch GPU batch path** (`sindy[torch]`, from M4). This is recommended.
+## C9. Backend and dependency policy (frozen v0.2, D-0009)
+Decision: option (B) of docs/backend/M2_DECISION.md, chosen by the project lead as a post-experiment
+engineering decision. The preregistered rule's Torch-first outcome is preserved unchanged in that record.
 
-Common to both options:
-- `pysindy` is a benchmark adapter only and never a dependency.
-- `scikit-learn` is not a dependency.
-- Solver-specific packages, such as cvxpy, are optional extras.
-- Device moves are explicit, with no silent device or backend fallback.
+- **Required runtime dependencies:** `numpy>=2.0`, `scipy>=1.11`. Nothing else. `import sindy` must
+  work in an environment that has only these two (tested by a clean-install check).
+- **Not dependencies:** `pysindy` (benchmark adapter only), `scikit-learn`, `torch`, `cvxpy`,
+  `derivative`. Package code never imports them at module import time.
+- **Optional extras** (introduced only when a native capability needs them, never before):
+  `sindy[torch]` from M4 for batched GPU fitting and rollout where a measured gain exists;
+  solver extras (e.g. cvxpy) for solver-specific variants. Each extra is imported lazily, and a
+  missing extra raises an actionable error naming the extra. No silent fallback.
+- **One implementation per operation.** The NumPy/SciPy code is the reference implementation.
+  There is no backend-dispatch layer in M3. The extension path for M4 is: operations are plain
+  functions on arrays (C4), so an optional path can supply alternative functions for named
+  hot spots (batched Gram/solve, batched RHS evaluation) behind an explicit `device=` argument,
+  each with an equivalence test against the NumPy path.
+- **Devices:** CPU only in M3. Device moves are explicit; requesting an unavailable device raises.
+- **Threads:** the package does not set BLAS thread counts; benchmarks pin them explicitly.
 
-Under (A), fit threads default to 1 until H-0002 is cleared. C9 is frozen as v0 once OD-1 is decided. C1–C8 are backend-independent and frozen now.
+C1–C8 are unchanged by this version.
 
 ## Changelog
 - **v0 → v0.1 (2026-12-26, D-0007).** These are edits after the M2 freeze, made from the M2 review (M-3, m-12, N-4):
@@ -91,3 +100,4 @@ Under (A), fit threads default to 1 until H-0002 is cleared. C9 is frozen as v0 
   - C9 is marked not frozen, pending OD-1.
 
   C1–C4, C7 and C8 are unchanged.
+- **v0.1 → v0.2 (2026-12-27, D-0010).** C9 frozen under D-0009 (option B). C1–C8 unchanged.

@@ -224,6 +224,35 @@ def cmd_verdict(args) -> int:
     return 0 if ok_all else 1
 
 
+def _git_head() -> str:
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=config.ROOT, capture_output=True,
+                              text=True, check=True).stdout.strip()
+    except Exception:  # noqa: BLE001
+        return "unavailable"
+
+
+def cmd_log(args) -> int:
+    """Append a decision / attempt / milestone / review event to the global journal.
+    Attempts keep a durable identity even when they never become an accepted commit (plan 10.1):
+    pass --patch to store the diff hash and --disposition accepted|rejected|reverted|pending."""
+    fields = {"summary": args.summary, "commit": _git_head()}
+    for k in ("ref", "milestone", "disposition", "hypothesis", "evidence", "reviewer"):
+        v = getattr(args, k)
+        if v:
+            fields[k] = v
+    if args.patch:
+        import hashlib
+        data = Path(args.patch).read_bytes()
+        fields["patch_sha256"] = hashlib.sha256(data).hexdigest()
+        fields["patch_path"] = str(args.patch)
+    if args.metrics:
+        fields["metrics"] = json.loads(args.metrics)
+    ev = events.append(config.GLOBAL_LOG, args.type, **fields)
+    print(f"{ev['event_id']} {args.type}: {args.summary}")
+    return 0
+
+
 def cmd_abandon(args) -> int:
     runs.abandon(runs.find_run(args.run), args.reason)
     print(f"abandoned {args.run}: {args.reason}")
@@ -473,6 +502,11 @@ def main(argv=None) -> int:
     s.set_defaults(f=cmd_diff)
     s = sub.add_parser("report"); s.add_argument("--run", required=True)
     s.set_defaults(f=cmd_report)
+    s = sub.add_parser("log"); s.add_argument("type", choices=["decision", "attempt", "milestone", "review"])
+    s.add_argument("summary"); s.add_argument("--ref"); s.add_argument("--milestone")
+    s.add_argument("--disposition"); s.add_argument("--hypothesis"); s.add_argument("--evidence")
+    s.add_argument("--reviewer"); s.add_argument("--patch"); s.add_argument("--metrics", help="JSON")
+    s.set_defaults(f=cmd_log)
     s = sub.add_parser("validate"); s.set_defaults(f=cmd_validate)
     s = sub.add_parser("ci"); s.add_argument("--suite", default="quick")
     s.set_defaults(f=cmd_ci)

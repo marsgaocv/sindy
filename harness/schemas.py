@@ -11,7 +11,7 @@ EVENT_TYPES = [
     # global journal
     "session_start", "session_end", "decision", "attempt", "milestone",
     "run_start", "run_end", "run_rejected", "run_interrupted", "run_resume",
-    "test_start", "test_end", "doctor", "case_quarantined", "verdict",
+    "test_start", "test_end", "doctor", "case_quarantined", "verdict", "review",
     # per-run journal
     "case_start", "case_end", "case_reused", "case_abandoned",
 ]

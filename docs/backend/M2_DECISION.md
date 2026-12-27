@@ -4,6 +4,7 @@ Date: 2026-12-26.
 - **Rule outcome:** the preregistered decision rule gives **Torch-first single backend**.
 - **Project-lead agent recommendation:** the alternative, a **NumPy/SciPy core with one optional Torch path for batched GPU workloads**, because Torch's only measured benefit is on GPU.
 - **Final decision:** open decision **OD-1**. Choosing the recommendation means the project lead explicitly overrides the rule's outcome; the frozen criteria themselves are unchanged.
+- **Resolution (2026-12-27, D-0009):** the project lead chose **option (B)** as a post-experiment engineering decision. The rule and its Torch-first outcome above are left exactly as recorded; nothing in the criteria or results was edited. Contracts C9 is frozen accordingly (CONTRACTS-v0.2).
 - **GPU aspects:** provisional.
 
 Preregistration: `docs/backend/M2_PREREGISTRATION.md`, commit c68f5f9 at 16:44:25, 10 s before the first M2 run, and never modified. Tables: `docs/backend/M2_TABLES.md`, regenerable with `prototypes/backend_pilot/analyze.py`. Independent review: `research/upstream/reviews/M2.md`. The v1 of this record is in git history (bfbca02); the corrections are listed at the end.
