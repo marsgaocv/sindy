@@ -11,7 +11,7 @@ the ones the lead re-verified or discovered while building baselines.
   fits a wrong model (Burgers: `0.625 x0_1` instead of `0.100 x0_11 − 1.001 x0x0_1`). Reproducer: F-0007.
   Lesson: our package must make the time axis explicit in the data model, never a per-operator default.
 - REF-0002 · CONFIRMED · environment-dependent behaviour · cvxpy-backed optimizers rely on cvxpy's implicit
-  default solver and pass OSQP/SCS kwargs; with cvxpy ≥1.8 + gurobipy, 36/659 upstream tests fail with
+  default solver and pass OSQP/SCS kwargs; with cvxpy 1.10.0 + gurobipy 14.0.0 (observed; only 1.7.5 and 1.10.0 were tested, so the version boundary is a hypothesis — M1 review m-9), 36/659 upstream tests fail with
   `GurobiError: Unknown parameter 'max_iter'` (H-0001, D-0006). Also found independently by the optimizer audit.
 - REF-0003 · CONFIRMED · reference bug (docs/examples) · 6 of 12 upstream notebooks use v1-only constructor
   arguments and fail on 2.1.0; 2 more use a scikit-learn argument removed in ≥1.6 (PINNED_REFERENCE.md).

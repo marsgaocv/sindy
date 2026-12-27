@@ -20,7 +20,7 @@ Tests are copied to a temp dir and run against the installed package. All logs/j
 | Run | Tier | Env variant | Tests | Fail | Skip | Wall | Interpretation |
 |---|---|---|---|---|---|---|---|
 | 20261226-161248 | default | no examples dir copied | – | collection error | – | 4.6 s | runner bug F-0003 |
-| 20261226-161540-ish (first full) | default | cvxpy 1.10.0 + gurobipy | 659 | 36 | 13 | 50 s | all 36 = GurobiError 'max_iter' (H-0001) |
+| 20261226-161421 (first full; log `upstream-tests-20261226-161421.log`) | default | cvxpy 1.10.0 + gurobipy | 659 | 36 | 13 | 50 s | all 36 = GurobiError 'max_iter' (H-0001) |
 | 20261226-161557 | default | gurobipy blocked | – | collection error (MIOSR import) | – | – | rejected variant |
 | 20261226-161627 / 161739 | default | plugin attempts to drop GUROBI | 659 | 36 | 13 | – | plugins ineffective (H-0001 notes) |
 | 20261226-161918 | default | cvxpy 1.7.5 (cloned env) | 659 | 0 | 13 | 45 s | **H-0001 supported** |
@@ -36,3 +36,7 @@ Notebook failures at v2.1.0 (CONFIRMED, upstream example defects):
 `PDELibrary(library_functions=...)` (v1 arg); `11_SSR_FROLS_examples`, `13_ensembling` —
 `sklearn.metrics.mean_squared_error(squared=False)` (removed in scikit-learn ≥1.6; environment-dependent).
 Skips: 4 unconditional (`test_optimizers_complexity.py`), 8 unconditional in `utils/test_axes.py`, 1 external notebook.
+
+## Recorded deviations (M1 review m-7, m-8)
+- **Clone HEAD (m-8).** The full clone `/home/mars/sindy_upstream/pysindy` has `main@c4421fc` checked out, not the primary commit detached (plan §4.1 A.5). Analysis of the primary release uses the read-only export `/home/mars/sindy_upstream/pysindy-v2.1.0`. The reviewer confirmed it is identical to `git archive v2.1.0`. The clone itself is used only for history and drift.
+- **Installed package (m-7).** The reference env installs pysindy 2.1.0 from the PyPI wheel, not from the pinned checkout (plan §4.1 A.6). The reviewer confirmed the wheel is byte-identical to the tag tree except `version.py`. From 2026-12-26 on, `run_upstream_tests.sh` records the source tree hash and the installed package file hashes before and after each run, and fails if the tree changed.

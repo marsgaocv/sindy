@@ -7,6 +7,7 @@ import signal
 import subprocess
 import time
 
+import pytest
 import yaml
 from conftest import ROOT, only_run, read_jsonl
 
@@ -259,3 +260,34 @@ def test_code_identity_ignores_non_code_files(tmp_path, monkeypatch):  # F-0002
     assert config.code_identity() == before
     (repo / "harness" / "a.py").write_text("x = 2\n")
     assert config.code_identity()["dirty"] is True
+
+
+def test_quarantine_is_recorded_and_honoured(h):  # M1 review m-5
+    r = h("bench", "--protocol", str(P / "m0-selftest-ok-v1.yaml"), "--adapter", "synthetic")
+    assert r.returncode == 0, r.stdout + r.stderr
+    d = only_run(h.runs)
+    manifest_before = (d / "manifest.json").read_bytes()
+    cid = json.loads(next((d / "cases").glob("*.json")).read_text())["case"]["case_id"]
+    q = h("quarantine", "--run", d.name, "--cases", cid, "--reason", "test defect")
+    assert q.returncode == 0, q.stdout + q.stderr
+    ev = [e for e in read_jsonl(h.log) if e["type"] == "case_quarantined"]
+    assert ev and ev[-1]["case_ids"] == [cid] and ev[-1]["reason"] == "test defect"
+    assert (d / "manifest.json").read_bytes() == manifest_before, "run files must not change"
+    rep = h("report", "--run", d.name)
+    assert rep.returncode == 0
+    assert "QUARANTINED" in (d / "report.md").read_text()
+    bad = h("quarantine", "--run", d.name, "--cases", "no-such-case*", "--reason", "x")
+    assert bad.returncode != 0
+
+
+@pytest.mark.parametrize("value,expect_rc", [(0.0, 0), (2.0, 1)])
+def test_verdict_checks_preregistered_predicate(h, tmp_path, value, expect_rc):  # M1 review M-4
+    f = proto(tmp_path, "m0-selftest-ok-v1.yaml",
+              expected={"each_case": [{"metric": "value", "op": ">=", "value": value}]})
+    r = h("bench", "--protocol", str(f), "--adapter", "synthetic")
+    assert r.returncode == 0, r.stdout + r.stderr
+    d = only_run(h.runs)
+    v = h("verdict", "--run", d.name)
+    assert v.returncode == expect_rc, v.stdout + v.stderr
+    ev = [e for e in read_jsonl(h.log) if e["type"] == "verdict"][-1]
+    assert ev["ok"] is (expect_rc == 0) and ev["total"] == 3

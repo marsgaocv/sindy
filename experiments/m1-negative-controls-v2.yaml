@@ -1,0 +1,43 @@
+protocol_id: m1-negative-controls-v2
+description: >
+  Failing numerical controls, v2 (supersedes v1 after M1 review finding M-4). Each case is built
+  so that a correct scorer MUST report failure, and the verdict is machine-checked
+  (`./h verdict`) against the preregistered `expected` predicate below:
+  (a) Lorenz with a degree-1 library: the true xz and xy terms cannot be represented.
+  (b) Lorenz and oscillator with time stamps scaled by 10: derivatives are 10x too small.
+  (c) Lorenz and oscillator with an absurd threshold that removes every term.
+  v1's oscillator/missing_terms cell is EXCLUDED, not repurposed. The oscillator is linear, so a
+  degree-1 library still represents it; that cell failed only because the 0.1 damping terms sit at
+  the 0.1 threshold. It is therefore not a missing-term control. v1 run R20261226-163545 is kept as
+  evidence.
+purpose: reference-baseline
+suite: standard
+dtype: float64
+splits: by_trajectory (train/valid/test from disjoint IC seeds; test split into disjoint derivative-query and forecast sets)
+selection: default
+hardware: cpu
+threads: 1
+allow_paid_jobs: false
+sandbox: true
+frozen: true
+timeout_s: 1800
+statistical_unit: trajectory-seed
+scoring_version: score-v1
+failure_handling: record every case; failed/timeout are final; simulate truncation counted as forecast failure
+allowed_adapters: [reference]
+systems: [lorenz, oscillator]
+tasks: [discovery]
+seeds: [11]
+max_concurrent_jobs: 5
+params:
+  method:
+    differentiation: {type: finite_difference, order: 2}
+    optimizer: {type: stlsq, threshold: 0.1, alpha: 0.05, max_iter: 20, normalize_columns: false}
+    library: {type: polynomial, degree: 2, include_bias: true}
+grid:
+  control_case: [missing_terms, dt_scaled, threshold_kills_all]
+exclude:
+  - {system: oscillator, control_case: missing_terms}
+expected:
+  each_case:
+    - {metric: coef_rel_error, op: ">=", value: 0.25}

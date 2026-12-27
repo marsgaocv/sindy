@@ -10,7 +10,10 @@ and compare the reported classes with injections.json (tests/differential/test_s
 Injections, applied to the first case of each listed system after sorting by case id:
   coef_scale   multiply the largest-magnitude coefficient by (1 + 1e-3)  -> coef_mismatch
   support_drop set the largest-magnitude coefficient to 0                -> support_mismatch
-  forecast_nan put NaN in one forecast entry                             -> coef agree, forecast flagged
+  forecast_nan put NaN in one forecast entry                             -> output_mismatch
+Applied to the second case of the first two systems:
+  input_perturb scale one fit.npz array entry by (1 + 1e-12)              -> input_mismatch
+  drop_forecast remove the forecast array from output.npz                  -> missing_output
 """
 import json
 import shutil
@@ -59,6 +62,22 @@ def main(run_id: str, out: Path) -> dict:
         d["coef"] = c
         np.savez(f, **d)
         inj[r["case"]["case_id"]] = {"kind": kind, "index": [int(i), int(j)]}
+    for kind, sysname in zip(["input_perturb", "drop_forecast"],
+                             [s for s in systems if s != "burgers_small"] + systems):
+        r = [r for r in done if r["case"]["system"] == sysname][1]
+        art = pert / "work" / r["task_key"] / "artifacts"
+        if kind == "input_perturb":
+            d = dict(np.load(art / "fit.npz", allow_pickle=False))
+            k = sorted(k for k in d if d[k].dtype.kind == "f" and d[k].size)[0]
+            a = d[k].copy()
+            a.flat[0] = a.flat[0] * (1 + 1e-12) if a.flat[0] != 0 else 1e-300
+            d[k] = a
+            np.savez(art / "fit.npz", **d)
+        else:
+            d = dict(np.load(art / "output.npz", allow_pickle=False))
+            d.pop("forecast")
+            np.savez(art / "output.npz", **d)
+        inj[r["case"]["case_id"]] = {"kind": kind}
     (out / "injections.json").write_text(json.dumps(
         {"source_run": src.name, "copy": base.name, "perturbed": pert.name,
          "injections": inj}, indent=1))

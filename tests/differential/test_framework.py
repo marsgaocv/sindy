@@ -72,3 +72,27 @@ def test_coef_class_takes_precedence():
     x = np.zeros(3)
     res = D.classify_case(coef, {"forecast": D.compare_arrays(x, x + 1)})
     assert res["class"] == "coef_mismatch"
+
+
+def test_identical_inf_arrays_agree_and_sign_flip_mismatches():
+    x = np.array([1.0, np.inf, -np.inf, np.nan])
+    assert D.compare_arrays(x, x.copy())["class"] == "agree"
+    y = x.copy()
+    y[1] = -np.inf
+    assert D.compare_arrays(x, y)["class"] == "mismatch"
+    z = x.copy()
+    z[1] = 1e300
+    assert D.compare_arrays(x, z)["class"] == "mismatch"
+
+
+def test_nan_coefficients():
+    a = dict(A)
+    a[(0, (0, 1))] = float("nan")
+    assert D.compare_coefs(a, dict(a), 0.1)["class"] == "agree"
+    assert D.compare_coefs(a, dict(A), 0.1)["class"] == "nan_mismatch"
+
+
+def test_missing_output_class():
+    coef = D.compare_coefs(A, dict(A), 0.1)
+    res = D.classify_case(coef, {"forecast": {"class": "missing_output", "present_in": "base"}})
+    assert res["class"] == "missing_output"

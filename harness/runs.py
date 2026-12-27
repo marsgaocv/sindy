@@ -110,6 +110,10 @@ def expand_cases(p: dict[str, Any]) -> list[dict[str, Any]]:
         g = dict(zip(names, gvals))
         for n, v in g.items():  # grid values override params via dotted keys, e.g. method.threshold
             _set_dotted(params, n, v)
+        flat = {"system": system, "task": task, "mode": mode, "seed": seed, **g}
+        if any(all(flat.get(k, object()) == v for k, v in ex.items())
+               for ex in p.get("exclude", [])):
+            continue
         case = {"system": system, "task": task, "mode": mode, "seed": seed, "replicate": rep,
                 "grid": g, "params": params, "dtype": p["dtype"]}
         case["case_id"] = "/".join(str(x) for x in [system, task, mode, f"s{seed}", f"r{rep}",
@@ -582,10 +586,42 @@ def verify_manifest(rdir: Path) -> list[str]:
             if not (rdir / rel).exists() or schemas.file_sha256(rdir / rel) != h]
 
 
+def quarantines(run_id: str) -> list[dict]:
+    """Quarantine events for a run. They live in the global journal, so a completed run's own
+    files (and its manifest) are never rewritten."""
+    return [ev for ev in events.read(config.GLOBAL_LOG)
+            if ev.get("type") == "case_quarantined" and ev.get("run_id") == run_id]
+
+
+def quarantine(rdir: Path, case_glob: str, reason: str) -> list[str]:
+    import fnmatch
+    cfg = load_config(rdir)
+    ids = sorted(json.loads((rdir / "cases" / f"{k}.json").read_text())["case"]["case_id"]
+                 for k in verified_results(rdir, cfg))
+    hit = [c for c in ids if fnmatch.fnmatchcase(c, case_glob)]
+    if not hit:
+        raise SystemExit(f"no case of {cfg['run_id']} matches {case_glob!r}")
+    events.append(config.GLOBAL_LOG, "case_quarantined", run_id=cfg["run_id"],
+                  case_glob=case_glob, case_ids=hit, reason=reason)
+    return hit
+
+
 def results(rdir: Path) -> list[dict]:
+    """Verified case results. Quarantined cases are returned with ``quarantine`` set (reason);
+    consumers must report them, never score them silently."""
     cfg = load_config(rdir)
     keys = verified_results(rdir, cfg)
-    return [json.loads((rdir / "cases" / f"{k}.json").read_text()) for k in sorted(keys)]
+    q = {}
+    for ev in quarantines(cfg["run_id"]):
+        for c in ev["case_ids"]:
+            q[c] = ev["reason"]
+    out = []
+    for k in sorted(keys):
+        r = json.loads((rdir / "cases" / f"{k}.json").read_text())
+        if r["case"]["case_id"] in q:
+            r["quarantine"] = q[r["case"]["case_id"]]
+        out.append(r)
+    return out
 
 
 def find_run(run_id: str) -> Path:

@@ -14,7 +14,9 @@ after checking against mathematics or an independent implementation (plan §6.4)
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -28,16 +30,47 @@ def load_coef(output_npz: Path) -> dict[tuple, float]:
     o = np.load(output_npz, allow_pickle=False)
     terms = [_canon(t) for t in json.loads(str(o["terms_json"]))]
     coef = o["coef"]
+    if len(set(terms)) != len(terms):
+        dup = sorted({str(t) for t in terms if terms.count(t) > 1})
+        raise ValueError(f"duplicate canonical terms in {output_npz}: {dup}")
     out = {}
     for i, t in enumerate(terms):
         for d in range(coef.shape[1]):
-            out[(d, t)] = out.get((d, t), 0.0) + float(coef[i, d])
+            out[(d, t)] = float(coef[i, d])
     return out
+
+
+def input_fingerprint(artifacts: Path) -> str:
+    """Hash of everything the fitter was given: spec data_hash + array contents of fit/query.npz.
+    (npz bytes are not hashed directly: zip member timestamps differ between runs.)"""
+    h = hashlib.sha256()
+    spec = json.loads((artifacts / "spec.json").read_text())
+    h.update(str(spec.get("data_hash")).encode())
+    for name in ("fit.npz", "query.npz"):
+        f = artifacts / name
+        if not f.exists():
+            h.update(f"<no {name}>".encode())
+            continue
+        z = np.load(f, allow_pickle=False)
+        for k in sorted(z.files):
+            a = np.ascontiguousarray(z[k])
+            h.update(f"{name}:{k}:{a.dtype.str}:{a.shape}".encode())
+            h.update(a.tobytes())
+    return h.hexdigest()
 
 
 def compare_coefs(a: dict, b: dict, threshold: float | None, rtol=1e-6, atol=1e-9,
                   margin=0.1) -> dict[str, Any]:
     keys = sorted(set(a) | set(b), key=str)
+    nan_a = {k for k in keys if math.isnan(a.get(k, 0.0))}
+    nan_b = {k for k in keys if math.isnan(b.get(k, 0.0))}
+    if nan_a or nan_b:
+        cls = "agree_nan" if nan_a == nan_b and all(
+            a.get(k) == b.get(k) for k in keys if k not in nan_a) else "nan_mismatch"
+        return {"class": "agree" if cls == "agree_nan" else cls, "max_abs_coef_diff": float("nan"),
+                "nan_terms_a": [str(k) for k in sorted(nan_a, key=str)],
+                "nan_terms_b": [str(k) for k in sorted(nan_b, key=str)],
+                "support_diff_terms": [], "note": "non-finite coefficients"}
     sa = {k for k in keys if abs(a.get(k, 0.0)) > ACTIVE_TOL}
     sb = {k for k in keys if abs(b.get(k, 0.0)) > ACTIVE_TOL}
     diff_support = sorted(sa ^ sb, key=str)
@@ -62,13 +95,19 @@ def compare_coefs(a: dict, b: dict, threshold: float | None, rtol=1e-6, atol=1e-
 def compare_arrays(x: np.ndarray, y: np.ndarray, rtol=1e-6, atol=1e-9) -> dict[str, Any]:
     if x.shape != y.shape:
         return {"class": "shape_mismatch", "shapes": [list(x.shape), list(y.shape)]}
-    both_nan = np.isnan(x) & np.isnan(y)
-    d = np.where(both_nan, 0.0, np.abs(x - y))
-    one_nan = np.isnan(x) ^ np.isnan(y)
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    same_inf = np.isinf(x) & np.isinf(y) & (np.sign(x) == np.sign(y))
+    both_nan = (np.isnan(x) & np.isnan(y)) | same_inf
+    with np.errstate(invalid="ignore"):
+        d = np.where(both_nan, 0.0, np.abs(x - y))
+    one_nan = (np.isnan(x) ^ np.isnan(y)) | (np.isinf(x) ^ np.isinf(y)) | (
+        np.isinf(x) & np.isinf(y) & (np.sign(x) != np.sign(y)))
     if one_nan.any():
         return {"class": "mismatch", "nan_disagreement": int(one_nan.sum()),
                 "max_abs": float("nan"), "max_rel": float("inf")}
-    scale = np.where(both_nan, 0.0, np.maximum(np.abs(x), np.abs(y)))
+    with np.errstate(invalid="ignore"):
+        scale = np.where(both_nan, 0.0, np.maximum(np.abs(x), np.abs(y)))
     ok = bool(np.all(d <= atol + rtol * scale))
     rel = float(np.nanmax(d / np.maximum(scale, 1e-300))) if d.size else 0.0
     return {"class": "agree" if ok else "mismatch", "max_abs": float(np.nanmax(d)) if d.size
@@ -85,6 +124,9 @@ def classify_case(coef_res: dict[str, Any], arrays: dict[str, dict]) -> dict[str
     res = dict(coef_res)
     res.update(arrays)
     bad = sorted(k for k, v in arrays.items() if v.get("class") != "agree")
+    missing = sorted(k for k, v in arrays.items() if v.get("class") == "missing_output")
+    if res["class"] == "agree" and missing:
+        res["class"] = "missing_output"
     if res["class"] == "agree" and bad:
         res["class"] = "output_mismatch"
     res["array_mismatches"] = bad

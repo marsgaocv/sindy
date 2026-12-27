@@ -11,7 +11,7 @@ EVENT_TYPES = [
     # global journal
     "session_start", "session_end", "decision", "attempt", "milestone",
     "run_start", "run_end", "run_rejected", "run_interrupted", "run_resume",
-    "test_start", "test_end", "doctor",
+    "test_start", "test_end", "doctor", "case_quarantined", "verdict",
     # per-run journal
     "case_start", "case_end", "case_reused", "case_abandoned",
 ]
@@ -72,6 +72,12 @@ PROTOCOL = {
                         "description": "per-system parameter overrides: {system: {k: v}}"},
         "grid": {"type": "object",
                  "description": "extra Cartesian axes: {name: [values]}"},
+        "exclude": {"type": "array", "items": {"type": "object", "minProperties": 1},
+                    "description": "cells removed from the product: each entry matches a case when "
+                                   "all its keys (system/task/mode/seed or grid axis) are equal"},
+        "expected": {"type": "object",
+                     "description": "machine-checked verdicts, e.g. {must_fail: {metric: ..., "
+                                    "op: '<', value: ...}} (checked by ./h verdict)"},
         "metrics": {"type": "array", "items": {"type": "string"}},
         "failure_handling": {"type": "string"},
         "statistical_unit": {"type": "string"},

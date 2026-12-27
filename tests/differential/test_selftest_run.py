@@ -11,7 +11,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 RUN = "R20261226-163659"
 EXPECT = {"coef_scale": "coef_mismatch", "support_drop": "support_mismatch",
-          "forecast_nan": "output_mismatch"}
+          "forecast_nan": "output_mismatch", "input_perturb": "input_mismatch",
+          "drop_forecast": "missing_output"}
 
 
 @pytest.mark.skipif(not list((ROOT / "results" / "runs").glob(RUN + "*")),
@@ -24,7 +25,8 @@ def test_comparator_detects_injections(tmp_path):
     env = {**os.environ, "SINDY_RUNS_DIR": str(tmp_path / "runs")}
 
     def diff(a, b):
-        p = subprocess.run([str(ROOT / "h"), "diff", "--base", a, "--candidate", b], env=env,
+        p = subprocess.run([str(ROOT / "h"), "diff", "--base", a, "--candidate", b,
+                            "--out", str(tmp_path / "differential")], env=env,
                            capture_output=True, text=True, cwd=ROOT)
         rows = {}
         for line in p.stdout.splitlines():

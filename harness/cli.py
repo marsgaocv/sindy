@@ -172,6 +172,53 @@ def cmd_resume(args) -> int:
     return rc
 
 
+def cmd_quarantine(args) -> int:
+    hit = runs.quarantine(runs.find_run(args.run), args.cases, args.reason)
+    print(f"quarantined {len(hit)} case(s) of {args.run}: " + ", ".join(hit))
+    return 0
+
+
+_OPS = {"<": lambda a, b: a < b, "<=": lambda a, b: a <= b, "==": lambda a, b: a == b,
+        ">": lambda a, b: a > b, ">=": lambda a, b: a >= b}
+
+
+def cmd_verdict(args) -> int:
+    """Check every case against the protocol's preregistered `expected.each_case` predicates
+    (all must hold). Records a `verdict` event; exit 0 iff every case satisfies them."""
+    rdir = runs.find_run(args.run)
+    cfg = runs.load_config(rdir)
+    exp = cfg["protocol"].get("expected", {}).get("each_case")
+    if not exp:
+        raise SystemExit(f"{rdir.name}: protocol declares no expected.each_case")
+    preds = exp if isinstance(exp, list) else [exp]
+    per, ok_all = {}, True
+    res = runs.results(rdir)
+    n_cases = len(runs.expand_cases(cfg["protocol"]))
+    for r in res:
+        cid = r["case"]["case_id"]
+        if r.get("quarantine") or r["status"] != "completed":
+            per[cid] = {"ok": False, "why": r.get("quarantine") or r["status"]}
+            ok_all = False
+            continue
+        fails = []
+        for pr in preds:
+            v = r.get("metrics", {}).get(pr["metric"])
+            if v is None or not _OPS[pr["op"]](v, pr["value"]):
+                fails.append(f"{pr['metric']}={v} not {pr['op']} {pr['value']}")
+        per[cid] = {"ok": not fails, "why": "; ".join(fails)}
+        ok_all &= not fails
+    if len(res) != n_cases:
+        ok_all = False
+    for cid, v in sorted(per.items()):
+        print(f"{'PASS' if v['ok'] else 'FAIL'} {cid} {v['why']}")
+    n_ok = sum(v["ok"] for v in per.values())
+    print(f"verdict {rdir.name}: {n_ok}/{n_cases} cases satisfy {preds}")
+    events.append(config.GLOBAL_LOG, "verdict", run_id=cfg["run_id"], predicates=preds,
+               satisfied=n_ok, total=n_cases, ok=ok_all,
+               failing=[c for c, v in per.items() if not v["ok"]])
+    return 0 if ok_all else 1
+
+
 def cmd_abandon(args) -> int:
     runs.abandon(runs.find_run(args.run), args.reason)
     print(f"abandoned {args.run}: {args.reason}")
@@ -182,8 +229,10 @@ def _print_counts(rdir: Path) -> None:
     st = runs.read_status(rdir)
     print(f"{rdir.name}: {st['state']} {runs.summarize_counts(rdir)}")
     for r in runs.results(rdir):
-        if r["status"] not in ("completed",):
-            print(f"  {r['status']:11s} {r['case']['case_id']}: {r.get('failure_reason')}")
+        if r["status"] not in ("completed",) or r.get("quarantine"):
+            st = "quarantined" if r.get("quarantine") else r["status"]
+            print(f"  {st:11s} {r['case']['case_id']}: "
+                  f"{r.get('quarantine') or r.get('failure_reason')}")
 
 
 # ----------------------------------------------------------------------------- report/compare
@@ -207,8 +256,9 @@ def write_report(rdir: Path) -> Path:
              "", "| case | status | metrics | reason |", "|---|---|---|---|"]
     for r in sorted(res, key=lambda r: r["case"]["case_id"]):
         m = ", ".join(f"{k}={_fmt(v)}" for k, v in _flat_metrics(r).items())
-        lines.append(f"| {r['case']['case_id']} | {r['status']} | {m} | "
-                     f"{(r.get('failure_reason') or '')[:120]} |")
+        st = r["status"] + (" **QUARANTINED**" if r.get("quarantine") else "")
+        why = r.get("quarantine") or r.get("failure_reason") or ""
+        lines.append(f"| {r['case']['case_id']} | {st} | {m} | {why[:120]} |")
     path = rdir / "report.md"
     path.write_text("\n".join(lines) + "\n")
     return path
@@ -234,6 +284,9 @@ def cmd_compare(args) -> int:
     rows = []
     for cid in sorted(set(rb) | set(rc)):
         b, c = rb.get(cid), rc.get(cid)
+        if (b and b.get("quarantine")) or (c and c.get("quarantine")):
+            lines.append(f"| {cid} | QUARANTINED | QUARANTINED | | | | |")
+            continue
         if b is None or c is None:
             lines.append(f"| {cid} | {b and b['status'] or 'unmeasured'} | "
                          f"{c and c['status'] or 'unmeasured'} | | | | |")
@@ -261,25 +314,46 @@ def cmd_diff(args) -> int:
     base, cand = runs.find_run(args.base), runs.find_run(args.candidate)
     rb = {r["case"]["case_id"]: r for r in runs.results(base)}
     rc = {r["case"]["case_id"]: r for r in runs.results(cand)}
-    outdir = config.ROOT / "results" / "differential" / f"{base.name}__vs__{cand.name}"
+    outroot = Path(args.out) if args.out else config.RUNS.parent / "differential"
+    outdir = outroot / f"{base.name}__vs__{cand.name}"
     rows, counts = [], {}
     for cid in sorted(set(rb) | set(rc)):
         b, c = rb.get(cid), rc.get(cid)
+        if (b and b.get("quarantine")) or (c and c.get("quarantine")):
+            res = {"class": "quarantined", "reason": (b or {}).get("quarantine") or
+                   (c or {}).get("quarantine")}
+            counts[res["class"]] = counts.get(res["class"], 0) + 1
+            rows.append((cid, res))
+            continue
         if not b or not c or b["status"] != "completed" or c["status"] != "completed":
             res = {"class": "missing", "base": b and b["status"], "cand": c and c["status"]}
+            counts[res["class"]] = counts.get(res["class"], 0) + 1
+            differential.write_reproducer(outdir, cid, {"base_run": base.name,
+                                                        "cand_run": cand.name, **res})
+            rows.append((cid, res))
+            continue
+        ab = base / "work" / b["task_key"] / "artifacts"
+        ac = cand / "work" / c["task_key"] / "artifacts"
+        fb, fc = differential.input_fingerprint(ab), differential.input_fingerprint(ac)
+        if fb != fc:
+            res = {"class": "input_mismatch", "input_base": fb, "input_cand": fc}
         else:
-            ob = base / "work" / b["task_key"] / "artifacts" / "output.npz"
-            oc = cand / "work" / c["task_key"] / "artifacts" / "output.npz"
+            ob, oc = ab / "output.npz", ac / "output.npz"
             thr = b["case"]["params"].get("method", {}).get("optimizer", {}).get("threshold")
             res = differential.compare_coefs(differential.load_coef(ob),
                                              differential.load_coef(oc), thr,
                                              rtol=args.rtol, atol=args.atol)
             nb, nc = np.load(ob), np.load(oc)
-            arrays = {key: differential.compare_arrays(nb[key], nc[key], rtol=args.rtol,
-                                                       atol=args.atol)
-                      for key in ("deriv_pred", "forecast")
-                      if key in nb.files and key in nc.files}
+            arrays = {}
+            for key in ("deriv_pred", "forecast"):
+                if key in nb.files and key in nc.files:
+                    arrays[key] = differential.compare_arrays(nb[key], nc[key], rtol=args.rtol,
+                                                              atol=args.atol)
+                elif (key in nb.files) != (key in nc.files):
+                    arrays[key] = {"class": "missing_output",
+                                   "present_in": "base" if key in nb.files else "candidate"}
             res = differential.classify_case(res, arrays)
+            res["input_fingerprint"] = fb
         counts[res["class"]] = counts.get(res["class"], 0) + 1
         if res["class"] != "agree":
             differential.write_reproducer(outdir, cid, {"base_run": base.name,
@@ -375,11 +449,18 @@ def main(argv=None) -> int:
     s.set_defaults(f=cmd_resume)
     s = sub.add_parser("abandon"); s.add_argument("--run", required=True)
     s.add_argument("--reason", required=True); s.set_defaults(f=cmd_abandon)
+    s = sub.add_parser("verdict"); s.add_argument("--run", required=True)
+    s.set_defaults(f=cmd_verdict)
+    s = sub.add_parser("quarantine"); s.add_argument("--run", required=True)
+    s.add_argument("--cases", required=True, help="fnmatch pattern over case ids")
+    s.add_argument("--reason", required=True); s.set_defaults(f=cmd_quarantine)
     s = sub.add_parser("compare"); s.add_argument("--base", required=True)
     s.add_argument("--candidate", required=True); s.set_defaults(f=cmd_compare)
     s = sub.add_parser("diff"); s.add_argument("--base", required=True)
     s.add_argument("--candidate", required=True); s.add_argument("--rtol", type=float, default=1e-6)
-    s.add_argument("--atol", type=float, default=1e-9); s.set_defaults(f=cmd_diff)
+    s.add_argument("--atol", type=float, default=1e-9)
+    s.add_argument("--out", default=None, help="output root (default: <runs dir>/../differential)")
+    s.set_defaults(f=cmd_diff)
     s = sub.add_parser("report"); s.add_argument("--run", required=True)
     s.set_defaults(f=cmd_report)
     s = sub.add_parser("validate"); s.set_defaults(f=cmd_validate)
