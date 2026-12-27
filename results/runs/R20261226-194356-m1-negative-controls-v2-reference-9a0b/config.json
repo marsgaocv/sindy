@@ -1,0 +1,274 @@
+{
+ "schema": "run_config/v1",
+ "run_id": "R20261226-194356-m1-negative-controls-v2-reference-9a0b",
+ "created": "2026-12-26T19:43:56.947-08:00",
+ "host": "rackjesh",
+ "protocol_path": "experiments/m1-negative-controls-v2.yaml",
+ "protocol": {
+  "protocol_id": "m1-negative-controls-v2",
+  "description": "Failing numerical controls, v2 (supersedes v1 after M1 review finding M-4). Each case is built so that a correct scorer MUST report failure, and the verdict is machine-checked (`./h verdict`) against the preregistered `expected` predicate below: (a) Lorenz with a degree-1 library: the true xz and xy terms cannot be represented. (b) Lorenz and oscillator with time stamps scaled by 10: derivatives are 10x too small. (c) Lorenz and oscillator with an absurd threshold that removes every term. v1's oscillator/missing_terms cell is EXCLUDED, not repurposed. The oscillator is linear, so a degree-1 library still represents it; that cell failed only because the 0.1 damping terms sit at the 0.1 threshold. It is therefore not a missing-term control. v1 run R20261226-163545 is kept as evidence.\n",
+  "purpose": "reference-baseline",
+  "suite": "standard",
+  "dtype": "float64",
+  "splits": "by_trajectory (train/valid/test from disjoint IC seeds; test split into disjoint derivative-query and forecast sets)",
+  "selection": "default",
+  "hardware": "cpu",
+  "threads": 1,
+  "allow_paid_jobs": false,
+  "sandbox": true,
+  "frozen": true,
+  "timeout_s": 1800,
+  "statistical_unit": "trajectory-seed",
+  "scoring_version": "score-v1",
+  "failure_handling": "record every case; failed/timeout are final; simulate truncation counted as forecast failure",
+  "allowed_adapters": [
+   "reference"
+  ],
+  "systems": [
+   "lorenz",
+   "oscillator"
+  ],
+  "tasks": [
+   "discovery"
+  ],
+  "seeds": [
+   11
+  ],
+  "max_concurrent_jobs": 5,
+  "params": {
+   "method": {
+    "differentiation": {
+     "type": "finite_difference",
+     "order": 2
+    },
+    "optimizer": {
+     "type": "stlsq",
+     "threshold": 0.1,
+     "alpha": 0.05,
+     "max_iter": 20,
+     "normalize_columns": false
+    },
+    "library": {
+     "type": "polynomial",
+     "degree": 2,
+     "include_bias": true
+    }
+   }
+  },
+  "grid": {
+   "control_case": [
+    "missing_terms",
+    "dt_scaled",
+    "threshold_kills_all"
+   ]
+  },
+  "exclude": [
+   {
+    "system": "oscillator",
+    "control_case": "missing_terms"
+   }
+  ],
+  "expected": {
+   "each_case": [
+    {
+     "metric": "coef_rel_error",
+     "op": ">=",
+     "value": 0.25
+    }
+   ]
+  }
+ },
+ "protocol_sha256": "0eda23a06af46cefc6b73603b8e0301df792d6959c1d10fd06c50a6e6ff3e6ed",
+ "adapter": "reference",
+ "adapter_spec": {
+  "env": "sindy-ref",
+  "script": "sindy-bench/adapters/pysindy_ref.py",
+  "bench": true,
+  "description": "pinned upstream PySINDy (external reference only)"
+ },
+ "env": {
+  "env": "sindy-ref",
+  "python": "3.11.13",
+  "freeze_sha256": "b40e4c8755951e3f"
+ },
+ "code": {
+  "commit": "b8710121857c300a8788b567b45b796889bbea32",
+  "dirty": false,
+  "dirty_hash": null,
+  "branch": "work/m0-m2"
+ },
+ "budget_id": "local-2026-12-v1",
+ "note": "M1 M-4: negative controls v2 with preregistered verdict",
+ "cases": [
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "control_case": "missing_terms"
+   },
+   "params": {
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2,
+      "include_bias": true
+     }
+    },
+    "control_case": "missing_terms"
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s11/r0/control_case=missing_terms",
+   "task_key": "44d263460dfe0737"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "control_case": "dt_scaled"
+   },
+   "params": {
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2,
+      "include_bias": true
+     }
+    },
+    "control_case": "dt_scaled"
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s11/r0/control_case=dt_scaled",
+   "task_key": "16e9afcd505a0121"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "control_case": "threshold_kills_all"
+   },
+   "params": {
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2,
+      "include_bias": true
+     }
+    },
+    "control_case": "threshold_kills_all"
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s11/r0/control_case=threshold_kills_all",
+   "task_key": "3c03ac7e6961ba22"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "control_case": "dt_scaled"
+   },
+   "params": {
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2,
+      "include_bias": true
+     }
+    },
+    "control_case": "dt_scaled"
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s11/r0/control_case=dt_scaled",
+   "task_key": "3d87abf437259628"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "control_case": "threshold_kills_all"
+   },
+   "params": {
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2,
+      "include_bias": true
+     }
+    },
+    "control_case": "threshold_kills_all"
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s11/r0/control_case=threshold_kills_all",
+   "task_key": "6b4c2cc5b74058b8"
+  }
+ ]
+}
