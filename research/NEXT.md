@@ -1,9 +1,7 @@
 # Next
 
-Active milestone: M2 (backend pilot running via `experiments/m2_run_all.sh`).
-Open jobs: pilot driver (sequential runs; see `./h status`). FEATURE_MATRIX v1.1 revision (agent).
-Next command after the driver finishes:
-  `~/anaconda3/envs/sindy-dev/bin/python prototypes/backend_pilot/analyze.py <run ids...>` then write
-  docs/backend/M2_DECISION.md against docs/backend/M2_PREREGISTRATION.md, then `./h bench --protocol
-  experiments/m2-pilot-ref-v1.yaml --adapter reference`.
-Then STOP: the end-of-M2 report goes to the user; M3 requires their approval.
+State: M0 and M1 verified. M2 evidence complete; the backend decision is provisional pending the project lead (OD-1). The M2 independent review is research/upstream/reviews/M2.md.
+Blocked on the user: OD-1 (backend confirmation) and authorization to start M3. Do NOT start M3 without it.
+On resume: read research/upstream/reviews/M2.md, resolve any open findings, then wait for user input.
+After M3 is approved, the first command is to write the M3 plan in docs/plans/M3.md from the end-of-M2 report's M3 proposal, then
+  `./h ci` to confirm a green baseline.

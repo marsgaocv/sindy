@@ -18,6 +18,31 @@ before any pilot data and not modified. Tables: `docs/backend/M2_TABLES.md`, gen
 | torch-cuda-f64 / torch-cuda-f32 | R20261226-192840-…-c66b / R20261226-192956-…-eef6 | GPU 3 (Quadro RTX 8000, idle at start) |
 | differential vs PySINDy | R20261226-164435 (numpy), R20261226-164607 (torch) vs R20261226-163659 | coefficients 12/12 agree; forecasts differ (RK4 vs LSODA, F-0010) |
 
+## PySINDy 2.1.0 on the same cells (R20261226-195717-m2-pilot-ref-v1-reference-65b7; context, not a criterion)
+| Cell | PySINDy ms | NumPy proto ms | Torch CPU ms | Torch CUDA ms |
+|---|---:|---:|---:|---:|
+| osc_T128 | 6.25 | 0.242 | 0.949 | 3.12 |
+| osc_T2048 | 6.21 | 0.286 | 0.913 | 2.35 |
+| lor_T128 | 10.8 | 0.262 | 1.17 | 3.81 |
+| lor_T2048 | 11.1 | 0.406 | 1.22 | 3.00 |
+| lor_B32 (loop of fits) | 309 | 1.88 | 2.31 | 4.02 |
+| lor_B1024 (loop of fits) | 10,110 | 81.4 | 72.0 | 11.4 |
+| l96_B1_D16 | 61.4 | 51.2 | 53.0 | 17.5 |
+| burgers_256x101 | 19.5 | 2.09 | 4.38 | 2.38 |
+| burgers_1024x1001 | 945 | 225 | 270 | 25.5 |
+| roll_B1 (64 steps) | 169 (LSODA `simulate`) | 5.5 (RK4) | 30.1 | 60.8 |
+| roll_B1024 | unsupported (no batched rollout) | 29.4 | 61.8 | 62.6 |
+
+Speedup over PySINDy on the fit cells, computed from the table:
+
+| Prototype | Speedup range | Worst cell |
+|---|---|---|
+| NumPy | 1.2–164× | 1.2× on l96_B1_D16 |
+| Torch CPU | 1.2–140× | |
+| Torch CUDA | 2.0–887× | 2.0× on osc_T128 |
+
+The prototypes implement only the minimal path, without PySINDy's validation, AxesArray wrapping or sklearn machinery, so part of this gap is overhead that production code will partly reintroduce. The backend choice is between two prototypes that both beat the reference.
+
 ## Preregistered criteria (evaluated exactly as written)
 **A1 small-CPU latency: PASS.** Torch-CPU f64 t1 warm fit vs the bound max(2×NumPy, NumPy+5 ms), and ≤ 20 ms:
 

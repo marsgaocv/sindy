@@ -67,5 +67,18 @@ A versioned, JSON-plus-arrays format (`format_version`). It holds terms in canon
 normalization transforms, time units, configuration and status. Round-trip prediction and term
 order are tested.
 
-## C9. Backend and dependency policy
-See docs/backend/M2_DECISION.md §Decision. That section is reproduced here once it is adopted.
+## C9. Backend and dependency policy (*provisional, pending OD-1*)
+The preregistered M2 rule gives **Torch-first single backend** (docs/backend/M2_DECISION.md). Pending project-lead confirmation:
+- **Required dependencies:** `torch` (CPU wheel is the documented default) and `numpy` (I/O only).
+- **Optional extras:**
+  - `scipy`, for adaptive integration and PySINDy-parity forecasts
+  - CUDA builds of torch
+  - solver-specific packages such as cvxpy, only for capabilities that need them
+- **Not dependencies:** `pysindy`, which is a benchmark adapter only, and `scikit-learn`.
+- **Numerics:**
+  - float64 by default; float32 fitting refused unless forced
+  - fit intra-op threads default to 1 until H-0002 is cleared
+  - rank-revealing solves with rank reported in the status
+- **Devices:** no silent device or backend fallback.
+
+If OD-1 selects the alternative instead (NumPy/SciPy core plus optional Torch batch paths), C9 is rewritten and versioned; C1–C8 are backend-independent and stay as frozen.
