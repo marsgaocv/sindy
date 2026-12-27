@@ -50,7 +50,7 @@ out["coef_max_abs_err_lorenz"] = float(np.max(np.abs(m.coefficients - true)))
 x0 = [8.0, 7.0, 27.0]; tt = np.arange(0, 1, dt_)
 ref = solve_ivp(lorenz, (0, tt[-1]), x0, t_eval=tt, rtol=1e-12, atol=1e-12).y.T
 t0 = time.perf_counter(); f = m.forecast(x0, t=tt); out["forecast_lorenz_1s_ms"] = 1e3*(time.perf_counter()-t0)
-out["forecast_rms_err_1s"] = float(np.sqrt(np.mean((f.states - ref)**2)))
+out["forecast_rms_err_1s"] = float(np.sqrt(np.mean((f.states - ref[1:])**2)))
 out["forecast_ok"] = bool(f.status.ok)
 out["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
 out["available"] = True

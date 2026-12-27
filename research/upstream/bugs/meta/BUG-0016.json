@@ -1,0 +1,23 @@
+{
+ "id": "BUG-0016",
+ "title": "FiniteDifference rewrites a negative axis on first call, so a refit on different-rank data is wrong",
+ "capability_ids": [
+  "DIF-06",
+  "DIF-01"
+ ],
+ "source_finding": [
+  "CA-5.3",
+  "LD-C16"
+ ],
+ "upstream_location": "pysindy/differentiation/finite_difference.py:250-252 (v2.1.0)",
+ "classification": "reference bug",
+ "severity": "silent-wrong-result",
+ "minimal_reproducer": "repro/BUG-0016.py",
+ "expected_independent": "Analytic dynamics x0'=x1, x1'=-x0; a fresh SINDy on the 3-D data recovers it to 1.7e-5.",
+ "observed": "After a fit on 2-D data the axis hyperparameter is 0 (was -2); refitting the same object on (5, 400, 2) data differentiates along the spatial axis and returns all-zero coefficients (max error 1). On main the axis is still mutated and the refit raises IndexError instead.",
+ "scientific_impact": "Reusing one estimator across datasets (loops, notebooks, GridSearch) silently gives a wrong model and violates sklearn's fit-does-not-change-params contract.",
+ "upstream_issue": "none found",
+ "hypothesis": false,
+ "m3_scope": true,
+ "notes": ""
+}

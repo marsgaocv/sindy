@@ -1,0 +1,21 @@
+{
+ "id": "BUG-0008",
+ "title": "SmoothedFiniteDifference always smooths along axis 0, whatever its differentiation axis",
+ "capability_ids": [
+  "DIF-09"
+ ],
+ "source_finding": [
+  "LD-C11"
+ ],
+ "upstream_location": "pysindy/differentiation/smoothed_finite_difference.py:61 (v2.1.0)",
+ "classification": "reference bug",
+ "severity": "silent-wrong-result",
+ "minimal_reproducer": "repro/BUG-0008.py",
+ "expected_independent": "u = sin(8x) t^3 on (41, 101, 1); a Savitzky-Golay(11,3) filter along time is exact for a cubic in t, then 2nd-order FD in time (np.gradient, edge_order=2) gives interior error 1.0e-4 against the analytic 3 t^2 sin(8x). The pysindy call uses the public __call__ with the t array.",
+ "observed": "SmoothedFiniteDifference(axis=1).smoother_kws = {'window_length': 11, 'polyorder': 3, 'axis': 0}: it smooths along space, interior error 1.2e-2 (120x larger).",
+ "scientific_impact": "For PDE / gridded data the smoothing distorts the spatial profile while differentiating in time, and with save_smooth=True the distorted field also replaces x in the regression.",
+ "upstream_issue": "none found",
+ "hypothesis": false,
+ "m3_scope": true,
+ "notes": ""
+}

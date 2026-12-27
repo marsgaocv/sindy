@@ -1,0 +1,21 @@
+{
+ "id": "BUG-0003",
+ "title": "simulate(integrator='odeint') silently drops the advertised rtol=atol=1e-12",
+ "capability_ids": [
+  "SIM-02"
+ ],
+ "source_finding": [
+  "CA-5.2"
+ ],
+ "upstream_location": "pysindy/_core.py:644-645 (v2.1.0)",
+ "classification": "reference bug",
+ "severity": "silent-wrong-result",
+ "minimal_reproducer": "repro/BUG-0003.py",
+ "expected_independent": "For x' = -x the exact solution exp(-t) is known; at the advertised 1e-12 tolerances the max error on [0,10] should be ~1e-12 (solve_ivp default path: 1.3e-12).",
+ "observed": "The odeint path replaces the default integrator_kws by {} when method=='LSODA', so odeint runs at its own ~1.5e-8 default: max error 2.8e-8, about 2e4 times worse than advertised.",
+ "scientific_impact": "Comparisons between integrators, or accuracy studies that rely on the documented tolerance, are contaminated by a hidden 1e-8 error floor.",
+ "upstream_issue": "none found",
+ "hypothesis": false,
+ "m3_scope": true,
+ "notes": ""
+}

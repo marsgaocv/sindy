@@ -1,0 +1,21 @@
+{
+ "id": "BUG-0001",
+ "title": "SINDy.simulate silently returns a truncated trajectory when solve_ivp fails",
+ "capability_ids": [
+  "SIM-01"
+ ],
+ "source_finding": [
+  "CA-5.1"
+ ],
+ "upstream_location": "pysindy/_core.py:642 (v2.1.0)",
+ "classification": "reference bug",
+ "severity": "silent-wrong-result",
+ "minimal_reproducer": "repro/BUG-0001.py",
+ "expected_independent": "Model x' = x^2, x(0)=1 has the analytic solution 1/(1-t), which blows up at t=1; SciPy's own solve_ivp on a hand-written RHS returns success=False, status=-1 on [0,2].",
+ "observed": "simulate(..., integrator_kws RK45 rtol=1e-3) returns shape (50, 1) for 101 requested times, with no exception and no warning (v2.1.0 and main).",
+ "scientific_impact": "A diverging or stiff identified model yields a shorter array that downstream code may silently align against the first rows of t, so trajectory errors and stability conclusions are computed on the wrong time base.",
+ "upstream_issue": "possibly related (title match only): #96 NaN, infinity for dtype float64 when using model.simulate()",
+ "hypothesis": false,
+ "m3_scope": true,
+ "notes": ""
+}

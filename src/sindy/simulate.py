@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.integrate import solve_ivp
+from scipy import integrate
 
 METHODS = ("LSODA", "RK45", "RK23", "DOP853", "Radau", "BDF", "rk4")
 
@@ -63,11 +63,43 @@ def rk4(rhs, x0, t):
     return x, nfev, ""
 
 
+def _adaptive(rhs, x0, t, method, rtol, atol, max_abs, max_steps, options):
+    """The solve_ivp stepping loop (same steps and t_eval interpolation as solve_ivp), plus
+    guards: stop when |x|_inf exceeds max_abs or after max_steps steps. Without such guards an
+    adaptive solver approaching a finite-time singularity takes ever smaller steps forever."""
+    solver = getattr(integrate, method)(rhs, t[0], x0, t[-1], rtol=rtol, atol=atol, **options)
+    out = np.full((t.size, x0.size), np.nan)
+    i, steps, msg = 0, 0, ""
+    while solver.status == "running":
+        t_old = solver.t
+        m = solver.step()
+        steps += 1
+        if solver.status == "failed":
+            msg = f"integrator failed at t={solver.t:.6g}: {m}"
+            break
+        j = np.searchsorted(t, solver.t, side="right")
+        if j > i:
+            out[i:j] = solver.dense_output()(t[i:j]).T
+            i = j
+        if not np.all(np.isfinite(solver.y)) or np.max(np.abs(solver.y)) > max_abs:
+            msg = f"state left the bound |x| <= {max_abs:.3g} near t={solver.t:.6g} (divergence)"
+            out[i:] = np.nan
+            if i and np.max(np.abs(out[i - 1])) > max_abs:
+                out[i - 1] = np.nan
+            break
+        if steps >= max_steps and solver.status == "running":
+            msg = f"max_steps={max_steps} reached at t={solver.t:.6g} (previous t {t_old:.6g})"
+            break
+    return out, int(solver.nfev), msg
+
+
 def simulate(rhs, x0, t, method: str = "LSODA", rtol: float = 1e-12, atol: float = 1e-12,
-             **solver_options) -> Forecast:
+             max_abs: float = 1e10, max_steps: int = 1_000_000, **solver_options) -> Forecast:
     """Integrate dx/dt = rhs(t, x) from x0 at t[0]; return states at every time in t (row 0 = x0).
 
-    method: a scipy.integrate.solve_ivp method name, or "rk4" (fixed step on the grid t)."""
+    method: a scipy.integrate solver name (LSODA, RK45, ...) or "rk4" (fixed step on the grid t).
+    The rollout stops, and the status reports a failure, if |x|_inf exceeds max_abs or the
+    adaptive solver needs more than max_steps steps."""
     t = _times(t)
     x0 = np.asarray(x0, dtype=np.float64).ravel()
     if not np.all(np.isfinite(x0)):
@@ -77,13 +109,9 @@ def simulate(rhs, x0, t, method: str = "LSODA", rtol: float = 1e-12, atol: float
     if method == "rk4":
         states, nfev, msg = rk4(lambda tt, xx: np.asarray(rhs(tt, xx), dtype=np.float64), x0, t)
     else:
-        sol = solve_ivp(rhs, (t[0], t[-1]), x0, method=method, t_eval=t, rtol=rtol, atol=atol,
-                        **solver_options)
-        states = np.full((t.size, x0.size), np.nan)
-        m = sol.y.shape[1]
-        states[:m] = sol.y.T
-        nfev = int(sol.nfev)
-        msg = "" if sol.status == 0 and m == t.size else f"integrator stopped: {sol.message}"
+        states, nfev, msg = _adaptive(rhs, x0, t, method, rtol, atol, max_abs, max_steps,
+                                      solver_options)
+    states[np.any(np.abs(states) > max_abs, axis=1)] = np.nan
     finite = np.all(np.isfinite(states), axis=1)
     n_valid = int(np.argmin(finite)) if not finite.all() else t.size
     if n_valid < t.size:

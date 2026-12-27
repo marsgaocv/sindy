@@ -1,0 +1,21 @@
+{
+ "id": "BUG-0051",
+ "title": "SpectralDerivative discards the imaginary part of complex input and truncates integer input",
+ "capability_ids": [
+  "DIF-10"
+ ],
+ "source_finding": [
+  "LD-C12"
+ ],
+ "upstream_location": "pysindy/differentiation/spectral_derivative.py:63-70 (v2.1.0)",
+ "classification": "reference bug",
+ "severity": "silent-wrong-result",
+ "minimal_reproducer": "repro/BUG-0051.py",
+ "expected_independent": "d/dt e^{it} = i e^{it} analytically (max error of a correct FFT derivative ~1e-14); for integer input the float FFT derivative computed by hand with numpy.fft is the reference.",
+ "observed": "v2.1.0 and main: complex input returns complex128 but max |d - i z| = 1.0 (the `x.dtype is complex` test is always False, so .real is taken); integer input round(10 sin t) returns int64 with max error 0.917 vs the float FFT derivative.",
+ "scientific_impact": "Complex-valued fields (e.g. Schroedinger/Ginzburg-Landau data) get a real-only derivative and integer-valued measurements get truncated derivatives, so the regression target is silently wrong.",
+ "upstream_issue": "none found",
+ "hypothesis": false,
+ "m3_scope": false,
+ "notes": ""
+}

@@ -1,0 +1,21 @@
+{
+ "id": "BUG-0080",
+ "title": "StableLinearSR3: trimming unusable, Hurwitz enforced instead of documented negative definiteness, eigs_history holds singular values",
+ "capability_ids": [
+  "OPT-19"
+ ],
+ "source_finding": [
+  "OP-B-23"
+ ],
+ "upstream_location": "pysindy/optimizers/stable_linear_sr3.py:38,315,317 (v2.1.0)",
+ "classification": "documentation defect",
+ "severity": "robustness",
+ "minimal_reproducer": "repro/BUG-0080.py",
+ "expected_independent": "numpy.linalg: for w = [[-1,10],[0,-1]] Re eig = [-1,-1] (Hurwitz) but eig(sym(w)) = [-6, 4] (not negative definite); singular values of coef [0.099, 10.099] vs eigenvalues [-1, -1].",
+ "observed": "trimming_fraction=0.2 accepted by the constructor, fit raises AssertionError (sr3.py:249, _objective called without trimming_array). On exact data from a Hurwitz, non-normal A the returned w is Hurwitz but indefinite, contradicting the docstring 'w negative definite'. eigs_history[-1] equals the singular values, not eigenvalues. Same on main.",
+ "scientific_impact": "Users reading eigs_history as a stability diagnostic see singular values (always positive), and the advertised energy-decay (negative-definite) guarantee does not hold.",
+ "upstream_issue": "none found",
+ "hypothesis": false,
+ "m3_scope": false,
+ "notes": ""
+}

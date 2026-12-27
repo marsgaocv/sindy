@@ -1,0 +1,21 @@
+{
+ "id": "BUG-0074",
+ "title": "TrappingSR3 construction resets the global NumPy RNG (np.random.seed(1))",
+ "capability_ids": [
+  "OPT-20"
+ ],
+ "source_finding": [
+  "OP-B-14"
+ ],
+ "upstream_location": "pysindy/optimizers/trapping_sr3.py:344 (v2.1.0)",
+ "classification": "reference bug",
+ "severity": "silent-wrong-result",
+ "minimal_reproducer": "repro/BUG-0074.py",
+ "expected_independent": "np.random.RandomState(123).rand(2)[1] = 0.286139 is the user's second draw after np.random.seed(123); RandomState(1) after 3 draws gives 0.302333.",
+ "observed": "After seed(123), one draw, TrappingSR3(_n_tgts=3): next draw 0.302333 (= seed(1) stream), not 0.286139. Default m0 = [-1.166, -0.559, -2.000], in [-2,0) while the docstring says [-1, 1]. Same on main.",
+ "scientific_impact": "Constructing the optimizer (including inside clone/GridSearchCV) silently changes the random stream of the surrounding experiment (noise, bootstrap samples), so seeded studies are not reproducible as written.",
+ "upstream_issue": "none found",
+ "hypothesis": false,
+ "m3_scope": false,
+ "notes": ""
+}

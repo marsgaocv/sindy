@@ -47,6 +47,7 @@ class SolverStatus:
                 "cond": [float(c) for c in self.cond],
                 "near_threshold": [list(v) for v in self.near_threshold],
                 "column_scale": None if self.column_scale is None else list(self.column_scale),
+                "objective": [float(v) for v in self.objective],
                 "rank_deficient": self.rank_deficient}
 
 

@@ -1,0 +1,22 @@
+{
+ "id": "BUG-0065",
+ "title": "FROLS model-selection loss cumulates over targets, not over selection steps",
+ "capability_ids": [
+  "OPT-24",
+  "OPT-31"
+ ],
+ "source_finding": [
+  "OP-B-2"
+ ],
+ "upstream_location": "pysindy/optimizers/frols.py:255 (v2.1.0)",
+ "classification": "reference bug",
+ "severity": "silent-wrong-result",
+ "minimal_reproducer": "repro/BUG-0065.py",
+ "expected_independent": "Per-target invariance: the loss of target k must not depend on other targets; the residual fraction after i+1 selections is 1 - sum_{j<=i} ERR[j,k] (cumsum over steps, axis 0). Checked by fitting target 1 jointly and alone, and by comparing loss_ columns with ERR_global by hand.",
+ "observed": "X~N(0,1) 200x3, Y=[X@[1,0,0], X@[1,2,3]]: target-1 loss jointly [1.6082, 0.3107, 0.081] vs alone [0.6082, 0.3107, 0.081]; loss_[:,1]-loss_[:,0] == ERR_global[:,1] exactly (cumsum over axis 1 = targets). Loss is cumulative error reduction, not residual. Same on main.",
+ "scientific_impact": "FROLS model selection (kappa path) picks a different model for one equation depending on which other equations are fitted alongside it, and with kappa=None argmin favours the step with the smallest error reduction rather than the smallest residual.",
+ "upstream_issue": "none found (related: #191 FROLS NaN entries, #193 dependent columns; different defects)",
+ "hypothesis": false,
+ "m3_scope": false,
+ "notes": ""
+}

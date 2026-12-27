@@ -1,0 +1,22 @@
+{
+ "id": "BUG-0030",
+ "title": "FiniteDifference non-uniform-path weights carry hundreds of eps of error (unscaled Vandermonde solve)",
+ "capability_ids": [
+  "DIF-03",
+  "DIF-04"
+ ],
+ "source_finding": [
+  "LD-C20"
+ ],
+ "upstream_location": "pysindy/differentiation/finite_difference.py:96-118 (v2.1.0)",
+ "classification": "numerical ambiguity",
+ "severity": "robustness",
+ "minimal_reproducer": "repro/BUG-0030.py",
+ "expected_independent": "Exact weights from a rational-arithmetic Vandermonde solve (offsets in units of h); a float64 solve in units of h is accurate to 4e-15.",
+ "observed": "order=8, d=2, h=1e-4: max weight error 1.2e-13 in units of h^-2 (543 eps; the audit quoted ~1000). The error is amplified by 1/h^d in the derivative. Pass criterion (>300 eps and >10x the scaled solve) was fixed after the first run, see notes.",
+ "scientific_impact": "Sets an avoidable round-off floor on high-order derivatives at fine resolution; matters for convergence studies, not for typical SINDy accuracy.",
+ "upstream_issue": "none found",
+ "hypothesis": false,
+ "m3_scope": true,
+ "notes": "The 300-eps threshold was chosen after seeing the first measurement; the stronger, threshold-free statement is the comparison with the scaled solve (30x)."
+}

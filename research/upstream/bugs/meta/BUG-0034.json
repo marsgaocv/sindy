@@ -1,0 +1,22 @@
+{
+ "id": "BUG-0034",
+ "title": "WrappedOptimizer defaults to unbias=True and silently replaces a Lasso solution by OLS on its support",
+ "capability_ids": [
+  "OPT-27",
+  "OPT-28"
+ ],
+ "source_finding": [
+  "OPT-27 (OP 3, CONF by reading)"
+ ],
+ "upstream_location": "pysindy/optimizers/wrapped_optimizer.py:30-32, base.py:150 (v2.1.0)",
+ "classification": "convention mismatch",
+ "severity": "silent-wrong-result",
+ "minimal_reproducer": "repro/BUG-0034.py",
+ "expected_independent": "ISTA on sklearn's Lasso objective (1/2n)||y-Xw||^2 + alpha||w||_1 gives [1.672, 0, 0, -0.717, 0, 0]; OLS on that support gives [1.997, 0, 0, -0.992, 0, 0].",
+ "observed": "WrappedOptimizer(Lasso(alpha=0.3)).coef_ = [1.997, 0, 0, -0.992, 0, 0], the OLS refit. The class docstring says it 'allows unbiasing' but does not say it is on by default.",
+ "scientific_impact": "Anyone comparing 'Lasso through PySINDy' with Lasso elsewhere (or studying shrinkage) gets a different estimator; benchmark rows labelled Lasso are really Lasso-support + OLS.",
+ "upstream_issue": "none found",
+ "hypothesis": false,
+ "m3_scope": true,
+ "notes": ""
+}

@@ -1,0 +1,23 @@
+{
+ "id": "BUG-0005",
+ "title": "An explicit FiniteDifference() defaults to axis=0, unlike SINDy's implicit default axis=-2",
+ "capability_ids": [
+  "DIF-03",
+  "DIF-06",
+  "MOD-01"
+ ],
+ "source_finding": [
+  "REF-0001"
+ ],
+ "upstream_location": "pysindy/differentiation/finite_difference.py:68,83 (v2.1.0); pysindy/_core.py:330 (implicit default)",
+ "classification": "convention mismatch",
+ "severity": "silent-wrong-result",
+ "minimal_reproducer": "repro/BUG-0005.py",
+ "expected_independent": "u(x,t) = (1+x^2) exp(-t) satisfies u_t = -u analytically (coefficient -1).",
+ "observed": "v2.1.0: with the implicit differentiator the coefficient is -1.0000; passing FiniteDifference(order=2) for (n_x, n_t, 1) data differentiates along space and gives +8.41, with no warning. main: the same explicit configuration raises IndexError (index 20 out of bounds for axis 0 with size 20), i.e. the inconsistent default now crashes instead of fitting a wrong model.",
+ "scientific_impact": "Configuring the differentiator explicitly for PDE or gridded data silently fits a model of the spatial derivative; REF-0001 (Burgers) produced a completely wrong PDE.",
+ "upstream_issue": "possibly related (title match only): #556 [BUG] FiniteDifference is not working in case of PDE",
+ "hypothesis": false,
+ "m3_scope": true,
+ "notes": ""
+}

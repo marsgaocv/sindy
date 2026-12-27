@@ -1,0 +1,22 @@
+{
+ "id": "BUG-0069",
+ "title": "SR3 transposes an array reg_weight_lam in __init__, breaking get_params/clone",
+ "capability_ids": [
+  "OPT-13"
+ ],
+ "source_finding": [
+  "OP-B-8",
+  "TH-5.4"
+ ],
+ "upstream_location": "pysindy/optimizers/sr3.py:192-193 (v2.1.0)",
+ "classification": "reference bug",
+ "severity": "crash",
+ "minimal_reproducer": "repro/BUG-0069.py",
+ "expected_independent": "sklearn estimator contract: get_params() must return constructor arguments unchanged, so clone() and Est(**get_params()) succeed.",
+ "observed": "reg_weight_lam (3,10) stored as (10,3); clone -> RuntimeError: Cannot clone object; SR3(**opt.get_params()).fit -> ValueError: Invalid shape for 'regularization_weight': (3, 10). Same on main.",
+ "scientific_impact": "Weighted SR3 cannot be used in GridSearchCV, pipelines or any tool that clones estimators; a manual reconstruct silently changes the weight layout.",
+ "upstream_issue": "none found",
+ "hypothesis": false,
+ "m3_scope": false,
+ "notes": ""
+}

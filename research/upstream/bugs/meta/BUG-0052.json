@@ -1,0 +1,21 @@
+{
+ "id": "BUG-0052",
+ "title": "FiniteDifference(periodic=True) fails for odd order (crash for order=1, NaN for order=3)",
+ "capability_ids": [
+  "DIF-08"
+ ],
+ "source_finding": [
+  "LD-C1"
+ ],
+ "upstream_location": "pysindy/differentiation/finite_difference.py:156-180 (v2.1.0)",
+ "classification": "reference bug",
+ "severity": "crash",
+ "minimal_reproducer": "repro/BUG-0052.py",
+ "expected_independent": "A periodic centred stencil covers every grid point, so the derivative of sin t over a full period must be finite everywhere with error O(h^order) vs analytic cos t.",
+ "observed": "v2.1.0 and main: order=1 raises ValueError (shape mismatch (0,1) vs (1,1)); order=3 returns one NaN (x_dot[-2]); even orders are fine (order 2 error 1.6e-3, order 4 3.1e-6).",
+ "scientific_impact": "Users of periodic PDE data with odd stencil orders get a crash or a NaN that is later dropped as a sample, silently removing a grid point from the regression.",
+ "upstream_issue": "none found",
+ "hypothesis": false,
+ "m3_scope": false,
+ "notes": "Run via the public __call__ so it works on main's AxesArray t wrapping."
+}

@@ -1,0 +1,21 @@
+{
+ "id": "BUG-0002",
+ "title": "simulate(integrator='odeint') returns finite non-solution rows after an integration failure",
+ "capability_ids": [
+  "SIM-02"
+ ],
+ "source_finding": [
+  "CA-5.2"
+ ],
+ "upstream_location": "pysindy/_core.py:643-646 (v2.1.0)",
+ "classification": "reference bug",
+ "severity": "silent-wrong-result",
+ "minimal_reproducer": "repro/BUG-0002.py",
+ "expected_independent": "x' = x^2, x(0)=1 diverges at t=1 (analytic); since x' >= 0 the solution is nondecreasing, so no finite value and certainly not 0 is a correct output for t > 1.",
+ "observed": "Returns shape (101, 1) with all 90 rows for t > 1 finite, no exception; the only signal is scipy's ODEintWarning 'Excess work done'. The content of the unfilled rows varies between runs (exactly 0.0 in the audit and in an early run here: 37 of 85 rows; values near 1.0 such as [1.063, 1.0, 1.042, 1.085] in later runs), so the criterion is 'finite output where no solution exists', not 'zeros'.",
+ "scientific_impact": "Zero-filled rows look like a decay to the origin, so a blown-up model can be mistaken for a stable one when trajectories are compared or plotted.",
+ "upstream_issue": "possibly related (title match only): #285 Failing to simulate and ending up with a straight line instead of the discovered model",
+ "hypothesis": false,
+ "m3_scope": true,
+ "notes": "Criterion revised after the first full run: the zero-filled rows of the audit are not deterministic (odeint leaves unfilled output rows with arbitrary values). Revised before recording results."
+}

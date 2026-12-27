@@ -91,7 +91,8 @@ def from_dict(doc: dict, library=None) -> SINDy:
     solver = _opt.SolverStatus(s["state"], s["iterations"], s["message"], tuple(s["rank"]),
                                tuple(s["n_columns"]), tuple(float(c) for c in s["cond"]),
                                tuple(tuple(v) for v in s["near_threshold"]),
-                               None if s["column_scale"] is None else tuple(s["column_scale"]))
+                               None if s["column_scale"] is None else tuple(s["column_scale"]),
+                               tuple(float(v) for v in s.get("objective", [])))
     st = doc["status"]
     status = FitStatus(solver, st["n_samples"], st["n_dropped"], st["n_trajectories"],
                        st["derivatives_supplied"], st["regressed_on_smoothed"])

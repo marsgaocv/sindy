@@ -1,0 +1,21 @@
+{
+ "id": "BUG-0076",
+ "title": "MIOSR ignores Gurobi status: a timed-out solve returns all-zero coefficients silently",
+ "capability_ids": [
+  "OPT-25"
+ ],
+ "source_finding": [
+  "OP-B-15"
+ ],
+ "upstream_location": "pysindy/optimizers/miosr.py:230 (status unchecked), :169 (None target_sparsity) (v2.1.0)",
+ "classification": "reference bug",
+ "severity": "silent-wrong-result",
+ "minimal_reproducer": "repro/BUG-0076.py",
+ "expected_independent": "Least squares on the true Lorenz support gives 7 nonzero terms with max |coef| 28; a model with zero terms is not a solution, and Gurobi Status 9 = TIME_LIMIT.",
+ "observed": "MIOSR(target_sparsity=7, regression_timeout=1e-4): Gurobi Status 9, coef_ all zero, no warning or exception (4/4 runs). regression_timeout=0 instead raises GurobiError 'Unable to retrieve attribute X'. MIOSR(target_sparsity=None, group_sparsity=(2,3,2), constraint_lhs=...) -> TypeError: unsupported operand type(s) for -: 'int' and 'NoneType'. Same on main.",
+ "scientific_impact": "An MIOSR fit that hits its time limit (default 10 s, easily reached on larger libraries) yields an empty model indistinguishable from a legitimate 'no dynamics' result.",
+ "upstream_issue": "none found",
+ "hypothesis": false,
+ "m3_scope": false,
+ "notes": "Timeout is wall-clock; on a much faster machine the 1e-4 s budget might still find a solution (would then be NOT_REPRODUCED for the timeout part)."
+}
