@@ -520,4 +520,6 @@ Source: independent omission review `research/upstream/reviews/M1-omissions.md` 
 
 ## Ownership and status (footer)
 
+*Status note (M4):* implementation status per row is tracked by test markers (`pytest -m cap`) in the trajectory snapshots `results/trajectory/m3.jsonl` and `m4.jsonl` (27/27 native-M4 targets covered at the M4 snapshots) and in the milestone reports; the original M1 footer below is kept as written.
+
 For all rows: **owner** = lead agent · **implementation status** = not started (no package code exists yet) · **tests** = none yet in the new package; upstream evidence as listed · **supported devices** = to be decided by the M2 backend decision · **limitations and replacement instructions** = to be filled per row when a row reaches `implemented` (§6.3). Native coverage at M1 is 0 / 169, which §4.1 (B) permits.
