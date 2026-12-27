@@ -73,7 +73,7 @@ def tests_and_caps() -> dict:
     collected = int(m.group(1)) if m else 0
     caps = set()
     for f in tdir.rglob("test_*.py"):
-        for mm in re.finditer(r"mark\.cap\(([^)]*)\)", f.read_text()):
+        for mm in re.finditer(r"(?:mark\.cap|@cap)\(([^)]*)\)", f.read_text()):
             caps.update(re.findall(r"['\"]([A-Z]+-[A-Z0-9]+)['\"]", mm.group(1)))
     return {"collected": collected, "caps": sorted(caps)}
 
