@@ -51,6 +51,17 @@ DEFECTS = {
                           "return BatchForecast(t, x, _finish(x, t, 4 * (t.size - 1), msgs))",
                           "return BatchForecast(t, x[::-1], _finish(x, t, 4 * (t.size - 1), msgs))", 0),
     "weights-ignored": ("model.py", "ws.append(sws[i][keep])", "ws.append(np.ones_like(sws[i][keep]))", 0),
+    # added after the independent review (M-1, M-2, M-5)
+    "zoh-next-sample": ("simulate.py", "return float(np.nextafter(t1, -np.inf)) if left else t1",
+                        "return t1", 0),
+    "group-rule-max": ("optimizers.py",
+                       "mag = np.sqrt(np.mean([(raws[k] / units[k]) ** 2 for k in active], axis=0))",
+                       "mag = np.max(np.abs([raws[k] / units[k] for k in active]), axis=0)", 0),
+    "group-rule-mean": ("optimizers.py",
+                        "mag = np.sqrt(np.mean([(raws[k] / units[k]) ** 2 for k in active], axis=0))",
+                        "mag = np.mean(np.abs([raws[k] / units[k] for k in active]), axis=0)", 0),
+    "batch-nan-unmasked": ("model.py", "            if ok.all():\n                th = feats(z)",
+                           "            if True:\n                th = feats(z)", 0),
 }
 
 

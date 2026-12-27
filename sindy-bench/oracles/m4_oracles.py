@@ -180,6 +180,56 @@ def duplicate_weight():
     return np.max(np.abs(np.asarray(a.coefficients) - np.asarray(b.coefficients)))
 
 
+@oracle(1e-10, "zero-order-hold forecast of x' = u (rk4): exact cumulative sum of held samples")
+def zoh_forecast_rk4():
+    t = np.linspace(0, 2, 201)
+    u = np.sin(3 * t)[:, None]
+    m = sindy.SINDy(library=sindy.Polynomial(1, include_bias=False),
+                    optimizer=sindy.STLSQ(threshold=1e-6, alpha=0.0)).fit(
+        np.cos(t)[:, None], t=t, x_dot=u, u=u)
+    tf = np.linspace(0, 2, 41)
+    uf = np.sign(np.sin(5 * tf))[:, None] + 0.3
+    exact = np.r_[0.0, np.cumsum(uf[:-1, 0] * np.diff(tf))] + 1.0
+    f = m.forecast(np.array([[1.0], [1.0]]), t=tf, u=uf, control="zoh", method="rk4",
+                   include_initial=True)
+    return np.max(np.abs(f.states[:, :, 0] - exact))
+
+
+@oracle(0.5, "shared_support group rule = RMS over trajectories (exact x_dot; 0 = right support)")
+def group_rule_rms():
+    rng = np.random.default_rng(3)
+    a, bc = [0.3, 0.3, 0.0, 0.0], [0.25, 0.0, 0.0, 0.0]   # RMS keeps a, drops bc at 0.18
+    xs, xds = [], []
+    for k in range(4):
+        x = rng.standard_normal((80, 2))
+        xs.append(x)
+        xds.append(np.c_[a[k] * x[:, 0] + bc[k] * x[:, 1], x[:, 1]])
+    t = np.linspace(0, 1, 80)
+    m = sindy.SINDy(library=sindy.Polynomial(1, include_bias=False),
+                    optimizer=sindy.STLSQ(threshold=0.18, alpha=0.0)).fit(
+        xs, t=[t] * 4, x_dot=xds, mode="shared_support")
+    want = np.array([[True, False], [False, True]])
+    return float(np.sum(np.asarray(m.support)[0] != want))
+
+
+@oracle(1e-12, "batched rk4, Polynomial+Fourier model, one member diverges: the other member "
+               "equals its single forecast and the failure is reported per member")
+def batch_isolation_nonpolynomial():
+    t = np.linspace(0, 2, 201)
+    x = np.c_[np.exp(t), np.cos(t)]
+    m = sindy.SINDy(library=sindy.Polynomial(2) + sindy.Fourier(1),
+                    optimizer=sindy.STLSQ(threshold=1e-3)).fit(x, t=t)
+    tt = np.linspace(0, 5, 501)
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        f = m.forecast(np.array([[1e9, 1.0], [1.0, 1.0]]), t=tt, method="rk4")
+        g = m.forecast(np.array([1.0, 1.0]), t=tt, method="rk4")
+    if f.status[0].ok or not f.status[1].ok:
+        return float("inf")
+    return float(np.max(np.abs(f.states[1] - g.states)) / np.max(np.abs(g.states)))
+
+
 def main():
     RESULTS["_package"] = {"ok": True, "value": 0.0, "tol": 0.0, "what": sindy.__file__}
     for f in ORACLES:
