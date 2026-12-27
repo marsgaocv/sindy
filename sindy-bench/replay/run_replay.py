@@ -39,9 +39,12 @@ REPLAY_PY = Path("/home/mars/anaconda3/envs/sindy-replay/bin/python")
 INV = ROOT / "research/upstream"
 OUTCOMES = ("unchanged pass", "adapted pass", "failure", "intentional exclusion",
             "pending implementation", "missing environment", "upstream failure", "collection error")
-PENDING = {"native-M4", "native-M5", "native-M6"}
+# M4 gate (finding of research/upstream/REPLAY_RECONCILIATION_M4.md): M4 capabilities are
+# implemented, so their failures are failures, not "pending implementation".
+PENDING = {"native-M5", "native-M6"}
 EXCLUDED = {"benchmark-adapter-only", "deferred", "omit-with-reason"}
 M3 = {"native-M3", "compat-shim"}
+IMPLEMENTED = M3 | {"native-M4"}
 FIXTURE_CAPS = {"UTL-14", "UTL-18"}
 DIAG_FILES = ["test/test_pysindy.py"]
 TIERS = {"default": [], "slow-or-notebooks": ["-m", "slow or notebooks"]}
@@ -144,11 +147,13 @@ def run_suite(src: Path, out: Path, files, jobs: int, label: str, extra_env=None
 def load_inventory():
     tests = [json.loads(l) for l in open(INV / "tests.jsonl")]
     val = {}
-    p = INV / "test_link_validation_m3.jsonl"
-    if p.exists():
-        for l in open(p):
-            v = json.loads(l)
-            val[v["id"]] = v
+    # M3 validation, then the M4 corrections (test_link_validation_m4.jsonl) on top of it
+    for name in ("test_link_validation_m3.jsonl", "test_link_validation_m4.jsonl"):
+        p = INV / name
+        if p.exists():
+            for l in open(p):
+                v = json.loads(l)
+                val[v["id"]] = v
     disp = {}
     for l in open(INV / "capability_rows.jsonl"):
         c = json.loads(l)
@@ -224,7 +229,7 @@ def _by_disposition(cap, disp, why):
         return "pending implementation", f"{why} -> {cap} is {d}"
     if d in EXCLUDED:
         return "intentional exclusion", f"{why} -> {cap} is {d}"
-    return "failure", f"{why} -> {cap} is {d} (M3 scope: compat-layer gap)"
+    return "failure", f"{why} -> {cap} is {d} (implemented scope: compat-layer gap)"
 
 
 def _touch_cap(tr, ph_caps):
@@ -287,7 +292,8 @@ def classify(t, raw, cerr, touches, timed_out_files, val, disp, ph_caps):
     if m and m.group(1).split(".")[0] in {d.split(".")[0] for d in TBL.OPTIONAL_DEPS}:
         return out("missing environment", f"{m.group(1)} not installed (raw {cand})")
     pend = [c for c in caps if disp.get(c) in PENDING]
-    excl = [c for c in caps if disp.get(c) in EXCLUDED]
+    # benchmark fixtures (UTL-14/18) never turn a failure into an "intentional exclusion"
+    excl = [c for c in caps if disp.get(c) in EXCLUDED and c not in FIXTURE_CAPS]
     ph = [x for x in tch if x["kind"] in ("placeholder", "compat-nyi")] or \
         [x for x in tch if x["kind"] == "placeholder-init"]
     ph_note = f"; first placeholder/NYI: {_touch_cap(ph[0], ph_caps)[1]}" if ph else ""
@@ -303,7 +309,7 @@ def classify(t, raw, cerr, touches, timed_out_files, val, disp, ph_caps):
         cap, why = _touch_cap(ph[0], ph_caps)
         o, why = _by_disposition(cap, disp, f"raw {cand}; {why}")
         return out(o, why)
-    return out("failure", f"raw {cand} with only M3/compat capabilities {caps}")
+    return out("failure", f"raw {cand} with only implemented (M3/M4/compat) capabilities {caps}")
 
 
 def classify_suite(out: Path, suite: dict):
@@ -353,6 +359,13 @@ def m3_subsets(rows):
     return any_m3, only_m3
 
 
+def impl_subsets(rows):
+    any_i = [r for r in rows if any(d in IMPLEMENTED for d in r["dispositions"].values())]
+    only_i = [r for r in rows if r["dispositions"] and
+              all(d in IMPLEMENTED for d in r["dispositions"].values())]
+    return any_i, only_i
+
+
 def write_report(outdir, primary, rows, extra, cerr, disp, negs=None, diag_rows=None):
     ab = [o[:12] for o in OUTCOMES]
     L = ["# Upstream test replay (PySINDy v2.1.0 tests -> candidate)", "",
@@ -366,11 +379,15 @@ def write_report(outdir, primary, rows, extra, cerr, disp, negs=None, diag_rows=
                [[j["tier"], j["file"], j["rc"], j["timed_out"], j["seconds"]] for j in primary["jobs"]])
     c = counts(rows)
     any_m3, only_m3 = m3_subsets(rows)
+    any_i, only_i = impl_subsets(rows)
     L += ["", "## Outcome denominators", ""]
     L += table(["subset", "n", *OUTCOMES],
                [["all inventory tests", len(rows), *counts(rows).values()],
                 ["any M3/compat capability", len(any_m3), *counts(any_m3).values()],
                 ["only M3/compat capabilities", len(only_m3), *counts(only_m3).values()],
+                ["any implemented (M3/M4/compat) capability", len(any_i), *counts(any_i).values()],
+                ["only implemented (M3/M4/compat) capabilities", len(only_i),
+                 *counts(only_i).values()],
                 *[[f"tier {tier}", len(rr), *counts(rr).values()] for tier in ("default", "slow-or-notebooks")
                   for rr in [[r for r in rows if r["tier"] == tier]]]])
     assert sum(c.values()) == len(rows)

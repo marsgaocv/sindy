@@ -20,7 +20,15 @@ Documented differences from PySINDy 2.1.0:
   emit subclasses of sklearn's NotFittedError and ConvergenceWarning; without it they are plain
   classes. The native package never imports scikit-learn;
 * GeneralizedLibrary applies `exclude_libraries` to tensored libraries consistently in
-  transform and names (upstream drops only their names, LD-C3).
+  transform and names (upstream drops only their names, LD-C3);
+* a Python list of sample times for a single trajectory is accepted as an array of times
+  (upstream raises ValueError; DAT-03); string or boolean `t` is rejected as upstream;
+* `max_iter=0` (set at construction or by attribute) is rejected with ValueError: zero
+  iterations cannot fit (upstream accepts it and warns about non-convergence; OPT-02);
+* parameter attributes reassigned after construction (`opt.threshold = 1`) are used at the
+  next fit, as upstream;
+* SINDyDerivative(kind="savitzky_golay") refuses a window with fewer than order + 1 samples
+  (upstream fits an underdetermined local polynomial; DIF-13).
 Kept for parity although the native API differs: `simulate` with sampled controls interpolates
 by cubic spline with extrapolation and drops the last time point with a warning (CTL-05).
 """
