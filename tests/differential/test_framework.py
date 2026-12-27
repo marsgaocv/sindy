@@ -50,3 +50,25 @@ def test_arrays_nan_aligned_and_shape():
 def test_one_sided_nan_is_mismatch():
     x = np.array([1.0, np.nan])
     assert D.compare_arrays(x, np.array([1.0, 2.0]))["class"] == "mismatch"
+
+
+def test_array_mismatch_overrides_agree():
+    """F-0010: coefficients agree but a forecast differs -> output_mismatch, not agree."""
+    coef = D.compare_coefs(A, dict(A), 0.1)
+    x = np.zeros((1, 4, 2))
+    y = x.copy()
+    y[0, 2, 1] = np.nan
+    res = D.classify_case(coef, {"deriv_pred": D.compare_arrays(x, x),
+                                 "forecast": D.compare_arrays(x, y)})
+    assert res["class"] == "output_mismatch" and res["array_mismatches"] == ["forecast"]
+    ok = D.classify_case(coef, {"forecast": D.compare_arrays(x, x)})
+    assert ok["class"] == "agree"
+
+
+def test_coef_class_takes_precedence():
+    b = dict(A)
+    b[(0, (0, 1))] = 2.1
+    coef = D.compare_coefs(A, b, 0.1)
+    x = np.zeros(3)
+    res = D.classify_case(coef, {"forecast": D.compare_arrays(x, x + 1)})
+    assert res["class"] == "coef_mismatch"

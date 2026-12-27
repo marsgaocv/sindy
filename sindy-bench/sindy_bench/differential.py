@@ -75,6 +75,22 @@ def compare_arrays(x: np.ndarray, y: np.ndarray, rtol=1e-6, atol=1e-9) -> dict[s
             else 0.0, "max_rel": rel}
 
 
+def classify_case(coef_res: dict[str, Any], arrays: dict[str, dict]) -> dict[str, Any]:
+    """Combine the coefficient verdict with intermediate-array verdicts (F-0010).
+
+    The coefficient class takes precedence (it is the scientific claim). If the coefficients
+    agree but any compared array (derivatives, forecast, ...) does not, the case is
+    `output_mismatch`, never `agree`.
+    """
+    res = dict(coef_res)
+    res.update(arrays)
+    bad = sorted(k for k, v in arrays.items() if v.get("class") != "agree")
+    if res["class"] == "agree" and bad:
+        res["class"] = "output_mismatch"
+    res["array_mismatches"] = bad
+    return res
+
+
 def write_reproducer(dirpath: Path, case_id: str, payload: dict) -> Path:
     dirpath.mkdir(parents=True, exist_ok=True)
     safe = case_id.replace("/", "__").replace("=", "-")

@@ -275,10 +275,11 @@ def cmd_diff(args) -> int:
                                              differential.load_coef(oc), thr,
                                              rtol=args.rtol, atol=args.atol)
             nb, nc = np.load(ob), np.load(oc)
-            for key in ("deriv_pred", "forecast"):
-                if key in nb.files and key in nc.files:
-                    res[key] = differential.compare_arrays(nb[key], nc[key], rtol=args.rtol,
-                                                           atol=args.atol)
+            arrays = {key: differential.compare_arrays(nb[key], nc[key], rtol=args.rtol,
+                                                       atol=args.atol)
+                      for key in ("deriv_pred", "forecast")
+                      if key in nb.files and key in nc.files}
+            res = differential.classify_case(res, arrays)
         counts[res["class"]] = counts.get(res["class"], 0) + 1
         if res["class"] != "agree":
             differential.write_reproducer(outdir, cid, {"base_run": base.name,
