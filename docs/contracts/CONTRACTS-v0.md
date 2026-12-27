@@ -1,4 +1,4 @@
-# First public contracts: CONTRACTS-v0 (frozen at M2)
+# First public contracts: CONTRACTS-v0.1 (frozen at M2; C9 pending OD-1)
 
 Status: frozen at the M2 gate (plan §4 M2: "Freeze first public contracts and dependency policy").
 Changing a frozen item requires a new decision record (D-xxxx) and a version bump here. M3 implements
@@ -57,8 +57,8 @@ flag rank deficiency.
 
 ## C6. Precision and determinism
 float64 by default. float32 *fitting* via normal equations is refused, because M2 measured 1.7e-4 to 1.8e-3
-coefficient error from the squared condition number. An f32 QR path may be admitted once validated
-(reviewer probe: 6.5e-8). float32 rollout and prediction are allowed on request (1.8e-5 measured). No global RNG mutation: randomness takes an explicit `rng` / seed (upstream
+coefficient error from the squared condition number. An f32 QR path may be admitted only once validated. The reviewer probe gives 6.5e-8 on lor_T2048
+but 1.7e-4 on another cell, so f32 QR is not established (review N-4). float32 rollout and prediction are allowed on request (1.8e-5 measured). No global RNG mutation: randomness takes an explicit `rng` / seed (upstream
 TrappingSR3 reseeds the global RNG).
 
 ## C7. Errors
@@ -83,3 +83,11 @@ Common to both options:
 - Device moves are explicit, with no silent device or backend fallback.
 
 Under (A), fit threads default to 1 until H-0002 is cleared. C9 is frozen as v0 once OD-1 is decided. C1–C8 are backend-independent and frozen now.
+
+## Changelog
+- **v0 → v0.1 (2026-12-26, D-0007).** These are edits after the M2 freeze, made from the M2 review (M-3, m-12, N-4):
+  - C5 now requires rank-revealing solves and rank in the status.
+  - C6 narrows the float32 rule to the normal-equation solver.
+  - C9 is marked not frozen, pending OD-1.
+
+  C1–C4, C7 and C8 are unchanged.

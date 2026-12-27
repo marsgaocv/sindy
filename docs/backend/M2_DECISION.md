@@ -102,19 +102,19 @@ Cold start:
    - The f32 failure on underdetermined l96 (error ~1e12, support 0.60–0.95, CUDA 147 s/fit) is the same solver issue, with supports growing past N. The 147 s cause was not instrumented.
 5. **H-0003: LU does not flag rank deficiency.** 0/256 exactly rank-deficient Gram matrices were flagged (reproduced). In the **f64** pilot the ridge (α = 0.05) keeps the iteration matrices positive definite. Final supports were 0–19 terms, far below N = 128, so the f64 results are valid (≤ 6.5e-9 vs the loop). The risk appears when the final support exceeds N, as in f32. Production must use a rank-revealing solve (QR/SVD with an explicit rcond) and report rank in the status (CONTRACTS-v0 C5).
 6. **Code size.** When matched, the two prototypes are ≈ equal, about 71 SLOC each. NumPy's 107 includes `stlsq_lstsq` (20) and `poly_terms` (16), which Torch imports.
-7. **Peak device memory.** It is ≤ 156 MB on the small and medium cells, and 3.07–12.1 GB on the large batched and deg-3 cells (M2_TABLES "Peak device bytes").
+7. **Peak device memory.** It is ≤ 156 MB on the small cells, 324 MB on l96_B32_D16, and 3.07–12.1 GB on the large batched and deg-3 cells (review N-3) (M2_TABLES "Peak device bytes").
 
 ## Options for OD-1
 | | (A) Torch-first single backend (rule outcome) | (B) NumPy/SciPy core + optional Torch GPU batch path (**recommended**) |
 |---|---|---|
-| Default CPU user | 2–4.5× slower small fits, +340 MB RSS, larger install, H-0002 risk mitigated by threads=1 | fastest measured small fits, 215 MB install |
-| Batched GPU workloads | 6–36× (measured) | the same 6–36× through the optional path (`sindy[torch]`), CUDA only, explicit device |
+| Default CPU user | 2–4.5× slower small fits, RSS +340–440 MB on small cells and +3.5–4.1 GB on large batched cells, larger install, H-0002 risk mitigated by threads=1 | fastest measured small fits, 215 MB install |
+| Batched GPU workloads | 6–36× (measured) | **projected**, not measured: the same CUDA kernels through the optional path (`sindy[torch]`), CUDA only, explicit device (review N-2) |
 | Adaptive integration and PySINDy parity | needs SciPy anyway (optional extra) | native (SciPy core) |
 | Code paths | one | two for batched fit and rollout only. Plan §5: "Introduce a second backend only where measured gains justify maintaining it." The 6–36× CUDA gain is that measured justification |
 | Differentiability | tensor ops available natively; STLSQ not differentiable either way | only in the optional path |
 | Rule status | follows it | overrides the rule's outcome by explicit project-lead decision (the criteria are not edited) |
 
-**Recommendation: (B).** The preregistered A3 credited GPU gains, but the configuration most users will run is CPU. There Torch offers no measured benefit, a known livelock, and more memory and install size. SciPy is needed for integration parity in either option. If the project lead prefers to follow the rule as written, (A) is workable with these mitigations: threads=1 for fits, a rank-revealing solve, and SciPy as an extra.
+**Recommendation: (B).** This is a post hoc override. The preregistered A3 explicitly allowed CPU *or* GPU gains, and plan §5 states a preference for Torch-first when the criteria hold; both point to (A). (B) is recommended despite them, for the reasons below, and the choice belongs to the project lead (review N-1). The preregistered A3 credited GPU gains, but the configuration most users will run is CPU. There Torch offers no measured benefit, a known livelock, and more memory and install size. SciPy is needed for integration parity in either option. If the project lead prefers to follow the rule as written, (A) is workable with these mitigations: threads=1 for fits, a rank-revealing solve, and SciPy as an extra.
 
 **Common to both options:**
 - float64 by default.
