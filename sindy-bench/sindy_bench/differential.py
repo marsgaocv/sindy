@@ -64,7 +64,11 @@ def compare_arrays(x: np.ndarray, y: np.ndarray, rtol=1e-6, atol=1e-9) -> dict[s
         return {"class": "shape_mismatch", "shapes": [list(x.shape), list(y.shape)]}
     both_nan = np.isnan(x) & np.isnan(y)
     d = np.where(both_nan, 0.0, np.abs(x - y))
-    scale = np.maximum(np.abs(x), np.abs(y))
+    one_nan = np.isnan(x) ^ np.isnan(y)
+    if one_nan.any():
+        return {"class": "mismatch", "nan_disagreement": int(one_nan.sum()),
+                "max_abs": float("nan"), "max_rel": float("inf")}
+    scale = np.where(both_nan, 0.0, np.maximum(np.abs(x), np.abs(y)))
     ok = bool(np.all(d <= atol + rtol * scale))
     rel = float(np.nanmax(d / np.maximum(scale, 1e-300))) if d.size else 0.0
     return {"class": "agree" if ok else "mismatch", "max_abs": float(np.nanmax(d)) if d.size

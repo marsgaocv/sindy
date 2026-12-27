@@ -253,6 +253,52 @@ def cmd_compare(args) -> int:
     return 0
 
 
+def cmd_diff(args) -> int:
+    """Differential test of two runs of the same protocol (paired by case id)."""
+    from . import bench_bridge  # noqa: F401  (puts sindy-bench on sys.path)
+    import numpy as np
+    from sindy_bench import differential
+    base, cand = runs.find_run(args.base), runs.find_run(args.candidate)
+    rb = {r["case"]["case_id"]: r for r in runs.results(base)}
+    rc = {r["case"]["case_id"]: r for r in runs.results(cand)}
+    outdir = config.ROOT / "results" / "differential" / f"{base.name}__vs__{cand.name}"
+    rows, counts = [], {}
+    for cid in sorted(set(rb) | set(rc)):
+        b, c = rb.get(cid), rc.get(cid)
+        if not b or not c or b["status"] != "completed" or c["status"] != "completed":
+            res = {"class": "missing", "base": b and b["status"], "cand": c and c["status"]}
+        else:
+            ob = base / "work" / b["task_key"] / "artifacts" / "output.npz"
+            oc = cand / "work" / c["task_key"] / "artifacts" / "output.npz"
+            thr = b["case"]["params"].get("method", {}).get("optimizer", {}).get("threshold")
+            res = differential.compare_coefs(differential.load_coef(ob),
+                                             differential.load_coef(oc), thr,
+                                             rtol=args.rtol, atol=args.atol)
+            nb, nc = np.load(ob), np.load(oc)
+            for key in ("deriv_pred", "forecast"):
+                if key in nb.files and key in nc.files:
+                    res[key] = differential.compare_arrays(nb[key], nc[key], rtol=args.rtol,
+                                                           atol=args.atol)
+        counts[res["class"]] = counts.get(res["class"], 0) + 1
+        if res["class"] != "agree":
+            differential.write_reproducer(outdir, cid, {"base_run": base.name,
+                                                        "cand_run": cand.name, **res})
+        rows.append((cid, res))
+    outdir.mkdir(parents=True, exist_ok=True)
+    lines = [f"# Differential `{base.name}` vs `{cand.name}`", "",
+             f"rtol={args.rtol} atol={args.atol}; counts {counts}", "",
+             "| case | class | max abs coef diff | deriv | forecast | support diff |",
+             "|---|---|---|---|---|---|"]
+    for cid, r in rows:
+        lines.append(f"| {cid} | {r['class']} | {_fmt(r.get('max_abs_coef_diff', ''))} | "
+                     f"{r.get('deriv_pred', {}).get('max_rel', '')} | "
+                     f"{r.get('forecast', {}).get('max_rel', '')} | "
+                     f"{', '.join(r.get('support_diff_terms', []))} |")
+    (outdir / "summary.md").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    return 0 if set(counts) <= {"agree"} else 1
+
+
 # ----------------------------------------------------------------------------- validate / ci
 def validate_all(quiet: bool = False) -> list[str]:
     bad: list[str] = []
@@ -330,6 +376,9 @@ def main(argv=None) -> int:
     s.add_argument("--reason", required=True); s.set_defaults(f=cmd_abandon)
     s = sub.add_parser("compare"); s.add_argument("--base", required=True)
     s.add_argument("--candidate", required=True); s.set_defaults(f=cmd_compare)
+    s = sub.add_parser("diff"); s.add_argument("--base", required=True)
+    s.add_argument("--candidate", required=True); s.add_argument("--rtol", type=float, default=1e-6)
+    s.add_argument("--atol", type=float, default=1e-9); s.set_defaults(f=cmd_diff)
     s = sub.add_parser("report"); s.add_argument("--run", required=True)
     s.set_defaults(f=cmd_report)
     s = sub.add_parser("validate"); s.set_defaults(f=cmd_validate)
