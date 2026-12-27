@@ -202,3 +202,22 @@ def test_params_replace_round_trip():
     from sindy.optimizers import from_params
     for opt in (o2, sindy.SR3(lam=0.3, regularizer="l1"), sindy.Lasso(alpha=0.2)):
         assert from_params(opt.params()) == opt
+
+
+@pytest.mark.cap("OPT-08", "DIA-01")
+def test_gram_gate_uses_svd_when_ill_conditioned_and_matches_it_when_not():
+    """Normal equations only below GRAM_COND_MAX; result equals the SVD path to ~eps·cond."""
+    from sindy.optimizers import GRAM_COND_MAX, lstsq_svd
+    rng = np.random.default_rng(7)
+    good = rng.standard_normal((500, 6))
+    y = good @ rng.standard_normal((6, 2))
+    r = sindy.STLSQ(threshold=0.0, alpha=0.0).fit(good, y)
+    assert r.status.solve_method == ("gram-cholesky", "gram-cholesky")
+    np.testing.assert_allclose(r.coef, lstsq_svd(good, y)[0], rtol=1e-12, atol=1e-13)
+    u, _ = np.linalg.qr(rng.standard_normal((500, 6)))
+    bad = u * np.logspace(0, -5, 6)                       # cond(Θ)=1e5 → cond(G)=1e10 > gate
+    assert 1e10 > GRAM_COND_MAX
+    r = sindy.STLSQ(threshold=0.0, alpha=0.0).fit(bad, bad @ np.ones((6, 1)))
+    assert r.status.solve_method == ("svd",)
+    np.testing.assert_allclose(r.coef, np.ones((6, 1)), rtol=1e-9)
+    assert r.status.cond[0] == pytest.approx(1e5, rel=1e-6)

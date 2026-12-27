@@ -32,6 +32,7 @@ class SolverStatus:
     near_threshold: tuple = ()      # (term index, target, value) within 10% of the threshold
     column_scale: tuple | None = None   # column norms when normalize_columns=True
     objective: tuple = ()           # per-iteration objective (SR3, Lasso duality gap)
+    solve_method: tuple = ()        # final LS solve per target: "gram-cholesky" | "svd" (STLSQ)
 
     @property
     def ok(self) -> bool:
@@ -48,6 +49,7 @@ class SolverStatus:
                 "near_threshold": [list(v) for v in self.near_threshold],
                 "column_scale": None if self.column_scale is None else list(self.column_scale),
                 "objective": [float(v) for v in self.objective],
+                "solve_method": list(self.solve_method),
                 "rank_deficient": self.rank_deficient}
 
 
@@ -105,27 +107,52 @@ def _normalize(theta, on: bool):
     return theta / norms, norms
 
 
-def _solve_grouped(theta, y, support, alpha):
-    """Ridge/LS per target on its support; targets with identical supports share one SVD."""
+# Normal equations are used only when cond(G_S + alpha I) <= GRAM_COND_MAX, computed exactly
+# from the eigenvalues of the small Gram block; the expected relative error is then about
+# eps * GRAM_COND_MAX ~ 2e-10.  Anything worse (or rank deficient) is solved by the SVD of the
+# design submatrix itself (docs/plans/M3.md, results/reports/m3_a003_gram_gate.json).
+GRAM_COND_MAX = 1e6
+
+
+def _gram(theta, y):
+    return theta.T @ theta, theta.T @ y
+
+
+def _solve_block(theta, y, gram, cols, idx, alpha):
+    """(x, rank, cond, method) for the targets idx on columns cols."""
+    if gram is not None and theta.shape[0] >= int(cols.sum()):
+        g = gram[0][np.ix_(cols, cols)]
+        lam = np.linalg.eigvalsh(g)
+        if lam[0] > 0 and (lam[-1] + alpha) <= GRAM_COND_MAX * (lam[0] + alpha):
+            from scipy.linalg import cho_factor, cho_solve
+            c = cho_factor(g + alpha * np.eye(g.shape[0]), lower=True, check_finite=False)
+            x = cho_solve(c, gram[1][np.ix_(cols, idx)], check_finite=False)
+            return x, int(cols.sum()), float(np.sqrt(lam[-1] / lam[0])), "gram-cholesky"
+    x, r, c = lstsq_svd(theta[:, cols], y[:, idx], alpha)
+    return x, r, c, "svd"
+
+
+def _solve_grouped(theta, y, support, alpha, gram=None):
+    """Ridge/LS per target on its support; targets with identical supports share one solve.
+    With gram=(ΘᵀΘ, ΘᵀY) the well-conditioned blocks use it (see GRAM_COND_MAX)."""
     p, d = support.shape
     coef = np.zeros((p, d))
-    rank, ncol, cond = [0] * d, [0] * d, [float("nan")] * d
+    rank, ncol, cond, meth = [0] * d, [0] * d, [float("nan")] * d, [""] * d
     groups: dict[bytes, list[int]] = {}
     for i in range(d):
         if support[:, i].any():
             groups.setdefault(support[:, i].tobytes(), []).append(i)
     for idx in groups.values():
         cols = support[:, idx[0]]
-        x, r, c = lstsq_svd(theta[:, cols], y[:, idx], alpha)
+        x, r, c, m = _solve_block(theta, y, gram, cols, idx, alpha)
         coef[np.ix_(cols, idx)] = x
         for i in idx:
-            rank[i], ncol[i], cond[i] = r, int(cols.sum()), c
-    return coef, rank, ncol, cond
+            rank[i], ncol[i], cond[i], meth[i] = r, int(cols.sum()), c, m
+    return coef, rank, ncol, cond, meth
 
 
-def _unbias(theta, y, support):
-    coef, rank, ncol, cond = _solve_grouped(theta, y, support, 0.0)
-    return coef, rank, ncol, cond
+def _unbias(theta, y, support, gram=None):
+    return _solve_grouped(theta, y, support, 0.0, gram)
 
 
 def _initial(theta, y, initial_guess, norms=None):
@@ -178,19 +205,21 @@ class STLSQ(_Config):
         theta, y = _check_inputs(theta, y)
         p, d = theta.shape[1], y.shape[1]
         xs, norms = _normalize(theta, self.normalize_columns)
-        # The initial guess only seeds the first support comparison (as upstream, OP-B-6).
-        prev = _initial(xs, y, self.initial_guess, norms) != 0
+        gram = _gram(xs, y)                       # every iteration solves a block of it
         support = np.ones((p, d), dtype=bool)
+        # The initial guess only seeds the first support comparison (as upstream, OP-B-6).
+        prev = (_solve_grouped(xs, y, support, 0.0, gram)[0] if self.initial_guess is None
+                else _initial(xs, y, self.initial_guess, norms)) != 0
         coef = np.zeros((p, d))
         state, msg, it = "max_iter", f"support still changing after max_iter={self.max_iter}", 0
-        rank, ncol, cond = [0] * d, [0] * d, [float("nan")] * d
+        rank, ncol, cond, meth = [0] * d, [0] * d, [float("nan")] * d, [""] * d
         for it in range(1, self.max_iter + 1):
             if not support.any():
                 coef = np.zeros((p, d))
                 state, msg = "converged", f"threshold {self.threshold} eliminated every term"
                 it -= 1
                 break
-            raw, rank, ncol, cond = _solve_grouped(xs, y, support, self.alpha)
+            raw, rank, ncol, cond, meth = _solve_grouped(xs, y, support, self.alpha, gram)
             new = support & (np.abs(raw) >= self.threshold)
             coef = np.where(new, raw, 0.0)
             near_src = raw
@@ -207,11 +236,12 @@ class STLSQ(_Config):
             hit = np.argwhere((r > 0.9) & (r < 1.1))
             near = tuple((int(a), int(b), float(near_src[a, b])) for a, b in hit)
         if self.unbias and support.any():
-            coef, rank, ncol, cond = _unbias(xs, y, support)
+            coef, rank, ncol, cond, meth = _unbias(xs, y, support, gram)
         if norms is not None:
             coef = coef / norms[:, None]
         status = SolverStatus(state, it, msg, tuple(rank), tuple(ncol), tuple(cond), near,
-                              None if norms is None else tuple(map(float, norms)))
+                              None if norms is None else tuple(map(float, norms)),
+                              solve_method=tuple(meth))
         return Result(coef, support, status)
 
 
@@ -310,7 +340,7 @@ class SR3(_Config):
         rank, ncol, conds = (full_rank,) * y.shape[1], (p,) * y.shape[1], (cond,) * y.shape[1]
         coef = w
         if self.unbias and support.any():
-            coef, rank, ncol, conds = _unbias(xs, y, support)
+            coef, rank, ncol, conds, _ = _unbias(xs, y, support)
             rank, ncol, conds = tuple(rank), tuple(ncol), tuple(conds)
         if norms is not None:
             coef = coef / norms[:, None]
@@ -356,7 +386,7 @@ class Lasso(_Config):
             f"duality gap above tol after max_iter for target(s) {[i for i, c in enumerate(states) if not c]}"
         rank, ncol, cond = _support_conditioning(xs, support)
         if self.unbias and support.any():
-            coef, rank, ncol, cond = _unbias(xs, y, support)
+            coef, rank, ncol, cond, _ = _unbias(xs, y, support)
         if norms is not None:
             coef = coef / norms[:, None]
         status = SolverStatus(state, max(iters), msg, tuple(rank), tuple(ncol), tuple(cond), (),
