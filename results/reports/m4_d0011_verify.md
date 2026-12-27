@@ -163,3 +163,11 @@ If adopted, the proposal needs:
 - `m4_d0011_verify.json` = run 4; earlier runs kept as `_run1`, `_run2`, `_run3`.
 - Refinement cost (single thread, Lorenz, median of 7): N=2e3 P=10 2.75 → 3.23 ms; N=2e4
   P=20 41.9 → 45.4 ms; N=1e5 P=35 618 → 605 ms (noise).
+
+## Scope note (independent review m-4)
+All accuracy families use targets with small residuals (noise 1e-3 of the signal). The reviewer's
+probe with residuals up to 10× the signal (258 Cholesky-path blocks, κ_Θ ≤ 1e4) found refined
+Cholesky error up to 96× the SVD error (worst 1.7e-11, κ_Θ = 3245), the expected semi-normal
+κ²‖r‖ term. This is inside criterion B1, so not a violation, but "worst Cholesky error 1.0e-14"
+and "≈ SVD accuracy" hold for small-residual targets only. A large-residual family is a
+recorded follow-up for the verifier.

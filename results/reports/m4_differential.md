@@ -23,11 +23,13 @@ runs (R20261227-1231..1235) are kept as adapter-development attempts, not eviden
     same mechanism as the M3 triage).
   - 2 forced-oscillator cases (relative difference ~1e-5 near zero crossings). Triage
     against an independent DOP853 rtol=atol=1e-13 integration of the same model and control
-    spline: both sides are within 2.6–2.9e-9 of it (candidate marginally closer). Classified
+    spline: both sides are within 2.6–2.9e-9 of it (neither side systematically closer; script `sindy-bench/tools/m4_forced_triage.py`, output `results/reports/m4_forced_triage.txt`). Classified
     `numerical_ambiguity` (integrator tolerance), not a defect.
 - **Numerical-method changes:** none needed for the M4 paths. The nonuniform FD (order 2 and 1)
   agrees with upstream to 1e-10 in derivatives, so both use the same local three-point formula.
-  The Gram-path refinement (CI-5) and the margin-aware gate (D-0011) do not change any support.
+  The Gram-path refinement (CI-5) and the margin-aware gate (D-0016) were in the candidate; in
+  these cases no block was uncertain, so the SVD fallback never fired and this comparison says
+  nothing about it (that is S1's job).
 - **Implementation differences found while matching:** upstream `DiscreteSINDy.fit` requires a
   (meaningless) `t` argument; the compat layer makes it optional (documented). One adapter bug
   of ours (map data sent to PySINDy in PDE layout) was found in the draft run and fixed before
@@ -52,3 +54,14 @@ Recovery and coefficient error are identical by construction of a matched compar
 speedups are implementation differences (no Python-level sklearn machinery, cached Gram, fewer
 copies). `multi_sr3` is the one cell where the candidate is not faster in every case (0.93×).
 Per-case rows: `results/reports/m4_differential.json`.
+
+## Limitations (independent review m-8)
+- Both adapters build the same cubic control spline, so the comparison covers the model and the
+  integrator, not native vs upstream control interpolation. That equivalence (native `cubic` ==
+  `interp1d(kind="cubic")`; compat `simulate` matching PySINDy to 1e-11) was checked by the
+  reviewer separately, not in this protocol.
+- In `independent` presets, derivative predictions and forecasts are compared for trajectory 0's
+  coefficients only; coefficients of all trajectories are compared.
+- The adjudication numbers depend on the reference integration (the reviewer's recomputation
+  gave ref 2.01e-9 vs cand 2.61e-9 for s29, ours 2.74e-9 vs 2.61e-9): both sides are within
+  ~3e-9 of the tight solution; which is closer is not meaningful.

@@ -279,3 +279,30 @@ The replay runs 122105 and 122224 used committed HEAD 38c1fe5. The reproducers w
 ## 6. Negative-control observation
 
 The replay's `coef-scale` break (all native coefficients x1.01) is detected by 0 upstream tests, at M3 (98 -> 98) and at M4 (209 -> 209). The upstream suite cannot see a 1% coefficient-scaling error. `fd-scale` is detected by 13 tests and `stlsq-threshold-x2` by 1. Coefficient-scale errors therefore need the project's own mathematical negative controls; the upstream replay does not provide them.
+
+## Addendum (lead, after the independent M4 review: findings M-6, m-9)
+The records above were written against runs 20261227-122105/122224, before the compat fixes
+CI-1..CI-4 and the Gram refinement (CI-5). Every record in `replay_reconciliation_m4.jsonl` now
+also carries `m4_outcome_20261227_124016`, `m4_outcome_20261227_131315` (final code, commit
+a0e419e; identical outcomes test by test to 124016), the raw outcome, and `status_final`.
+
+**The 59 M3-scope failures, final:** 55 pass; 4 fail, all classified:
+- `test_polynomial_combinations[...]` ×2: upstream internals (private `_combinations`).
+- `test_fit_warn[optimizer0/1]` ×2: were "fixed (partial)" above; after CI-4 the test's
+  `opt.max_iter = 0` is honoured and the native validation rejects it (ValueError). Deliberate,
+  documented compat difference: upstream validates `max_iter <= 0` only in the constructor
+  (OPT-02 / OP-B-7); an assigned 0 only produces a non-convergence warning upstream.
+
+**The 16 previously hidden failures, final:** 6 pass (`test_alternate_parameters[kwargs0/1]`,
+`test_sample_weight_optimizers[SR3/STLSQ]`, `test_fit_multiple_trajectories`,
+`test_simulate_discrete_time`); 6 fail as documented conventions (`test_bad_t` ×4: a Python list
+of times is accepted, DAT-03; `test_derivative_output_shape[...kws8/9]`: SavitzkyGolay window
+refusal, DIF-13); 1 intentional exclusion (`test_bad_multiple_trajectories`, upstream internals);
+3 pending (M5, DAT-09: n-dimensional differentiation). Two link changes moved
+`test_nd_differentiation` ValueError failures to pending: the error is the native DAT-09/PR-04
+refusal of spatial layouts, i.e. genuinely M5 functionality.
+
+**Negative controls, correction:** from run 124016 on, `coef-scale` (×1.01) **is** detected by
+one upstream test (`test_pysindy.py::test_simulate_discrete_time`, 213 → 212); journal E0132
+said "not detected", which was a misreading of the counts. The upstream suite is still nearly
+blind to it (1 of 213 passing tests); the S5 oracles detect it in 11 of 14.
