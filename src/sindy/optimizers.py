@@ -140,8 +140,19 @@ def _normalize(theta, on: bool):
 #   (2) accuracy: cond(G_S + αI) <= GRAM_COND_MAX, so the ridge/LS solution error is
 #       ~ c·eps·cond(G_S + αI), c of order N (formation) in the worst case, typically O(1).
 # Every other block, and every underdetermined one, uses the SVD of Θ_S (explicit rcond).
+# M4 (D-0013 condition 4, evidence results/reports/m4_d0011_verify.md): both tests are decided
+# on the eigenvalues widened by an error radius E = γ_N·tr(G_S) + 8(k+2)·eps·λmax (forming G
+# plus eigvalsh); a block whose decision is not certain under ±E goes to the SVD.  Diagnostics
+# (rank, cond) are those of the unregularized block, never of G_S + αI.
 RANK_CERT = 1e-8
 GRAM_COND_MAX = 1e6
+_EPS = float(np.finfo(np.float64).eps)
+
+
+def _gram_radius(g, n, lam):
+    """Error radius of the computed eigenvalues of G_S = Θ_SᵀΘ_S (N rows)."""
+    k = g.shape[0]
+    return n * _EPS / (1 - n * _EPS) * float(np.trace(g)) + 8 * (k + 2) * _EPS * float(abs(lam[-1]))
 
 
 def _gram(theta, y):
@@ -150,14 +161,22 @@ def _gram(theta, y):
 
 def _solve_block(theta, y, gram, cols, idx, alpha):
     """(x, rank, cond, method) for the targets idx on columns cols."""
-    if gram is not None and theta.shape[0] >= int(cols.sum()):
+    n, k = theta.shape[0], int(cols.sum())
+    if gram is not None and n >= k and n * _EPS < 0.5:
         g = gram[0][np.ix_(cols, cols)]
         lam = np.linalg.eigvalsh(g)
-        if lam[0] >= RANK_CERT * lam[-1] > 0 and (lam[-1] + alpha) <= GRAM_COND_MAX * (lam[0] + alpha):
+        e = _gram_radius(g, n, lam)
+        lo, hi = lam[0] - e, lam[-1] + e
+        if lo > 0 and lo >= RANK_CERT * hi and (hi + alpha) <= GRAM_COND_MAX * (lo + alpha):
             from scipy.linalg import cho_factor, cho_solve
             c = cho_factor(g + alpha * np.eye(g.shape[0]), lower=True, check_finite=False)
             x = cho_solve(c, gram[1][np.ix_(cols, idx)], check_finite=False)
-            return x, int(cols.sum()), float(np.sqrt(lam[-1] / lam[0])), "gram-cholesky"
+            # One step of corrected semi-normal equations (Björck): the residual is formed
+            # from Θ_S, not from G_S, which recovers ~SVD accuracy for cond(Θ_S)²·eps << 1
+            # (finding CI-5: the plain Gram solve lost ~3 digits and broke a chaotic rollout).
+            ts = theta[:, cols]
+            x = x + cho_solve(c, ts.T @ (y[:, idx] - ts @ x) - alpha * x, check_finite=False)
+            return x, k, float(np.sqrt(lam[-1] / lam[0])), "gram-cholesky"
     x, r, c = lstsq_svd(theta[:, cols], y[:, idx], alpha)
     return x, r, c, "svd"
 

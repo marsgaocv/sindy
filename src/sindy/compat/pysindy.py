@@ -61,9 +61,19 @@ class _Params(_Estimator):
     set_params rebuilds the native object from the updated parameters."""
 
     def _store(self, values):
+        built = {}
         for k, v in values.items():
             if k not in ("self", "kw", "__class__"):
                 setattr(self, k, v)
+                built[k] = v
+        self._built = built
+
+    def _refresh(self):
+        """Rebuild the native object if a parameter attribute was reassigned after construction
+        (upstream reads attributes at fit time: `opt.threshold = 100; opt.fit(...)`)."""
+        built = getattr(self, "_built", None)
+        if built and any(getattr(self, k) is not v for k, v in built.items()):
+            type(self).__init__(self, **{k: getattr(self, k) for k in built})
 
     def set_params(self, **params):
         if not SKLEARN:
@@ -339,12 +349,13 @@ def _native_lib(lib):
 class _Opt(_Params):
     native = None
 
-    def fit(self, x, y):
+    def fit(self, x, y, sample_weight=None):
+        self._refresh()
         if self.native is None:
             raise _nyi("OPT-29", f"WrappedOptimizer({type(self.optimizer).__name__})")
         y = np.asarray(y, dtype=np.float64)
         y2 = y[:, None] if y.ndim == 1 else y
-        res = self.native.fit(x, y2)
+        res = self.native.fit(x, y2, sample_weight=sample_weight)
         _warn_not_converged(type(self).__name__, res.status)
         self.coef_ = res.coef.T.copy()          # upstream convention (n_targets, n_features)
         self.ind_ = res.support.T.copy()
@@ -364,8 +375,8 @@ class _Opt(_Params):
 
 
 class STLSQ(_Opt):
-    def fit(self, x, y):
-        super().fit(x, y)
+    def fit(self, x, y, sample_weight=None):
+        super().fit(x, y, sample_weight=sample_weight)
         if not np.all(np.any(self.ind_, axis=1)):        # upstream warns per eliminated target
             warnings.warn(f"Sparsity parameter is too big ({self.threshold}) and eliminated all "
                           "coefficients")
@@ -449,7 +460,11 @@ def _native_opt(opt):
 # ----------------------------------------------------------------------------- differentiation
 def _dt_of(t, n):
     """Scalar step, or the validated sample times (uniform or not; DAT-03, DIF-04)."""
+    if t is None:
+        raise ValueError("t is required for every trajectory (got None)")
     if np.ndim(t) == 0:
+        if isinstance(t, (str, bytes, bool, np.bool_)) or not np.isreal(t):
+            raise ValueError(f"t must be a positive real scalar or an array of times, got {t!r}")
         return float(t)
     from .._validate import sample_times
     h, tt = sample_times(n, t=t)
