@@ -1,6 +1,6 @@
 # Next
 
-State: M0–M3 verified. **M4 in progress, final stage** (authorized 2026-12-27, D-0013..D-0015; plan docs/plans/M4.md),
+State: M0–M4 verified (D-0018, tag checkpoint/m4-verified). **Waiting for the user: M5 not authorized; end-of-M4 report delivered.** Earlier (authorized 2026-12-27, D-0013..D-0015; plan docs/plans/M4.md),
 branch `work/m4`. M5 NOT authorized. Backend NumPy/SciPy (D-0009); CONTRACTS-v0.4 (C5 amended, D-0016).
 
 Done in M4 (evidence in the journal, E0114 onward):
