@@ -1,0 +1,14 @@
+# Run report R20261226-173020-m2-pilot-cpu-t8-v1-proto_numpy-7ce8
+
+- protocol: `m2-pilot-cpu-t8-v1` sha256 `bdab73480627`
+- adapter: `proto_numpy` env `sindy-pilot` freeze `7970a0b8bafd9397`
+- code: `{'commit': 'cf7f71f16791535ba6de8321e2e7599c2f99c33f', 'dirty': False, 'dirty_hash': None, 'branch': 'work/m0-m2'}`
+- state: `completed` counts `{'completed': 5}`
+
+| case | status | metrics | reason |
+|---|---|---|---|
+| pilot/pilot/s7/r0/cell=burgers_1024x1001 | completed | nx=1024, nt=1001, n_rows=1025024, coef_u_ux=-1, coef_uxx=0.1, n_active=2, exact_recovery=1, peak_rss_mb=326.4, rss_increase_mb=245.4, t.import_numpy_s=0.05152, t.transfer_in_s=0.004698, t.fit_s=0.187, t.fit_iqr_s=0.002115, t.worker_total_s=38.79, t.harness_wall_s=39.35 |  |
+| pilot/pilot/s7/r0/cell=l96_B1024_D16 | completed | P=153, N=128, B=1024, D=16, underdetermined=1, stlsq_iters=9, ref_subset=4, coef_max_abs_diff_vs_loop=1.002e-11, coef_max_rel_diff_vs_loop=1.336e-10, support_agree_frac_vs_loop=1, support_exact_traj_frac_vs_loop=1, peak_rss_mb=6824, rss_increase_mb=6743, t.import_numpy_s=0.05442, t.transfer_in_s=0.01189, t.features_s=0.8071, t.features_iqr_s=0.02853, t.fd_s=0.01083, t.fit_s=83.3, t.fit_iqr_s=1.599, t.transfer_out_s=6.112e-06, t.fit_transfer_inclusive_s=83.31, t.loop_ref_s_per_traj=0.08596, t.predict_s=0.6186, t.worker_total_s=772.1, t.harness_wall_s=773 |  |
+| pilot/pilot/s7/r0/cell=l96_B32_D16_deg3 | completed | P=969, N=128, B=32, D=16, underdetermined=1, stlsq_iters=2, ref_subset=1, coef_max_abs_diff_vs_loop=0, coef_max_rel_diff_vs_loop=0, support_agree_frac_vs_loop=1, support_exact_traj_frac_vs_loop=1, peak_rss_mb=7977, rss_increase_mb=7897, t.import_numpy_s=0.05301, t.transfer_in_s=0.000312, t.features_s=0.05446, t.features_iqr_s=0.0004898, t.fd_s=0.0001963, t.fit_s=47.72, t.fit_iqr_s=0.4923, t.transfer_out_s=6.755e-06, t.fit_transfer_inclusive_s=47.72, t.loop_ref_s_per_traj=2.62, t.predict_s=0.059, t.worker_total_s=434.7, t.harness_wall_s=435.3 |  |
+| pilot/pilot/s7/r0/cell=lor_B1024 | completed | P=10, N=128, B=1024, D=3, underdetermined=0, stlsq_iters=7, ref_subset=16, coef_max_abs_diff_vs_loop=2.998e-12, coef_max_rel_diff_vs_loop=4.671e-12, support_agree_frac_vs_loop=1, support_exact_traj_frac_vs_loop=1, peak_rss_mb=117.4, rss_increase_mb=36.61, t.import_numpy_s=0.05338, t.transfer_in_s=0.002851, t.features_s=0.01158, t.features_iqr_s=0.0004018, t.fd_s=0.001155, t.fit_s=0.0738, t.fit_iqr_s=0.000367, t.transfer_out_s=3.326e-06, t.fit_transfer_inclusive_s=0.07666, t.loop_ref_s_per_traj=0.001239, t.predict_s=0.01245, t.worker_total_s=1.002, t.harness_wall_s=2.029 |  |
+| pilot/pilot/s7/r0/cell=roll_B1024 | completed | rollout_max_abs_diff_vs_np64_rk4=0, rk4_integration_err_vs_dop853=2.092e-08, B=1024, steps=64, peak_rss_mb=81.01, rss_increase_mb=0, t.import_numpy_s=0.05861, t.rollout_s=0.02595, t.rollout_iqr_s=0.0008349, t.worker_total_s=0.2706, t.harness_wall_s=0.8345 |  |
