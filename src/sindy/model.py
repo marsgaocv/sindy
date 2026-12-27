@@ -97,19 +97,7 @@ class SINDy:
         if any(xi.shape[1] != d for xi in xs):
             raise ValueError("all trajectories must have the same number of state variables")
         dts = self._resolve_dt(xs, dt, t, multi=_is_multi(x))
-        if x_dot is not None:
-            xds = list(x_dot) if _is_multi(x) else [x_dot]
-            if len(xds) != len(xs):
-                raise ValueError("x_dot must have one array per trajectory")
-            xds = [as_states(v, "x_dot") for v in xds]
-            for xi, v in zip(xs, xds):
-                if v.shape != xi.shape:
-                    raise ValueError(f"x_dot shape {v.shape} does not match x shape {xi.shape}")
-            used = xs
-        else:
-            pairs = [self.differentiation.apply(xi, h) for xi, h in zip(xs, dts)]
-            xds = [p[0] for p in pairs]
-            used = [p[1] for p in pairs]
+        used, xds = self._derivatives(xs, dts, x_dot, multi=_is_multi(x))
         names = _names(feature_names, d)
         thetas, targets, dropped = [], [], 0
         for xu, xd in zip(used, xds):
@@ -134,6 +122,20 @@ class SINDy:
             raise RuntimeError("optimizer returned coefficients of the wrong shape")
         self._rhs_cache = None
         return self
+
+    def _derivatives(self, xs, dts, x_dot, multi):
+        """(states the library is evaluated on, derivative targets), one pair per trajectory."""
+        if x_dot is None:
+            pairs = [self.differentiation.apply(xi, h) for xi, h in zip(xs, dts)]
+            return [p[1] for p in pairs], [p[0] for p in pairs]
+        xds = list(x_dot) if multi else [x_dot]
+        if len(xds) != len(xs):
+            raise ValueError("x_dot must have one array per trajectory")
+        xds = [as_states(v, "x_dot") for v in xds]
+        for xi, v in zip(xs, xds):
+            if v.shape != xi.shape:
+                raise ValueError(f"x_dot shape {v.shape} does not match x shape {xi.shape}")
+        return xs, xds
 
     @staticmethod
     def _resolve_dt(xs, dt, t, multi):
