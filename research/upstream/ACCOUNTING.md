@@ -8,7 +8,7 @@ Accounting = classified unique in-scope IDs / enumerated unique IDs. A record is
 |---|---|---:|---:|---:|---:|---|
 | files.jsonl | `role` | 261 | 261 | 100.0% | 0 | none |
 | api.jsonl | `visibility` | 1039 | 1039 | 100.0% | 0 | none |
-| capabilities.jsonl | `disposition` | 169 | 169 | 100.0% | 0 | none |
+| capabilities.jsonl | `disposition` | 171 | 171 | 100.0% | 0 | none |
 | tests.jsonl | `replay_strategy` | 671 | 671 | 100.0% | 0 | none |
 | examples.jsonl | `classification` | 35 | 35 | 100.0% | 0 | none |
 | regressions.jsonl | `touches_numerics` | 491 | 491 | 100.0% | 0 | none |
@@ -16,7 +16,7 @@ Accounting = classified unique in-scope IDs / enumerated unique IDs. A record is
 
 ## Cross-inventory reconciliation
 
-- FEATURE_MATRIX upstream rows: 169; capabilities.jsonl records: 169; missing from jsonl: none; orphans in jsonl: none. Plan-only PR-xx rows are outside the upstream denominator and are not in capabilities.jsonl.
+- FEATURE_MATRIX upstream rows: 171; capabilities.jsonl records: 171; missing from jsonl: none; orphans in jsonl: none. Plan-only PR-xx rows are outside the upstream denominator and are not in capabilities.jsonl.
 - Collected test IDs: 671 (671 tests collected); collection errors: 0; collect command: /home/mars/anaconda3/envs/sindy-ref/bin/python -m pytest test --collect-only -q -m '' -p no:cacheprovider -W ignore (in a disposable `git archive v2.1.0 test examples pyproject.toml` copy).
 - Saved junit, default tier `results/reference/upstream-tests-20261226-162126.xml`: tests=659 failures=0 errors=0 skipped=13; slow+notebooks tier `results/reference/upstream-tests-20261226-163340.xml`: tests=12 failures=8 skipped=1.
 - Collected but in neither junit: none. In junit but not collected: none. In both junit files: none.
@@ -50,16 +50,16 @@ Test → capability link methods (heuristic; per test the set of methods used): 
 | native | 97 |
 | compatibility adapter | 5 |
 | benchmark-only | 34 |
-| deferred | 2 |
-| intentionally omitted | 31 |
+| deferred | 3 |
+| intentionally omitted | 32 |
 
-Implementation status: {'pending': 169}. Native coverage at M1 is 0 by design.
+Implementation status: {'pending': 171}. Native coverage at M1 is 0 by design.
 
 ## Capability rows with no linked upstream test
 
-54 rows (12 of them main-only, which v2.1.0 tests cannot cover). Allowed, but listed: CTL-02, CTL-03, DAT-02, DAT-03, DAT-05, DAT-09, DAT-M1, DAT-M2, DIA-01, DIF-04, DIF-06, DSC-03, IMP-M1, INT-01, INT-02, INT-04, INT-05, INT-06, INT-07, INT-10, INT-11, INT-13, LIB-02, LIB-06, LIB-09, LIB-10, LIB-M1, MOD-09, MOD-10, MOD-11, MOD-M1, OPT-02, OPT-04, OPT-05, OPT-10, OPT-16, OPT-M1, PDE-07, PDE-12, PDE-M1, PDE-M2, PDE-M3, PDE-M4, PDE-M5, UTL-02, UTL-03, UTL-04, UTL-05, UTL-06, UTL-07, UTL-10, UTL-12, UTL-18, UTL-M1.
+56 rows (12 of them main-only, which v2.1.0 tests cannot cover). Allowed, but listed: CTL-02, CTL-03, DAT-02, DAT-03, DAT-05, DAT-09, DAT-M1, DAT-M2, DIA-01, DIF-04, DIF-06, DSC-03, IMP-M1, INT-01, INT-02, INT-04, INT-05, INT-06, INT-07, INT-10, INT-11, INT-13, INT-14, LIB-02, LIB-06, LIB-09, LIB-10, LIB-M1, MOD-09, MOD-10, MOD-11, MOD-M1, OPT-02, OPT-04, OPT-05, OPT-10, OPT-16, OPT-M1, PDE-07, PDE-12, PDE-M1, PDE-M2, PDE-M3, PDE-M4, PDE-M5, UTL-02, UTL-03, UTL-04, UTL-05, UTL-06, UTL-07, UTL-10, UTL-12, UTL-18, UTL-20, UTL-M1.
 
-Rows with no linked example: 70: CTL-02, CTL-03, DAT-02, DAT-03, DAT-05, DAT-09, DAT-M1, DAT-M2, DIA-01, DIF-01, DIF-04, DIF-06, DSC-01, DSC-02, DSC-03, DSC-04, DSC-05, IMP-M1, INT-01, INT-02, INT-04, INT-05, INT-06, INT-07, INT-09, INT-10, INT-11, INT-13, LIB-01, LIB-02, LIB-06, LIB-09, LIB-10, LIB-11, LIB-12, LIB-M1, MOD-06, MOD-09, MOD-10, MOD-11, MOD-M1, OPT-02, OPT-04, OPT-05, OPT-10, OPT-16, OPT-27, OPT-M1, PDE-07, PDE-12, PDE-M1, PDE-M2, PDE-M3, PDE-M4, PDE-M5, PRT-03, UTL-02, UTL-03, UTL-04, UTL-05, UTL-06, UTL-07, UTL-08, UTL-09, UTL-10, UTL-11, UTL-12, UTL-17, UTL-18, UTL-M1.
+Rows with no linked example: 72: CTL-02, CTL-03, DAT-02, DAT-03, DAT-05, DAT-09, DAT-M1, DAT-M2, DIA-01, DIF-01, DIF-04, DIF-06, DSC-01, DSC-02, DSC-03, DSC-04, DSC-05, IMP-M1, INT-01, INT-02, INT-04, INT-05, INT-06, INT-07, INT-09, INT-10, INT-11, INT-13, INT-14, LIB-01, LIB-02, LIB-06, LIB-09, LIB-10, LIB-11, LIB-12, LIB-M1, MOD-06, MOD-09, MOD-10, MOD-11, MOD-M1, OPT-02, OPT-04, OPT-05, OPT-10, OPT-16, OPT-27, OPT-M1, PDE-07, PDE-12, PDE-M1, PDE-M2, PDE-M3, PDE-M4, PDE-M5, PRT-03, UTL-02, UTL-03, UTL-04, UTL-05, UTL-06, UTL-07, UTL-08, UTL-09, UTL-10, UTL-11, UTL-12, UTL-17, UTL-18, UTL-20, UTL-M1.
 
 ## Tests with no capability link
 
@@ -69,33 +69,13 @@ Tests linked only by the module-default fallback (35), i.e. no symbol overlap wi
 
 ## AUDIT FINDING: public API symbols not mapped to any capability row
 
-Public non-export API records: 729; mapped to ≥1 FEATURE_MATRIX row: 609; **unmapped: 120** (13 defined in pysindy, 107 inherited). Mapping is by cited line range, by name plus class, or by inheritance (see `capability_link_method`). Rows were not added; these are candidates for FEATURE_MATRIX corrections.
+Public non-export API records: 729; mapped to ≥1 FEATURE_MATRIX row: 729; **unmapped: 0** (0 defined in pysindy, 0 inherited). Mapping is by cited line range, by name plus class, or by inheritance (see `capability_link_method`). Rows were not added; these are candidates for FEATURE_MATRIX corrections.
 
 ### Unmapped symbols defined in pysindy
 
-- `API:pysindy.differentiation` (module, package, v2.1.0:pysindy/differentiation/__init__.py)
-- `API:pysindy.optimizers.base.NFeat` (constant, module, v2.1.0:pysindy/optimizers/base.py:L25)
-- `API:pysindy.optimizers.base.NTarget` (constant, module, v2.1.0:pysindy/optimizers/base.py:L26)
-- `API:pysindy.optimizers.ssr.Cols` (constant, module, v2.1.0:pysindy/optimizers/ssr.py:L12)
-- `API:pysindy.optimizers.ssr.Features` (constant, module, v2.1.0:pysindy/optimizers/ssr.py:L14)
-- `API:pysindy.optimizers.ssr.Float2D` (constant, module, v2.1.0:pysindy/optimizers/ssr.py:L13)
-- `API:pysindy.optimizers.ssr.Rows` (constant, module, v2.1.0:pysindy/optimizers/ssr.py:L11)
-- `API:pysindy.optimizers.ssr.Samples` (constant, module, v2.1.0:pysindy/optimizers/ssr.py:L16)
-- `API:pysindy.optimizers.ssr.Targets` (constant, module, v2.1.0:pysindy/optimizers/ssr.py:L15)
-- `API:pysindy.optimizers.stable_linear_sr3.cvxpy_flag` (constant, module, v2.1.0:pysindy/optimizers/stable_linear_sr3.py:L11)
-- `API:pysindy.optimizers.trapping_sr3.Q_Arr` (constant, module, v2.1.0:pysindy/optimizers/trapping_sr3.py:L960)
-- `API:pysindy.optimizers.trapping_sr3.TwoOrFourD` (constant, module, v2.1.0:pysindy/optimizers/trapping_sr3.py:L926)
-- `API:pysindy.utils.base.T_DEFAULT` (constant, module, v2.1.0:pysindy/utils/base.py:L20)
 
 ### Unmapped inherited symbols, grouped by member name
 
-- `get_feature_names_out` from `ext:sklearn`: 1 classes (PolynomialLibrary)
-- `get_metadata_routing` from `ext:sklearn`: 33 classes (BaseDifferentiation, BaseFeatureLibrary, BaseOptimizer, ConcatLibrary, ConstrainedSR3, CustomLibrary, DiscreteSINDy, EnsembleOptimizer, FROLS, FiniteDifference, FourierLibrary, GeneralizedLibrary, MIOSR, PDELibrary, ParameterizedLibrary, PolynomialLibrary, SBR, SINDy, SINDyDerivative, SINDyEstimator, SINDyModel, SINDyPI, SINDyPILibrary, SR3, SSR, STLSQ, SmoothedFiniteDifference, SpectralDerivative, StableLinearSR3, TensoredLibrary, TrappingSR3, WeakPDELibrary, WrappedOptimizer)
-- `set_fit_request` from `ext:sklearn-metadata-routing`: 28 classes (BaseFeatureLibrary, BaseOptimizer, ConcatLibrary, ConstrainedSR3, CustomLibrary, DiscreteSINDy, EnsembleOptimizer, FROLS, FourierLibrary, GeneralizedLibrary, MIOSR, PDELibrary, ParameterizedLibrary, PolynomialLibrary, SBR, SINDy, SINDyEstimator, SINDyModel, SINDyPI, SINDyPILibrary, SR3, SSR, STLSQ, StableLinearSR3, TensoredLibrary, TrappingSR3, WeakPDELibrary, WrappedOptimizer)
-- `set_output` from `ext:sklearn`: 12 classes (BaseFeatureLibrary, ConcatLibrary, CustomLibrary, FourierLibrary, GeneralizedLibrary, PDELibrary, ParameterizedLibrary, PolynomialLibrary, SINDyPILibrary, SampleConcatter, TensoredLibrary, WeakPDELibrary)
-- `set_predict_request` from `ext:sklearn-metadata-routing`: 5 classes (DiscreteSINDy, SINDy, SINDyEstimator, SINDyModel, WrappedOptimizer)
-- `set_score_request` from `ext:sklearn-metadata-routing`: 17 classes (BaseOptimizer, ConstrainedSR3, DiscreteSINDy, EnsembleOptimizer, FROLS, MIOSR, SBR, SINDy, SINDyEstimator, SINDyModel, SINDyPI, SR3, SSR, STLSQ, StableLinearSR3, TrappingSR3, WrappedOptimizer)
-- `set_transform_request` from `ext:sklearn-metadata-routing`: 11 classes (BaseFeatureLibrary, ConcatLibrary, CustomLibrary, FourierLibrary, GeneralizedLibrary, PDELibrary, ParameterizedLibrary, PolynomialLibrary, SINDyPILibrary, TensoredLibrary, WeakPDELibrary)
 
 ## Static vs runtime API cross-check (reference env)
 

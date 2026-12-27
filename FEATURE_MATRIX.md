@@ -10,7 +10,7 @@ Accounting and unmapped-symbol findings: `research/upstream/ACCOUNTING.md`. This
 
 | Item | Value |
 |---|---|
-| Matrix version | **FM-v1.1** (revision of FM-v1 after the independent omission review; see §18 Changelog). Hand-curated; see open question Q-01 on generation |
+| Matrix version | **FM-v1.2** (FM-v1.1 plus two accounting rows from the inventory reconciliation; see §18 Changelog). Hand-curated; see open question Q-01 on generation |
 | Date | 2026-12-26 |
 | Primary reference | PySINDy **v2.1.0**, commit `1edf31260fc000692776b1f4259877e8b85e56e5` (tag `v2.1.0`), read-only tree `/home/mars/sindy_upstream/pysindy-v2.1.0` |
 | Drift reference | branch `main` at `c4421fcec275c8f4cc5c1e93bebb961b212067ae` (v2.1.0 + 111 commits, 2026-03-24), full clone `/home/mars/sindy_upstream/pysindy`. Rows marked **main-only** exist only there. |
@@ -255,6 +255,7 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 | UTL-17 | `pendulum_on_cart(m, M, L, F, g)`, `double_pendulum(m1..k2)`, `kinematic_commonroad(t, x, u_fun, amax, lwb)` with stubs `f_steer`, `f_acc` | `utils/odes.py:397-520` | T-odes(6) | `f_steer`/`f_acc` return 0, so the "CommonRoad" model is a placeholder (CA-5.18 CONF); `f_steer`/`f_acc` are not imported into `pysindy.utils` at all (`utils/__init__.py`, CONF by reading) | Core (bench: Hamiltonian double pendulum, §8.2) | benchmark-adapter-only | P3 | The registry implements double pendulum independently. The placeholder vehicle model is not used. |
 | UTL-18 | Discrete maps `logistic_map(x, mu)`, `logistic_map_control(x, mu, u)`, `logistic_map_multicontrol(x, mu, u)`: imported in `utils` but **missing from `utils.__all__`** | `utils/odes.py:56-70`; `utils/__init__.py:26-28` | T-conf(8) | Not listed in `__all__` (CONF by reading) | Core (discrete fixture) | benchmark-adapter-only | P3 | The registry defines its own discrete fixtures. Cross-check only. |
 | UTL-19 | Example datasets `examples/data/` (101 MB): `burgers*.mat` (3), `kdv.mat`, `kuramoto_sivishinky.mat`, `cavityGalerkin.mat`, `cavityPOD.mat`, plasma `.txt`, `vonKarman_pod/`, `auto/` | `examples/data/` | E1(5) E10(7) E12(6) E13(3) E15(3) | Provenance and generation settings undocumented (HYP, to verify) | SciPath (PDE fixtures) | benchmark-adapter-only | P3 | Never vendored. Regenerate fixtures, or fetch with checksums and recorded provenance (§8.2). |
+| UTL-20 | Public names with no behavior: typing aliases `NFeat`, `NTarget` (`optimizers/base.py`), `Rows`, `Cols`, `Float2D`, `Targets`, `Features`, `Samples` (`optimizers/ssr.py`), `Q_Arr`, `TwoOrFourD` (`optimizers/trapping_sr3.py`), import flag `cvxpy_flag` (`optimizers/stable_linear_sr3.py`), sentinel `T_DEFAULT` (`utils/base.py`), and the namespace module `pysindy.differentiation` | `pysindy/differentiation/__init__.py`; others as cited | type annotations / import side effects only | `T_DEFAULT` encodes the upstream implicit t=1 default (see MOD/DAT rows; plan forbids inferring time) | Deferred | omit-with-reason | P4 | Not capabilities: annotations, optional-import flags and namespaces. Candidate exposes its own typing; the implicit `t=1` default is intentionally not reproduced (C1 in docs/contracts/CONTRACTS-v0.md). Added FM-v1.2 from ACCOUNTING.md. |
 | UTL-M1 | **main-only** `utils.bindy.TemporalNoisePropagation(differentiator, t, sigma_x)` (noise propagation through linear FD) | `main:utils/bindy.py:8` | main: test_bindy(2) | — | Evaluate (Bayesian) | benchmark-adapter-only | P3 | Belongs with MOD-M1/OPT-M1. |
 
 ## 13. sklearn, deeptime, serialization and packaging integration
@@ -275,6 +276,7 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 | INT-12 | v1 API removed in v2 but used by 7 in-repo notebooks: `SINDy(feature_names=, t_default=1, discrete_time=)`, `fit(multiple_trajectories=, unbias=, quiet=, ensemble=, library_ensemble=, replace=, n_candidates_to_drop=, n_subset=, n_models=, ensemble_aggregator=)`, `score(multiple_trajectories=)`, continuous `simulate(stop_condition=)`, `SR3(threshold=, thresholds=, nu=, thresholder=)`, `fit_intercept` on optimizers, `"cad"` regularizer, `IdentityLibrary` class, `SINDyOptimizer`, `model.model` | not in v2.1.0 (TH §5.5) | v1 arguments in E4(11) E5(6) E6(1) E9(6) E10(9) E12(9) E13(27) E15(13) | 8 of 12 notebook tests fail at v2.1.0 (PINNED_REFERENCE CONF); v1 ensemble printed the median but predicted with the last model (TH §2.1, notebook 13) | Compat (legacy examples) | omit-with-reason | P4 | The compatibility target is v2.1.0. v1 arguments raise actionable migration errors (e.g. `threshold`→`reg_weight_lam`; Q-03). |
 | INT-13 | Reference dependency set: `requires-python>=3.10`; `numpy>=2.0`; `scikit-learn>=1.1, !=1.5.0, !=1.6.0, !=1.7.1`; **hard** `derivative>=0.6.2` (used only by `SINDyDerivative`); `scipy`; `typing_extensions`; extras `cvxpy` (`cvxpy>=1.5`, `scs>=2.1,!=2.1.4`), `miosr` (`gurobipy>=9.5.1,!=10.0.0`), `sbr` (`numpyro`, `jax`), `dev`, `docs` | `pyproject.toml:16-75` | upstream CI installs `.[dev,miosr,cvxpy,sbr]` (TH §4.2) | Three excluded sklearn releases record repeated breakage from sklearn coupling (TH §4.1); cvxpy unpinned upstream, while the reference env pins 1.7.5 (D-0006) | Core (dependency policy, §5) | native-M3 | P1 | Own minimal dependency set decided at M2. `derivative` only as an optional extra for the DIF-11..17 adapter. Every solver dependency is optional. |
 | DIA-01 | Upstream warning and fallback behaviour as a de facto contract: 32 `warnings.warn`/`warn` call sites (31 `warnings.warn` + 1 bare `warn` in `generalized_library.py:101`; the review counted 40 by a broader pattern), including non-convergence `ConvergenceWarning`s, numerical fallbacks to zero coefficients, ignored-control warnings and deprecations (catalogue in §15b) | see §15b | warnings captured by the differential runner (§4.1 (D)); `pytest` config hides `RuntimeWarning` globally (TH §1.2) | Several sites change results while only warning; STLSQ suppresses `LinAlgWarning` (OP-B-10 CONF); StableLinearSR3 and SINDyPI `print` solver failures instead of warning | Core (numerical diagnostics) | native-M3 | P1 | Structured solver status and diagnostics on every result (PR-18). Warnings are not the contract, and the differential runner records upstream warnings as data. |
+| INT-14 | sklearn-inherited estimator API surface: metadata routing `get_metadata_routing`, `set_fit_request`, `set_score_request`, `set_transform_request`, `set_predict_request` (generated by sklearn `BaseEstimator` / `TransformerMixin` at runtime), `set_output` (pandas/polars output container), and `PolynomialLibrary.get_feature_names_out` inherited from sklearn `PolynomialFeatures` | inherited from scikit-learn (no pysindy source) | none in upstream tests/examples (api.jsonl: 107 inherited records) | `get_feature_names_out` returns sklearn-style names, which differ from `get_feature_names` | Deferred | deferred | P4 | Exhaustive estimator compatibility is Deferred (MASTER_PLAN §6.3). Feature names are covered natively by LIB rows; routing/output-container hooks have no SINDy semantics. Added FM-v1.2 from ACCOUNTING.md unmapped-symbol finding. |
 
 ## 14. Printing and plotting
 
@@ -353,7 +355,7 @@ The sites below emit a warning (or a `print`) **and continue with altered behavi
 
 ## 16. Coverage summary
 
-The denominator is every upstream row (sections 1–14): **169** rows, of which **157** are in v2.1.0 and **12** are main-only. FM-v1 had 163 rows; FM-v1.1 adds DAT-10, DIF-17, OPT-30, OPT-31, INT-13 and DIA-01. Every row has exactly one plan class, one disposition and one priority, and the FM-v1.1 counter (`count_v11.py`, see Method §4) finds no duplicate IDs and no malformed rows. These are accounting counts. They are not coverage of implementation, which is 0 because no package code exists yet.
+The denominator is every upstream row (sections 1–14): **171** rows, of which **159** are in v2.1.0 and **12** are main-only. FM-v1 had 163 rows; FM-v1.1 adds DAT-10, DIF-17, OPT-30, OPT-31, INT-13 and DIA-01; FM-v1.2 adds INT-14 and UTL-20. Every row has exactly one plan class, one disposition and one priority, and the FM-v1.1 counter (`count_v11.py`, see Method §4) finds no duplicate IDs and no malformed rows. These are accounting counts. They are not coverage of implementation, which is 0 because no package code exists yet.
 
 **By plan class**
 
@@ -363,8 +365,8 @@ The denominator is every upstream row (sections 1–14): **169** rows, of which 
 | Required scientific path | 17 | 3 | 20 |
 | Evaluate for native inclusion | 31 | 5 | 36 |
 | Compatibility | 4 | 0 | 4 |
-| Deferred | 32 | 3 | 35 |
-| **Total** | **157** | **12** | **169** |
+| Deferred | 34 | 3 | 37 |
+| **Total** | **159** | **12** | **171** |
 
 **By proposed disposition**
 
@@ -376,11 +378,11 @@ The denominator is every upstream row (sections 1–14): **169** rows, of which 
 | native-M6 | 1 | 0 | 1 |
 | compat-shim | 5 | 0 | 5 |
 | benchmark-adapter-only | 29 | 5 | 34 |
-| deferred | 2 | 0 | 2 |
-| omit-with-reason | 28 | 3 | 31 |
-| **Total** | **157** | **12** | **169** |
+| deferred | 3 | 0 | 3 |
+| omit-with-reason | 29 | 3 | 32 |
+| **Total** | **159** | **12** | **171** |
 
-Native total: 97 rows (57.4%).
+Native total: 97 rows (56.7%).
 
 **By priority**
 
@@ -389,15 +391,15 @@ Native total: 97 rows (57.4%).
 | P1 (M3 minimal ODE path) | 53 | 0 | 53 |
 | P2 (M4–M6 required) | 38 | 4 | 42 |
 | P3 (evaluate or later) | 36 | 5 | 41 |
-| P4 (omit or deferred) | 30 | 3 | 33 |
+| P4 (omit or deferred) | 32 | 3 | 35 |
 
 **Plan-requirement rows**: PR-01..PR-31 (31 rows, not in the upstream denominator) are P1 12, P2 13, P3 5, P4 1.
 
-**By area (upstream rows)**: MOD 12 · DAT 12 · CTL 5 · DSC 5 · DIF 17 · LIB 18 · OPT 32 · ENS 4 · PDE 17 · IMP 7 · SIM 2 · UTL 20 · INT 13 · DIA 1 · PRT 4.
+**By area (upstream rows)**: MOD 12 · DAT 12 · CTL 5 · DSC 5 · DIF 17 · LIB 18 · OPT 32 · ENS 4 · PDE 17 · IMP 7 · SIM 2 · UTL 21 · INT 14 · DIA 1 · PRT 4.
 
 **Consistency checks** (automated by `count_v11.py`):
 - **No Required-core or Required-scientific-path row is `omit-with-reason`.**
-- **`deferred` is used only on Deferred-class rows**: LIB-10 and INT-05, plus PR-31.
+- **`deferred` is used only on Deferred-class rows**: LIB-10, INT-05 and INT-14, plus PR-31.
 - Five Required-class rows are not native, each deliberately: UTL-13, UTL-14, UTL-17, UTL-18 (example systems) and UTL-19 (example datasets). These are bench fixtures that the SINDy-Bench registry re-implements or regenerates independently of the fitter (§8.2), so they are P3.
 - INT-01 is class Deferred (exhaustive estimator compatibility) but is native-M3/P1. Only the parameter get/set/copy subset is native (Q-04).
 - `compat-shim` rows: LIB-05, LIB-13, OPT-27, SIM-02, INT-03.
@@ -436,6 +438,10 @@ All scripts and their outputs are in `research/upstream/` (paths relative to the
 4. **Counts.** FM-v1.1 has 9 upstream columns (Priority added), so the committed `research/upstream/count.py` (FM-v1, 8 columns) no longer parses it. The FM-v1.1 counter is `scratchpad/fm11/count_v11.py` (temporary). It parses the ID, plan-class, disposition and priority cells and runs the §16 consistency checks, and should replace `research/upstream/count.py` in the next commit.
 
 ## 18. Changelog
+
+### FM-v1.1 → FM-v1.2 (2026-12-26)
+
+Source: `research/upstream/ACCOUNTING.md`. The first inventory run found 120 public API symbols that mapped to no row. Added **INT-14** (the 107 sklearn-inherited routing and output hooks, deferred) and **UTL-20** (13 typing aliases, flags, sentinels and namespace modules, omitted). The counts in §16 were regenerated. No existing row changed.
 
 ### FM-v1 → FM-v1.1 (2026-12-26)
 
