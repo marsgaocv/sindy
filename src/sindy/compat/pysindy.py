@@ -15,7 +15,10 @@ Documented differences from PySINDy 2.1.0:
 * arrays are plain float64 ndarrays (no AxesArray, UTL-01);
 * `simulate` never truncates silently: on integrator failure it warns and pads with NaN;
 * SINDy-v1 keywords raise TypeError with the v2 replacement (Q-03);
-* no scikit-learn estimator API (get_params / clone / GridSearchCV, Q-04, INT-03);
+* scikit-learn is optional (Q-04, D-0014): when it is importable, the classes here derive from
+  sklearn's BaseEstimator (get_params / set_params / clone / check_is_fitted work) and raise or
+  emit subclasses of sklearn's NotFittedError and ConvergenceWarning; without it they are plain
+  classes. The native package never imports scikit-learn;
 * GeneralizedLibrary applies `exclude_libraries` to tensored libraries consistently in
   transform and names (upstream drops only their names, LD-C3).
 Kept for parity although the native API differs: `simulate` with sampled controls interpolates
@@ -31,10 +34,71 @@ import numpy as np
 from .. import differentiation as _d
 from .. import libraries as _l
 from .. import optimizers as _o
-from ..model import DiscreteSINDy as _DiscreteSINDy, NotFittedError, SINDy as _SINDy, r2_score
+from ..model import DiscreteSINDy as _DiscreteSINDy, NotFittedError as _NativeNotFitted
+from ..model import SINDy as _SINDy, r2_score
 from ..simulate import simulate as _simulate
 
-__all__ = ["SINDy", "DiscreteSINDy", "PolynomialLibrary", "FourierLibrary", "CustomLibrary",
+try:   # optional scikit-learn conformance (Q-04); the native package never imports it
+    from sklearn.base import BaseEstimator as _Estimator
+    from sklearn.exceptions import ConvergenceWarning as _SkConvergence
+    from sklearn.exceptions import NotFittedError as _SkNotFitted
+    SKLEARN = True
+except ImportError:  # pragma: no cover - exercised in the clean-install gate
+    _Estimator, SKLEARN = object, False
+    _SkConvergence, _SkNotFitted = UserWarning, ValueError
+
+
+class NotFittedError(_NativeNotFitted, *(() if not SKLEARN else (_SkNotFitted,))):
+    """Native NotFittedError; also sklearn's when scikit-learn is installed."""
+
+
+class ConvergenceWarning(_o.ConvergenceWarning, *(() if not SKLEARN else (_SkConvergence,))):
+    """Native ConvergenceWarning; also sklearn's when scikit-learn is installed."""
+
+
+class _Params(_Estimator):
+    """Init parameters stored under their own names (sklearn convention). With scikit-learn,
+    set_params rebuilds the native object from the updated parameters."""
+
+    def _store(self, values):
+        for k, v in values.items():
+            if k not in ("self", "kw", "__class__"):
+                setattr(self, k, v)
+
+    def set_params(self, **params):
+        if not SKLEARN:
+            raise _nyi("INT-01", "set_params without scikit-learn installed")
+        super().set_params(**params)
+        self.__init__(**self.get_params(deep=False))
+        return self
+
+
+def _warn_not_converged(name, status):
+    if status.state != "converged":
+        warnings.warn(f"{name} did not converge after {status.iterations} iterations "
+                      f"({status.message})", ConvergenceWarning, stacklevel=3)
+
+
+class _reemit(warnings.catch_warnings):
+    """Run native code and re-emit its ConvergenceWarnings as the compat class (which is also
+    sklearn's when available); other warnings pass through unchanged."""
+
+    def __init__(self):
+        super().__init__(record=True)
+
+    def __enter__(self):
+        self._log = super().__enter__()
+        warnings.simplefilter("always")
+        return self._log
+
+    def __exit__(self, *exc):
+        out = super().__exit__(*exc)
+        for r in self._log:
+            cat = ConvergenceWarning if issubclass(r.category, _o.ConvergenceWarning) else r.category
+            warnings.warn(str(r.message), cat, stacklevel=2)
+        return out
+
+__all__ = ["BaseFeatureLibrary", "BaseDifferentiation", "SINDy", "DiscreteSINDy", "PolynomialLibrary", "FourierLibrary", "CustomLibrary",
            "IdentityLibrary", "GeneralizedLibrary", "ConcatLibrary", "TensoredLibrary", "STLSQ",
            "SR3", "WrappedOptimizer", "FiniteDifference", "SmoothedFiniteDifference",
            "SINDyDerivative"]
@@ -53,7 +117,7 @@ def _no_verbose(cls, verbose):
 
 # Upstream v2.1.0 public names this layer does not provide, with their capability rows.
 _UNAVAILABLE = {
-    "AxesArray": "UTL-01", "BaseDifferentiation": "DIF-01", "BaseOptimizer": "OPT-01",
+    "AxesArray": "UTL-01", "BaseOptimizer": "OPT-01",
     "ConstrainedSR3": "OPT-17", "EnsembleOptimizer": "ENS-01",
     "FROLS": "OPT-24", "MIOSR": "OPT-25", "PDELibrary": "PDE-01", "ParameterizedLibrary": "LIB-17",
     "SBR": "OPT-26", "SINDyPI": "IMP-02", "SINDyPILibrary": "IMP-01",
@@ -78,7 +142,7 @@ def _v1(cls, kw, hints):
 
 
 # ----------------------------------------------------------------------------- libraries
-class _Lib:
+class _Lib(_Params):
     """sklearn-transformer-like wrapper around a native library (INT-06)."""
     native: _l.Library
 
@@ -92,8 +156,11 @@ class _Lib:
         if isinstance(x, (list, tuple)):
             return [self.transform(xi) for xi in x]
         d = getattr(self, "n_features_in_", None)
+        if d is None:                                   # upstream requires fit first
+            raise NotFittedError(f"This {type(self).__name__} instance is not fitted yet. "
+                                 "Call 'fit' with appropriate arguments before using it.")
         width = np.asarray(x).reshape(len(x), -1).shape[1]
-        if d is not None and width != d:
+        if width != d:
             raise ValueError(f"x has {width} features, but the library was fitted with {d}")
         return self.native.transform(x)
 
@@ -117,7 +184,7 @@ class _Lib:
 
     def __mul__(self, other):
         if isinstance(self, TensoredLibrary):
-            return TensoredLibrary(self.libraries + [other])
+            return TensoredLibrary(list(self.libraries) + [other])
         return TensoredLibrary([self, other])
 
     def __rmul__(self, other):
@@ -128,10 +195,25 @@ def _first(x):
     return x[0] if isinstance(x, (list, tuple)) else x
 
 
+class BaseFeatureLibrary(_Params):
+    """Abstract base, as upstream (LIB-01): its methods raise NotImplementedError. Native
+    libraries need no base class (any object with terms/names/transform works, C4)."""
+
+    def fit(self, x, y=None):
+        raise NotImplementedError
+
+    def transform(self, x):
+        raise NotImplementedError
+
+    def get_feature_names(self, input_features=None):
+        raise NotImplementedError
+
+
 class PolynomialLibrary(_Lib):
     def __init__(self, degree=2, include_interaction=True, interaction_only=False,
                  include_bias=True, order="C", **kw):
         _v1("PolynomialLibrary", kw, {})
+        self._store(locals())
         if order != "C":
             raise _nyi("LIB-09", "order='F'")
         self.degree, self.include_bias = degree, include_bias
@@ -149,6 +231,7 @@ def IdentityLibrary():  # noqa: N802 - upstream spelling (LIB-13: a factory, as 
 class FourierLibrary(_Lib):
     def __init__(self, n_frequencies=1, include_sin=True, include_cos=True, **kw):
         _v1("FourierLibrary", kw, {})
+        self._store(locals())
         self.native = _l.Fourier(n_frequencies, include_sin, include_cos)
 
 
@@ -156,12 +239,15 @@ class CustomLibrary(_Lib):
     def __init__(self, library_functions, function_names=None, interaction_only=True,
                  include_bias=False, **kw):
         _v1("CustomLibrary", kw, {})
+        self._store(locals())
         self.native = _l.Custom(library_functions, function_names, interaction_only, include_bias)
 
 
 class ConcatLibrary(_Lib):
     def __init__(self, libraries: Sequence):
-        self.libraries = list(libraries)
+        self.libraries = libraries
+        if not isinstance(libraries, list):
+            self.libraries = list(libraries)
         if not self.libraries:
             raise ValueError("Empty or nil value were passed as libraries")
         self.native = _l.Concat(tuple(_native_lib(lib) for lib in self.libraries))
@@ -181,14 +267,14 @@ class TensoredLibrary(_Lib):
     the input columns of library i (duplicates removed, order kept, as upstream)."""
 
     def __init__(self, libraries, inputs_per_library=None):
-        self.libraries = list(libraries)
-        self.inputs_per_library = inputs_per_library
-        if len(self.libraries) < 2:
+        self.libraries, self.inputs_per_library = libraries, inputs_per_library
+        libs = list(libraries)
+        if len(libs) < 2:
             raise ValueError("TensoredLibrary needs at least two libraries")
-        if inputs_per_library is not None and len(inputs_per_library) != len(self.libraries):
+        if inputs_per_library is not None and len(inputs_per_library) != len(libs):
             raise ValueError("inputs_per_library needs one entry per library")
-        ins = inputs_per_library or [None] * len(self.libraries)
-        self.native = _l.Tensor(tuple(_on(lib, i) for lib, i in zip(self.libraries, ins)))
+        ins = inputs_per_library if inputs_per_library is not None else [None] * len(libs)
+        self.native = _l.Tensor(tuple(_on(lib, i) for lib, i in zip(libs, ins)))
 
     def _set_inputs_per_library(self, inputs_per_library):
         self.__init__(self.libraries, inputs_per_library)
@@ -200,6 +286,7 @@ class GeneralizedLibrary(_Lib):
 
     def __init__(self, libraries, tensor_array=None, inputs_per_library=None,
                  exclude_libraries=()):
+        self._store(locals())
         libraries = list(libraries)
         if not libraries:
             raise ValueError("Empty or nonsensical library list passed to this library.")
@@ -230,14 +317,11 @@ class GeneralizedLibrary(_Lib):
                 raise ValueError("If specifying libraries to tensor together, must specify at "
                                  "least two libraries (there should be at least two entries "
                                  "with value 1 in the tensor_array).")
-        self.libraries, self.tensor_array = libraries, tensor_array
-        self.inputs_per_library = inputs_per_library
-        self.exclude_libraries = list(exclude_libraries)
-        ins = inputs_per_library or [None] * len(libraries)
+        ins = inputs_per_library if inputs_per_library is not None else [None] * len(libraries)
         parts = [_on(lib, i) for lib, i in zip(libraries, ins)]
         for row in ([] if tensor_array is None else np.asarray(tensor_array)):
             parts.append(_l.Tensor(tuple(parts[j] for j in np.flatnonzero(row))))
-        keep = [p for k, p in enumerate(parts) if k not in self.exclude_libraries]
+        keep = [p for k, p in enumerate(parts) if k not in list(exclude_libraries)]
         if not keep:
             raise ValueError("exclude_libraries removes every library")
         self.native = keep[0] if len(keep) == 1 else _l.Concat(tuple(keep))
@@ -252,7 +336,7 @@ def _native_lib(lib):
 
 
 # ----------------------------------------------------------------------------- optimizers
-class _Opt:
+class _Opt(_Params):
     native = None
 
     def fit(self, x, y):
@@ -261,7 +345,7 @@ class _Opt:
         y = np.asarray(y, dtype=np.float64)
         y2 = y[:, None] if y.ndim == 1 else y
         res = self.native.fit(x, y2)
-        _o.warn_if_not_converged(type(self).__name__, res.status)
+        _warn_not_converged(type(self).__name__, res.status)
         self.coef_ = res.coef.T.copy()          # upstream convention (n_targets, n_features)
         self.ind_ = res.support.T.copy()
         self.status_ = res.status
@@ -291,6 +375,7 @@ class STLSQ(_Opt):
                  normalize_columns=False, copy_X=True, initial_guess=None, verbose=False,
                  sparse_ind=None, unbias=True, **kw):
         _v1("STLSQ", kw, {})
+        self._store(locals())
         _no_verbose("STLSQ", verbose)
         if ridge_kw:
             raise _nyi("OPT-09", "ridge_kw")
@@ -312,6 +397,7 @@ class SR3(_Opt):
         _v1("SR3", kw, {"threshold": "use reg_weight_lam = threshold**2 / (2 * relax_coeff_nu) "
                         "for L0 (SR3.calculate_l0_weight)", "nu": "renamed relax_coeff_nu",
                         "thresholder": "renamed regularizer"})
+        self._store(locals())
         _no_verbose("SR3", verbose)
         if trimming_fraction:
             raise _nyi("OPT-14", "SR3 trimming")
@@ -338,7 +424,7 @@ class WrappedOptimizer(_Opt):
     fit() raises NotImplementedError naming OPT-29."""
 
     def __init__(self, optimizer, normalize_columns=False, unbias=True):
-        self.optimizer = optimizer
+        self._store(locals())
         if type(optimizer).__name__ != "Lasso":
             self.native = None
             return
@@ -370,9 +456,20 @@ def _dt_of(t, n):
     return h if h is not None else tt
 
 
-class FiniteDifference:
+class BaseDifferentiation(_Params):
+    """Abstract base, as upstream (DIF-01): `_differentiate` raises NotImplementedError."""
+
+    def _differentiate(self, x, t=1):
+        raise NotImplementedError
+
+    def __call__(self, x, t=1):
+        return self._differentiate(x, t)
+
+
+class FiniteDifference(_Params):
     def __init__(self, order=2, d=1, axis=0, is_uniform=False, drop_endpoints=False,
                  periodic=False):
+        self._store(locals())
         if periodic:
             raise _nyi("DIF-08", "periodic finite differences")
         if axis not in (0, -2):
@@ -397,6 +494,7 @@ class FiniteDifference:
 class SmoothedFiniteDifference(FiniteDifference):
     def __init__(self, smoother=None, smoother_kws=None, save_smooth=True, **fd_kws):
         super().__init__(**fd_kws)
+        self.smoother, self.smoother_kws, self.save_smooth = smoother, smoother_kws, save_smooth
         kws = dict(smoother_kws or {})
         if smoother is not None and getattr(smoother, "__name__", "") != "savgol_filter":
             fn = smoother
@@ -424,7 +522,10 @@ class SINDyDerivative(FiniteDifference):
         self.axis, self.save_smooth, self.kwargs = axis, save_smooth, dict(kwargs)
         kind = self.kwargs.get("kind")
         if kind != "savitzky_golay":
-            raise _nyi(self._KINDS.get(kind, "DIF-11"), f"SINDyDerivative(kind={kind!r})")
+            # constructed lazily like upstream (its tests build instances at import time);
+            # any use raises, naming the capability
+            self.native = _Refuse(self._KINDS.get(kind, "DIF-11"), f"SINDyDerivative(kind={kind!r})")
+            return
         if axis not in (0, -2):
             raise _nyi("DAT-09", f"SINDyDerivative(axis={axis}) on (T, D) data")
         extra = set(self.kwargs) - {"kind", "left", "right", "order", "iwindow"}
@@ -432,6 +533,19 @@ class SINDyDerivative(FiniteDifference):
             raise _nyi("DIF-13", f"savitzky_golay options {sorted(extra)}")
         self.native = _d.SavitzkyGolay(self.kwargs["left"], self.kwargs["right"],
                                        self.kwargs["order"], self.kwargs.get("iwindow", False))
+
+
+class _Refuse:
+    """Stands in for a native object that is not available; every use raises (C7)."""
+
+    def __init__(self, cap, what):
+        self._err = (cap, what)
+
+    def __getattr__(self, name):
+        raise _nyi(*self._err)
+
+    def __call__(self, *a, **k):
+        raise _nyi(*self._err)
 
 
 def _native_diff(d):
@@ -484,7 +598,7 @@ def _per(v, n, multi):
     return list(v) if multi else [v]
 
 
-class _Base:
+class _Base(_Params):
     def _m(self):
         if self._model is None:
             raise NotFittedError(f"This {type(self).__name__} instance is not fitted yet. "
@@ -514,6 +628,7 @@ class _Base:
         return (us if multi else us[0]), us[0].shape[1]
 
     def _pred_u(self, x, u):
+        self._m()
         if self.n_control_features_ == 0:
             if u is not None:
                 warnings.warn("Control variables u were ignored because control variables were "
@@ -562,8 +677,9 @@ class SINDy(_Base):
             {"t": [h if np.ndim(h) else h * np.arange(xi.shape[0]) for h, xi in zip(times, xs)]}
         if not multi:
             kw = {k: v[0] for k, v in kw.items()}
-        self._model.fit(xs if multi else xs[0], x_dot=x_dot, feature_names=names, u=us,
-                        control_names=cnames, **kw)
+        with _reemit():
+            self._model.fit(xs if multi else xs[0], x_dot=x_dot, feature_names=names, u=us,
+                            control_names=cnames, **kw)
         self._after_fit(xs, n_u)
         return self
 
@@ -677,8 +793,9 @@ class DiscreteSINDy(_Base):
             [np.asarray(v, dtype=np.float64).reshape(len(v), -1) for v in x_next] if multi
             else np.asarray(x_next, dtype=np.float64).reshape(len(x_next), -1))
         self._model = _DiscreteSINDy(_native_lib(self.feature_library), self.optimizer.native)
-        self._model.fit(xs if multi else xs[0], x_next=nx, feature_names=names, u=us,
-                        control_names=cnames)
+        with _reemit():
+            self._model.fit(xs if multi else xs[0], x_next=nx, feature_names=names, u=us,
+                            control_names=cnames)
         self._after_fit(xs, n_u)
         return self
 

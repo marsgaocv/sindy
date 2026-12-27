@@ -48,12 +48,13 @@ TIERS = {"default": [], "slow-or-notebooks": ["-m", "slow or notebooks"]}
 PER_TEST_TIMEOUT, PER_FILE_TIMEOUT = 120, 600
 # negative control: one deliberate small break in a *copy* of src/sindy (never the real tree)
 BREAKS = {
-    "coef-scale": ("model.py", '"coef": np.array(res.coef, dtype=np.float64)',
-                   '"coef": 1.01 * np.array(res.coef, dtype=np.float64)'),
+    # M4: patterns follow the refactored code (same semantic breaks as at M3)
+    "coef-scale": ("model.py", 'coef = np.array(coef, dtype=np.float64)',
+                   'coef = 1.01 * np.array(coef, dtype=np.float64)'),
     "fd-scale": ("differentiation.py", "return finite_difference(x, dt, self.order, self.d, self.boundary)",
                  "return 1.01 * finite_difference(x, dt, self.order, self.d, self.boundary)"),
-    "stlsq-threshold-x2": ("optimizers.py", "new = support & (np.abs(raw) >= self.threshold)",
-                           "new = support & (np.abs(raw) >= 2 * self.threshold)"),
+    "stlsq-threshold-x2": ("optimizers.py", "(np.abs(raws[k] / units[k]) >= cfg.threshold)",
+                           "(np.abs(raws[k] / units[k]) >= 2 * cfg.threshold)"),
 }
 
 

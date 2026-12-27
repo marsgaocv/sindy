@@ -31,21 +31,21 @@ TABLE = {
     "pysindy": {
         "SINDy": C, "STLSQ": C, "PolynomialLibrary": C, "FourierLibrary": C,
         "FiniteDifference": C,
-        "DiscreteSINDy": ph("DSC-01"), "TrappingSR3": ph("OPT-20"), "AxesArray": ph("UTL-01"),
+        "DiscreteSINDy": C, "TrappingSR3": ph("OPT-20"), "AxesArray": ph("UTL-01"),
     },
     "pysindy.differentiation": {
         "FiniteDifference": C, "SmoothedFiniteDifference": C,
-        "SpectralDerivative": ph("DIF-10"), "SINDyDerivative": ph("DIF-11"),
+        "SpectralDerivative": ph("DIF-10"), "SINDyDerivative": C,
     },
-    "pysindy.differentiation.base": {"BaseDifferentiation": ph("DIF-01")},
+    "pysindy.differentiation.base": {"BaseDifferentiation": C},
     "pysindy.feature_library": {
         "PolynomialLibrary": C, "FourierLibrary": C, "CustomLibrary": C, "GeneralizedLibrary": C,
         "ConcatLibrary": C, "IdentityLibrary": C,
         "PDELibrary": ph("PDE-01"), "WeakPDELibrary": ph("PDE-08"),
-        "SINDyPILibrary": ph("IMP-01"), "TensoredLibrary": ph("LIB-04"),
+        "SINDyPILibrary": ph("IMP-01"), "TensoredLibrary": C,
         "ParameterizedLibrary": ph("LIB-17"),
     },
-    "pysindy.feature_library.base": {"BaseFeatureLibrary": ph("LIB-01")},
+    "pysindy.feature_library.base": {"BaseFeatureLibrary": C},
     "pysindy.feature_library.polynomial_library": {"n_poly_features": ph("LIB-12")},
     "pysindy.optimizers": {
         "STLSQ": C, "SR3": C, "WrappedOptimizer": C,

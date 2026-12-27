@@ -270,5 +270,33 @@ def test_compat_nonuniform_t_and_savitzky_golay():
     sg = ps.SINDyDerivative(kind="savitzky_golay", left=0.1, right=0.1, order=3)
     m2 = ps.SINDy(feature_library=ps.PolynomialLibrary(1), differentiation_method=sg).fit(x, t=t)
     np.testing.assert_allclose(m2.coefficients(), [[0, -0.5, 0], [0, 0, -2]], atol=2e-3)
+    kalman = ps.SINDyDerivative(kind="kalman", alpha=1)     # constructible, as upstream
     with pytest.raises(NotImplementedError, match="DIF-16"):
-        ps.SINDyDerivative(kind="kalman", alpha=1)
+        ps.SINDy(differentiation_method=kalman).fit(x, t=t)
+
+
+@cap("Q-04", "INT-01")
+def test_compat_sklearn_conformance_is_optional():
+    """Without scikit-learn the compat classes are plain classes; with it they are estimators
+    and use sklearn's exception/warning classes (run under the replay env to exercise it)."""
+    lib = ps.PolynomialLibrary(3, include_bias=False)
+    with pytest.raises(sindy.NotFittedError):
+        lib.get_feature_names()
+    if not ps.SKLEARN:
+        assert not hasattr(lib, "get_params")
+        return
+    from sklearn.base import clone
+    from sklearn.exceptions import ConvergenceWarning, NotFittedError
+    from sklearn.utils.validation import check_is_fitted
+    assert lib.get_params()["degree"] == 3
+    c = clone(ps.SINDy(optimizer=ps.STLSQ(threshold=0.2), feature_library=lib))
+    assert c.optimizer.threshold == 0.2
+    with pytest.raises(NotFittedError):
+        check_is_fitted(lib)
+    x = np.random.default_rng(0).standard_normal((50, 2))
+    check_is_fitted(lib.fit(x))
+    opt = ps.STLSQ(max_iter=1, threshold=0.5)
+    with pytest.warns(ConvergenceWarning):
+        ps.SINDy(optimizer=opt).fit(np.cumsum(x, 0), t=0.1)
+    opt.set_params(threshold=0.01)
+    assert opt.native.threshold == 0.01
