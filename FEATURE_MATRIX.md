@@ -1,5 +1,13 @@
 # FEATURE_MATRIX — upstream PySINDy capability inventory and proposed scope
 
+**Regeneration.** The machine-readable inventories in `research/upstream/` (`capabilities.jsonl` holds one record per upstream row below, keyed by the same IDs) are regenerated with:
+
+```bash
+python research/upstream/inventory.py --upstream /home/mars/sindy_upstream/pysindy --ref v2.1.0 --out research/upstream/
+```
+
+Accounting and unmapped-symbol findings: `research/upstream/ACCOUNTING.md`. This file is still the curated source of the rows (Q-01).
+
 | Item | Value |
 |---|---|
 | Matrix version | **FM-v1.1** (revision of FM-v1 after the independent omission review; see §18 Changelog). Hand-curated; see open question Q-01 on generation |
