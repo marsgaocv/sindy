@@ -25,7 +25,7 @@ import numpy as np
 from .. import differentiation as _d
 from .. import libraries as _l
 from .. import optimizers as _o
-from ..model import SINDy as _SINDy, r2_score
+from ..model import NotFittedError, SINDy as _SINDy, r2_score
 from ..simulate import simulate as _simulate
 
 __all__ = ["SINDy", "PolynomialLibrary", "FourierLibrary", "CustomLibrary", "IdentityLibrary",
@@ -83,8 +83,16 @@ class _Lib:
 
     def transform(self, x):
         if isinstance(x, (list, tuple)):
-            return [self.native.transform(xi) for xi in x]
+            return [self.transform(xi) for xi in x]
+        d = getattr(self, "n_features_in_", None)
+        width = np.asarray(x).reshape(len(x), -1).shape[1]
+        if d is not None and width != d:
+            raise ValueError(f"x has {width} features, but the library was fitted with {d}")
         return self.native.transform(x)
+
+    @property
+    def size(self):
+        return self.n_output_features_
 
     def fit_transform(self, x, y=None):
         return self.fit(x).transform(x)
@@ -93,7 +101,7 @@ class _Lib:
         d = getattr(self, "n_features_in_", None)
         if input_features is None:
             if d is None:
-                raise ValueError("library is not fitted; call fit() or pass input_features")
+                raise NotFittedError("library is not fitted; call fit() or pass input_features")
             input_features = [f"x{i}" for i in range(d)]
         return self.native.names(list(input_features))
 
@@ -144,6 +152,8 @@ class CustomLibrary(_Lib):
 class ConcatLibrary(_Lib):
     def __init__(self, libraries: Sequence):
         self.libraries = list(libraries)
+        if not self.libraries:
+            raise ValueError("Empty or nil value were passed as libraries")
         self.native = _l.Concat(tuple(_native_lib(lib) for lib in self.libraries))
 
 
@@ -169,6 +179,8 @@ class _Opt:
     native = None
 
     def fit(self, x, y):
+        if self.native is None:
+            raise _nyi("OPT-29", f"WrappedOptimizer({type(self.optimizer).__name__})")
         y = np.asarray(y, dtype=np.float64)
         y2 = y[:, None] if y.ndim == 1 else y
         res = self.native.fit(x, y2)
@@ -184,10 +196,19 @@ class _Opt:
 
     @property
     def complexity(self):
+        if not hasattr(self, "ind_"):
+            raise NotFittedError(f"This {type(self).__name__} instance is not fitted yet.")
         return int(np.count_nonzero(self.ind_))
 
 
 class STLSQ(_Opt):
+    def fit(self, x, y):
+        super().fit(x, y)
+        if not np.all(np.any(self.ind_, axis=1)):        # upstream warns per eliminated target
+            warnings.warn(f"Sparsity parameter is too big ({self.threshold}) and eliminated all "
+                          "coefficients")
+        return self
+
     def __init__(self, threshold=0.1, alpha=0.05, max_iter=20, ridge_kw=None,
                  normalize_columns=False, copy_X=True, initial_guess=None, verbose=False,
                  sparse_ind=None, unbias=True, **kw):
@@ -216,6 +237,11 @@ class SR3(_Opt):
         _no_verbose("SR3", verbose)
         if trimming_fraction:
             raise _nyi("OPT-14", "SR3 trimming")
+        if regularizer.lower() not in ("l0", "l1", "l2"):
+            if regularizer.lower().startswith("weighted_"):
+                raise _nyi("OPT-13", "weighted SR3 regularizers")
+            raise NotImplementedError("Please use a valid thresholder, l0, l1, l2, "
+                                      "weighted_l0, weighted_l1, weighted_l2.")
         if np.ndim(reg_weight_lam) != 0:
             raise _nyi("OPT-13", "weighted SR3 regularizers")
         g = None if initial_guess is None else np.atleast_2d(initial_guess).T
@@ -229,11 +255,15 @@ class SR3(_Opt):
 
 class WrappedOptimizer(_Opt):
     """Maps a scikit-learn `Lasso(fit_intercept=False)` onto the native Lasso (OPT-27/28).
-    scikit-learn itself is never imported; the regressor's parameters are read by name."""
+    scikit-learn itself is never imported; the regressor's parameters are read by name.
+    Other regressors can be constructed (upstream builds them in test parametrizations) but
+    fit() raises NotImplementedError naming OPT-29."""
 
     def __init__(self, optimizer, normalize_columns=False, unbias=True):
+        self.optimizer = optimizer
         if type(optimizer).__name__ != "Lasso":
-            raise _nyi("OPT-29", f"WrappedOptimizer({type(optimizer).__name__})")
+            self.native = None
+            return
         p = optimizer.get_params()
         if p.get("fit_intercept", True):
             raise ValueError("use Lasso(fit_intercept=False): the intercept belongs to the library")
@@ -272,7 +302,11 @@ class FiniteDifference:
 
     def __call__(self, x, t=1):
         x = np.asarray(x, dtype=np.float64)
-        return self.native(x, _dt_of(t, x.shape[0]))
+        x2 = x[:, None] if x.ndim == 1 else x
+        x_dot, self.smoothed_x_ = self.native.apply(x2, _dt_of(t, x.shape[0]))
+        if x.ndim == 1:
+            x_dot, self.smoothed_x_ = x_dot[:, 0], self.smoothed_x_[:, 0]
+        return x_dot
 
     _differentiate = __call__                     # upstream's private hook, used by its examples
 
@@ -342,6 +376,9 @@ class SINDy:
         self.optimizer.ind_ = m.support.T
         self.optimizer.status_ = m.status.solver
         self.optimizer.intercept_ = 0.0
+        if isinstance(self.optimizer, STLSQ) and not np.all(np.any(m.support, axis=0)):
+            warnings.warn(f"Sparsity parameter is too big ({self.optimizer.threshold}) and "
+                          "eliminated all coefficients")
         self.feature_library.fit(xs[0]) if isinstance(self.feature_library, _Lib) else None
         self.feature_names = m.feature_names
         self.n_features_in_ = xs[0].shape[1]
@@ -351,7 +388,6 @@ class SINDy:
 
     def _m(self):
         if self._model is None:
-            from ..model import NotFittedError
             raise NotFittedError("This SINDy instance is not fitted yet. Call 'fit' first.")
         return self._model
 
@@ -397,7 +433,7 @@ class SINDy:
         x = np.asarray(x, dtype=np.float64)
         x = x[:, None] if x.ndim == 1 else x
         pred = self.predict(x)
-        xd = np.asarray(x_dot, dtype=np.float64) if x_dot is not None else \
+        xd = np.asarray(x_dot, dtype=np.float64).reshape(len(x), -1) if x_dot is not None else \
             self.differentiation_method._apply(x, t)[0]
         keep = np.all(np.isfinite(xd), axis=1) & np.all(np.isfinite(pred), axis=1)
         return xd[keep], pred[keep]
@@ -426,3 +462,39 @@ class SINDy:
             warnings.warn(f"simulation failed: {f.status.message}; rows after "
                           f"t={f.status.t_last_valid} are NaN")
         return f.states
+
+
+# ----------------------------------------------------------------------------- utils (UTL-09)
+def _check_weight(x, w):
+    if isinstance(w, np.ndarray) and w.ndim:
+        if w.shape != np.shape(x):
+            raise ValueError(f"Invalid shape for 'regularization_weight': {w.shape}. "
+                             f"Must be the same shape as x: {np.shape(x)}.")
+    elif not np.isscalar(w) or isinstance(w, (bool, np.bool_, str)):
+        raise ValueError("'regularization_weight' must be a scalar")   # numpy scalars accepted
+
+
+def _reg_name(name):
+    n = name.lower()
+    n = n[len("weighted_"):] if n.startswith("weighted_") else n
+    if n not in ("l0", "l1", "l2"):
+        raise KeyError(name)
+    return n
+
+
+def get_prox(regularization):
+    n = _reg_name(regularization)
+
+    def f(x, regularization_weight):
+        _check_weight(x, regularization_weight)
+        return _o.prox(n, np.asarray(x), regularization_weight)
+    return f
+
+
+def get_regularization(regularization):
+    n = _reg_name(regularization)
+
+    def f(x, regularization_weight):
+        _check_weight(x, regularization_weight)
+        return _o.penalty(n, np.asarray(x), regularization_weight)
+    return f

@@ -123,3 +123,57 @@ def test_private_differentiate_hook_used_by_upstream_examples():
     x = np.arange(10.0)[:, None] ** 2
     fd = ps.FiniteDifference()
     np.testing.assert_array_equal(fd._differentiate(x, 1.0), fd(x, 1.0))
+
+
+@cap("PR-27", "UTL-09")
+def test_prox_utilities_shape_checked_and_numpy_scalars_accepted():
+    x = np.array([[-1.0, 0.2], [2.0, -0.05]])
+    np.testing.assert_array_equal(ps.get_prox("l1")(x, 0.1), np.sign(x) * np.maximum(np.abs(x) - 0.1, 0))
+    w = np.full_like(x, 0.1)
+    assert ps.get_regularization("weighted_l0")(x, w) == pytest.approx(0.4)
+    assert ps.get_regularization("l0")(x, np.float32(0.5)) == pytest.approx(2.0)   # BUG-0025 class
+    with pytest.raises(ValueError, match="shape"):
+        ps.get_prox("l2")(x, np.ones(3))
+
+
+@cap("PR-27", "DIF-01")
+def test_differentiation_keeps_1d_shape_and_sets_smoothed_x():
+    x = np.sin(np.linspace(0, 3, 50))
+    fd = ps.FiniteDifference()
+    assert fd(x, 0.1).shape == (50,) and np.array_equal(fd.smoothed_x_, x)
+    sfd = ps.SmoothedFiniteDifference()
+    sfd(x, 0.1)
+    assert sfd.smoothed_x_.shape == (50,) and not np.array_equal(sfd.smoothed_x_, x)
+
+
+@cap("PR-27", "LIB-01")
+def test_library_width_checked_and_size():
+    lib = ps.PolynomialLibrary().fit(np.ones((4, 2)))
+    assert lib.size == 6
+    with pytest.raises(ValueError, match="features"):
+        lib.transform(np.ones((4, 3)))
+    with pytest.raises(sindy.NotFittedError):
+        ps.FourierLibrary().get_feature_names()
+    with pytest.raises(ValueError):
+        ps.ConcatLibrary([])
+
+
+@cap("PR-27", "OPT-29")
+def test_unsupported_wrapped_regressor_defers_refusal_to_fit():
+    class ElasticNet:
+        pass
+    opt = ps.WrappedOptimizer(ElasticNet())
+    with pytest.raises(NotImplementedError, match="OPT-29"):
+        opt.fit(np.ones((5, 2)), np.ones(5))
+    with pytest.raises(sindy.NotFittedError):
+        ps.STLSQ().complexity
+
+
+@cap("PR-27")
+def test_stlsq_eliminating_all_terms_warns_and_score_accepts_1d_x_dot():
+    t = np.linspace(0, 1, 100)
+    x = np.exp(-t)
+    with pytest.warns(UserWarning, match="eliminated all"):
+        ps.SINDy(optimizer=ps.STLSQ(threshold=100)).fit(x, t=t[1] - t[0])
+    m = ps.SINDy().fit(x, t=t[1] - t[0])
+    assert m.score(x, t=t[1] - t[0], x_dot=-x) > 0.999

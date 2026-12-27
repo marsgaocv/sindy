@@ -231,12 +231,12 @@ def prox(name: str, x: np.ndarray, weight: float) -> np.ndarray:
 
 def penalty(name: str, x: np.ndarray, weight: float) -> float:
     n = name.lower()
-    if n == "l0":
-        return float(weight * np.count_nonzero(x))
+    if n == "l0":                                    # weight: scalar or elementwise array
+        return float(np.sum(weight * (x != 0)))
     if n == "l1":
-        return float(weight * np.sum(np.abs(x)))
+        return float(np.sum(weight * np.abs(x)))
     if n == "l2":
-        return float(weight * np.sum(x * x))
+        return float(np.sum(weight * x * x))
     raise ValueError(f"unknown regularizer {name!r} (l0, l1, l2)")
 
 
