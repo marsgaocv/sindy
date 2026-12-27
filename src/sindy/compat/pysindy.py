@@ -452,6 +452,7 @@ class SINDy:
             # SIM-02: mapped onto LSODA; odeint's rtol/atol are honoured, other odeint options
             # are refused (default tolerances 1.49012e-8 as scipy odeint).
             user = dict(integrator_kws or {})
+            user.pop("method", None)        # upstream's default dict carries method="LSODA"
             kws = {"method": "LSODA", "rtol": user.pop("rtol", 1.49012e-8),
                    "atol": user.pop("atol", 1.49012e-8)}
             if user:
