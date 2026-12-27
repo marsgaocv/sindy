@@ -275,7 +275,14 @@ class STLSQ(_Config):
         a term is kept while the root-mean-square over problems of its ridge coefficient, in
         threshold units, is >= threshold. Coefficients are then refitted per problem on the common
         support (unbias=True) or kept from the last ridge solve. With B identical problems this
-        is exactly STLSQ on one of them. Returns (list of B Results, group info dict)."""
+        is exactly STLSQ on one of them. Returns (list of B Results, group info dict).
+
+        Cross-problem scaling (review M4 m-7): every problem has equal weight in the RMS,
+        whatever its number of rows. Units are each problem's own: physical coefficients without
+        normalization or with threshold_units="physical"; with normalize_columns and
+        threshold_units="normalized", coefficient × that problem's column norm, and the norm
+        grows like sqrt(rows), so longer trajectories dominate the group magnitude. Use physical
+        units when trajectories differ in length or amplitude."""
         if not len(thetas) or len(thetas) != len(ys):
             raise ValueError("fit_group needs equally many (≥ 1) design matrices and targets")
         sw = [None] * len(thetas) if sample_weights is None else list(sample_weights)

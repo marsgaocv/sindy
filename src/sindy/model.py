@@ -230,7 +230,12 @@ class _Model:
         if weights_mode == "trajectories":
             n_tot = sum(th.shape[0] for th in thetas)
             base = weights or [np.ones(th.shape[0]) for th in thetas]
-            weights = [w * (n_tot / b) / max(th.shape[0], 1) for w, th in zip(base, thetas)]
+            # every trajectory's total weight is n_tot / B; sample weights only redistribute
+            # weight within a trajectory (review M4 m-1)
+            if any(np.sum(w) <= 0 for w in base):
+                raise ValueError('weights="trajectories" needs a positive total sample weight '
+                                 "in every trajectory")
+            weights = [w * (n_tot / b) / np.sum(w) for w in base]
         opt_name = type(self.optimizer).__name__
         group = None
         if mode == "shared":
@@ -390,6 +395,17 @@ class _Model:
             return [self._predict(xi, ui, trajectory) for xi, ui in zip(xs, us)]
         return self.library.transform(self._inputs(x, u)) @ self._coef_for(trajectory)
 
+    def _score_member(self, trajectory, i, n, multi):
+        """Coefficients for scoring input i: trajectory= if given; otherwise, for per-trajectory
+        models, input i must be trajectory i of a full list (as in predict; review M4 M-3)."""
+        if trajectory is not None or not self._per_traj:
+            return trajectory
+        b = self._get("coef").shape[0]
+        if not multi or n != b:
+            raise ValueError(f"this model has one coefficient matrix per trajectory ({b}); "
+                             f"score a list of {b} trajectories or pass trajectory=i")
+        return i
+
     @staticmethod
     def _active(coef):
         """(columns, coefficients) of the terms used by any member; coef (P, D) or (M, P, D)."""
@@ -422,6 +438,8 @@ class _Model:
             z = np.asarray(x, dtype=np.float64)
             if n_u:
                 z = np.concatenate([z, uf(t)])
+            if not np.all(np.isfinite(z)):     # diverged state: let the integrator report it
+                return np.full(d, np.nan)          # (libraries refuse non-finite input; C5)
             return lib.transform(z[None, :], cols)[0] @ c
         return f
 
@@ -450,7 +468,13 @@ class _Model:
 
         def f(t, x):
             z = x if not n_u else np.hstack([x, np.array([uf(t) for uf in ufs])])
-            th = feats(z)
+            ok = np.all(np.isfinite(z), axis=1)
+            if ok.all():
+                th = feats(z)
+            else:                              # dead/diverging members: NaN rows, others
+                th = np.full((z.shape[0], cols.size), np.nan)   # unaffected (member isolation)
+                if ok.any():
+                    th[ok] = feats(z[ok])
             return th @ c[0] if same else np.einsum("mk,mkd->md", th, c)
         return f
 
@@ -671,7 +695,8 @@ class SINDy(_Model):
                 raise ValueError(f"rk4 takes no solver options, got {sorted(solver_options)}")
             ufs = None if not self._get("n_control") else \
                 [self._control(ui, t, control) for ui in us]
-            out = rk4_batch(self._batch_rhs(coefs, ufs), x0m, t, max_abs)
+            hold = bool(ufs) and any(getattr(f, "kind", None) == "zoh" for f in ufs)
+            out = rk4_batch(self._batch_rhs(coefs, ufs), x0m, t, max_abs, left_end=hold)
         else:
             fs = [self._one(x0m[i], coefs[i], t, us[i], True, **kw) for i in range(m)]
             out = BatchForecast(t, np.stack([f.states for f in fs]), tuple(f.status for f in fs))
@@ -688,15 +713,40 @@ class SINDy(_Model):
     def _one(self, x0, coef, t, u, include_initial, *, method, rtol, atol, max_abs, control,
              solver_options):
         uf = self._control(u, t, control)
-        f = self._rhs_for(coef, uf)
-        out = simulate(f, x0, t, method=method, rtol=rtol, atol=atol, max_abs=max_abs,
-                       **solver_options)
+        zoh = getattr(uf, "kind", None) == "zoh"
+        if zoh and method != "rk4":
+            out = self._held(x0, coef, t, uf, method=method, rtol=rtol, atol=atol,
+                             max_abs=max_abs, solver_options=solver_options)
+        else:
+            out = simulate(self._rhs_for(coef, uf), x0, t, method=method, rtol=rtol, atol=atol,
+                           max_abs=max_abs, left_end=zoh, **solver_options)
         if include_initial:
             return out
         st = out.status
         return Forecast(out.t[1:], out.states[1:],
                         RolloutStatus(st.ok, st.message, st.t_last_valid, max(st.n_valid - 1, 0),
                                       st.nfev))
+
+    def _held(self, x0, coef, t, uf, *, method, rtol, atol, max_abs, solver_options):
+        """Adaptive integration with zero-order-hold controls: one solver restart per sample
+        interval, the control held at u(t_k) on [t_k, t_k+1), so no step straddles a jump
+        (review M4 M-2: an adaptive step across the jumps lost O(1) accuracy)."""
+        x = np.full((t.size, x0.size), np.nan)
+        x[0] = x0
+        nfev, msg, n_valid = 0, "", t.size
+        for k in range(t.size - 1):
+            uk = uf(t[k])
+            seg = simulate(self._rhs_for(coef, lambda _t, uk=uk: uk), x[k], t[k:k + 2],
+                           method=method, rtol=rtol, atol=atol, max_abs=max_abs,
+                           **solver_options)
+            nfev += seg.status.nfev
+            if not seg.status.ok:
+                msg, n_valid = seg.status.message, k + 1
+                break
+            x[k + 1] = seg.states[1]
+        return Forecast(t, x, RolloutStatus(ok=not msg, message=msg or "success",
+                                            t_last_valid=float(t[n_valid - 1]),
+                                            n_valid=n_valid, nfev=nfev))
 
     # ------------------------------------------------------------------ scoring
     def score(self, x, dt=None, t=None, x_dot=None, *, u=None, trajectory=None) -> float:
@@ -710,7 +760,7 @@ class SINDy(_Model):
         ys, ps = [], []
         for i, (xu, xd) in enumerate(zip(used, xds)):
             keep = np.all(np.isfinite(xd), axis=1)
-            tr = trajectory if (trajectory is not None or not self._per_traj) else i
+            tr = self._score_member(trajectory, i, len(xs), multi)
             ps.append(self._predict(xu, us[i], tr)[keep])
             ys.append(xd[keep])
         return r2_score(np.vstack(ys), np.vstack(ps))
@@ -813,7 +863,10 @@ class DiscreteSINDy(_Model):
 
         def step(k, x):
             z = x if not n_u else np.hstack([x, uk(k)])
-            th = feats(z)
+            ok = np.all(np.isfinite(z), axis=1)
+            th = np.full((z.shape[0], cols.size), np.nan)      # stopped members stay NaN
+            if ok.any():
+                th[ok] = feats(z[ok])
             return th @ c[0] if same else np.einsum("mk,mkd->md", th, c)
 
         states, status = iterate(step, x0m, int(steps), max_abs, stop)
@@ -851,7 +904,7 @@ class DiscreteSINDy(_Model):
         nexts = _per_trajectory(x_next, len(xs), multi, "x_next")
         ys, ps = [], []
         for i, xi in enumerate(xs):
-            tr = trajectory if (trajectory is not None or not self._per_traj) else i
+            tr = self._score_member(trajectory, i, len(xs), multi)
             if nexts[i] is None:
                 ui = None if us[i] is None else as_states(us[i], "u")[:-1]
                 ps.append(self._predict(xi[:-1], ui, tr))

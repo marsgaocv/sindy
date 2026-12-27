@@ -99,3 +99,154 @@ def test_ci4_compat_attribute_reassignment_is_used_at_fit():
     o.threshold = 0.1
     o.fit(X, y)
     np.testing.assert_allclose(o.coef_[0], [1, 0, 2], atol=1e-12)
+
+
+# ----------------------------------------------------------------------------- review M4 fixes
+@pytest.mark.cap("PR-02")
+def test_m5_group_rule_is_rms_over_trajectories():
+    """Exact x_dot, α = 0: the first ridge solve is the exact per-trajectory coefficients.
+    Term A (x0 -> out 0) is [0.3, 0.3, 0, 0] across 4 trajectories: RMS 0.212, mean 0.15.
+    Term B (x1 -> out 0) is [0.25, 0, 0, 0]: RMS 0.125, max 0.25 = sqrt-sum. Threshold 0.18:
+    RMS keeps A and drops B; max or sqrt-sum would keep B, mean would drop A."""
+    rng = np.random.default_rng(3)
+    A = [0.3, 0.3, 0.0, 0.0]
+    Bc = [0.25, 0.0, 0.0, 0.0]
+    xs, xds = [], []
+    for b in range(4):
+        x = rng.standard_normal((80, 2))
+        xd = np.c_[A[b] * x[:, 0] + Bc[b] * x[:, 1], 1.0 * x[:, 1]]
+        xs.append(x)
+        xds.append(xd)
+    t = np.linspace(0, 1, 80)
+    m = sindy.SINDy(sindy.Polynomial(1, include_bias=False),
+                    sindy.STLSQ(threshold=0.18, alpha=0.0)).fit(xs, t=[t] * 4, x_dot=xds,
+                                                               mode="shared_support")
+    sup = np.asarray(m.support)
+    assert sup.shape == (4, 2, 2) and all(np.array_equal(sup[0], sb) for sb in sup)  # shared
+    sup = sup[0]
+    assert sup[0, 0] and not sup[1, 0] and sup[1, 1] and not sup[0, 1]
+    c = np.asarray(m.coefficients)
+    np.testing.assert_allclose(c[1:, 0, 0], A[1:], atol=1e-12)  # per-trajectory refit on support
+    ls0 = np.linalg.lstsq(xs[0][:, :1], xds[0][:, 0], rcond=None)[0][0]   # B absorbed (dropped)
+    np.testing.assert_allclose(c[0, 0, 0], ls0, rtol=1e-12)
+    np.testing.assert_allclose(c[:, 1, 0], 0.0, atol=0)
+
+
+def _diverging_model(lib):
+    t = np.linspace(0, 2, 201)
+    x = np.c_[np.exp(t), np.cos(t)]
+    return sindy.SINDy(lib, sindy.STLSQ(threshold=1e-3)).fit(x, t=t)
+
+
+@pytest.mark.cap("PR-08", "SIM-01")
+@pytest.mark.parametrize("make", [lambda: sindy.Polynomial(2) + sindy.Fourier(1),
+                                  lambda: sindy.Polynomial(1) * sindy.Polynomial(1),
+                                  lambda: sindy.Polynomial(2).on([0, 1])])
+def test_m1_batch_member_isolation_any_library(make):
+    m = _diverging_model(make())
+    tt = np.linspace(0, 5, 501)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        f = m.forecast(np.array([[1e9, 1.0], [1.0, 1.0]]), t=tt, method="rk4")
+        g = m.forecast(np.array([1.0, 1.0]), t=tt, method="rk4")
+        one = m.forecast(np.array([1e9, 1.0]), t=tt, method="rk4")      # m-10: status, no raise
+    assert not f.status[0].ok and f.status[1].ok
+    np.testing.assert_allclose(f.states[1], g.states, rtol=1e-12, atol=0)
+    assert not one.status.ok
+
+
+@pytest.mark.cap("DSC-04")
+def test_m1_discrete_batch_member_isolation():
+    d = np.empty((60, 1))
+    d[0] = 0.5
+    for k in range(59):
+        d[k + 1] = 3.6 * d[k] * (1 - d[k])
+    m = sindy.DiscreteSINDy(sindy.Polynomial(2) + sindy.Fourier(1),
+                            sindy.STLSQ(threshold=1e-3)).fit(d)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        f = m.forecast(np.array([[1e6], [0.5]]), steps=50)
+    assert not f.status[0].ok and f.status[1].ok
+    np.testing.assert_allclose(f.states[1], m.forecast(np.array([0.5]), steps=50).states,
+                               rtol=0, atol=1e-9)     # chaotic map: rounding grows ~3.6^k
+
+
+@pytest.mark.cap("CTL-05")
+@pytest.mark.parametrize("method", ["rk4", "LSODA", "RK45"])
+def test_m2_zoh_forecast_exact_oracle(method):
+    """x' = u with zero-order-hold samples: the exact solution is a cumulative sum."""
+    t = np.linspace(0, 2, 201)
+    u = np.sin(3 * t)[:, None]
+    m = sindy.SINDy(sindy.Polynomial(1, include_bias=False),
+                    sindy.STLSQ(threshold=1e-6, alpha=0)).fit(np.cos(t)[:, None], t=t,
+                                                              x_dot=u, u=u)
+    tf = np.linspace(0, 2, 41)
+    uf = np.sign(np.sin(5 * tf))[:, None] + 0.3
+    exact = np.r_[0.0, np.cumsum(uf[:-1, 0] * np.diff(tf))] + 1.0
+    f = m.forecast(np.array([1.0]), t=tf, u=uf, control="zoh", method=method,
+                   include_initial=True)
+    b = m.forecast(np.array([[1.0], [1.0]]), t=tf, u=uf, control="zoh", method=method,
+                   include_initial=True)
+    assert f.status.ok
+    np.testing.assert_allclose(f.states[:, 0], exact, atol=1e-10)
+    np.testing.assert_allclose(b.states[:, :, 0], np.vstack([exact, exact]), atol=1e-10)
+
+
+@pytest.mark.cap("MOD-06")
+def test_m3_score_per_trajectory_model_needs_full_list_or_trajectory():
+    rng = np.random.default_rng(0)
+    xs = [rng.standard_normal((50, 2)) for _ in range(2)]
+    xds = [x @ np.array([[1.0, 0], [0, 2.0]]) for x in xs]
+    t = np.linspace(0, 1, 50)
+    m = sindy.SINDy(sindy.Polynomial(1), sindy.STLSQ(threshold=0.1)).fit(
+        xs, t=[t, t], x_dot=xds, mode="independent")
+    with pytest.raises(ValueError, match="trajectory"):
+        m.score(xs[1], t=t, x_dot=xds[1])
+    assert m.score(xs[1], t=t, x_dot=xds[1], trajectory=1) > 0.999999
+    assert m.score(xs, t=[t, t], x_dot=xds) > 0.999999
+
+
+@pytest.mark.cap("DSC-04", "PR-27")
+def test_m4_compat_discrete_simulate_no_bound_and_warns():
+    x = np.empty(100)
+    x[0] = 0.5
+    for k in range(99):
+        x[k + 1] = 3.6 * x[k] * (1 - x[k])
+    d = ps.DiscreteSINDy()
+    d.fit(x[:, None], t=1)
+    with pytest.warns(UserWarning, match="non-finite"):
+        y = d.simulate(np.array([2.0]), 70, stop_condition=lambda z: False)
+    assert y.shape == (70, 1)                       # no truncation (upstream returns t rows)
+    assert np.isfinite(y[:9]).all() and abs(y[5, 0]) > 1e10      # beyond the native bound
+
+
+@pytest.mark.cap("PR-19")
+def test_m6_reads_format_v1_written_by_m3():
+    """tests/sindy/data/model_v1_m3.json was written by the M3 package (checkpoint/m3-verified,
+    format_version 1); the M4 reader (version 2) must load it with identical coefficients."""
+    from pathlib import Path
+    from sindy import io
+    d = Path(__file__).parent / "data"
+    m = io.load(d / "model_v1_m3.json")
+    np.testing.assert_array_equal(np.asarray(m.coefficients),
+                                  np.load(d / "model_v1_m3_expected_coef.npy"))
+    f = m.forecast(np.array([2.0, 0.0]), steps=10)
+    assert f.status.ok
+
+
+@pytest.mark.cap("OPT-07", "DAT-M1")
+def test_m1_trajectory_weights_with_sample_weights_equal_totals():
+    """weights="trajectories" + sample_weight: equivalent to explicit weights whose per-trajectory
+    totals are equal (sample weights only redistribute within a trajectory)."""
+    rng = np.random.default_rng(5)
+    xs = [rng.standard_normal((n, 2)) for n in (40, 200)]
+    xds = [x @ np.array([[1.0, 0.2], [0.0, -1.0]]) + 0.1 * rng.standard_normal(x.shape) for x in xs]
+    sw = [rng.random(40) + 0.5, rng.random(200) + 0.5]
+    ts = [np.linspace(0, 1, x.shape[0]) for x in xs]
+    opt = sindy.STLSQ(threshold=1e-6, alpha=0.0)
+    a = sindy.SINDy(sindy.Polynomial(1), opt).fit(xs, t=ts, x_dot=xds, sample_weight=sw,
+                                                 weights="trajectories")
+    n_tot = 240
+    eq = [w * (n_tot / 2) / w.sum() for w in sw]
+    b = sindy.SINDy(sindy.Polynomial(1), opt).fit(xs, t=ts, x_dot=xds, sample_weight=eq)
+    np.testing.assert_allclose(np.asarray(a.coefficients), np.asarray(b.coefficients), atol=1e-12)

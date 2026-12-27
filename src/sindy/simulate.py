@@ -51,8 +51,15 @@ def _nan_factorization(e: Exception) -> bool:
         isinstance(e, ValueError) and "infs or NaNs" in str(e))
 
 
-def rk4(rhs, x0, t):
-    """Classical fixed-step Runge–Kutta on the given grid. Stops at the first non-finite state."""
+def _stage_end(t1, left):
+    """Time of the last RK4 stage: t_{k+1}, or its left limit for piecewise-constant (zero-order
+    hold) inputs, so a step [t_k, t_{k+1}] sees the held value u_k in every stage (review M4 M-2)."""
+    return float(np.nextafter(t1, -np.inf)) if left else t1
+
+
+def rk4(rhs, x0, t, left_end: bool = False):
+    """Classical fixed-step Runge–Kutta on the given grid. Stops at the first non-finite state.
+    left_end: evaluate the last stage at the left limit of t_{k+1} (zero-order-hold controls)."""
     x = np.empty((t.size, x0.size))
     x[0] = x0
     nfev = 0
@@ -62,7 +69,7 @@ def rk4(rhs, x0, t):
         k1 = rhs(tk, xk)
         k2 = rhs(tk + h / 2, xk + h / 2 * k1)
         k3 = rhs(tk + h / 2, xk + h / 2 * k2)
-        k4 = rhs(tk + h, xk + h * k3)
+        k4 = rhs(_stage_end(t[k + 1], left_end), xk + h * k3)
         nfev += 4
         x[k + 1] = xk + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
         if not np.all(np.isfinite(x[k + 1])):
@@ -120,12 +127,14 @@ def _adaptive(rhs, x0, t, method, rtol, atol, max_abs, max_steps, options):
 
 
 def simulate(rhs, x0, t, method: str = "LSODA", rtol: float = 1e-12, atol: float = 1e-12,
-             max_abs: float = 1e10, max_steps: int = 1_000_000, **solver_options) -> Forecast:
+             max_abs: float = 1e10, max_steps: int = 1_000_000, left_end: bool = False,
+             **solver_options) -> Forecast:
     """Integrate dx/dt = rhs(t, x) from x0 at t[0]; return states at every time in t (row 0 = x0).
 
     method: a scipy.integrate solver name (LSODA, RK45, ...) or "rk4" (fixed step on the grid t).
     The rollout stops, and the status reports a failure, if |x|_inf exceeds max_abs or the
-    adaptive solver needs more than max_steps steps."""
+    adaptive solver needs more than max_steps steps. left_end (rk4 only): evaluate the last
+    stage of each step at the left limit of the step end (piecewise-constant inputs)."""
     t = _times(t)
     x0 = np.asarray(x0, dtype=np.float64).ravel()
     if not np.all(np.isfinite(x0)):
@@ -135,7 +144,8 @@ def simulate(rhs, x0, t, method: str = "LSODA", rtol: float = 1e-12, atol: float
     if method not in METHODS:
         raise ValueError(f"unknown method {method!r}; choose from {METHODS}")
     if method == "rk4":
-        states, nfev, msg = rk4(lambda tt, xx: np.asarray(rhs(tt, xx), dtype=np.float64), x0, t)
+        states, nfev, msg = rk4(lambda tt, xx: np.asarray(rhs(tt, xx), dtype=np.float64), x0, t,
+                                left_end)
     else:
         states, nfev, msg = _adaptive(rhs, x0, t, method, rtol, atol, max_abs, max_steps,
                                       solver_options)
@@ -192,7 +202,7 @@ def _check_batch(x0, t, max_abs):
     return x0, t
 
 
-def rk4_batch(rhs, x0, t, max_abs: float = 1e10) -> BatchForecast:
+def rk4_batch(rhs, x0, t, max_abs: float = 1e10, left_end: bool = False) -> BatchForecast:
     """Fixed-step RK4 for M members at once: rhs(t, X) maps (M, D) states to (M, D) derivatives
     row by row. Each member stops (NaN from then on) at its first non-finite state or when
     |x|_inf > max_abs; other members are unaffected (rows never mix)."""
@@ -209,7 +219,7 @@ def rk4_batch(rhs, x0, t, max_abs: float = 1e10) -> BatchForecast:
             k1 = rhs(tk, xk)
             k2 = rhs(tk + h / 2, xk + h / 2 * k1)
             k3 = rhs(tk + h / 2, xk + h / 2 * k2)
-            k4 = rhs(tk + h, xk + h * k3)
+            k4 = rhs(_stage_end(t[k + 1], left_end), xk + h * k3)
             nxt = xk + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
             bad = alive & ~(np.all(np.isfinite(nxt), axis=1) &
                             (np.max(np.abs(nxt), axis=1) <= max_abs))
@@ -243,9 +253,11 @@ def iterate(step, x0, steps: int, max_abs: float = 1e10, stop=None):
     x[:, 0] = x0
     alive = np.ones(m, dtype=bool)
     msgs, n_valid = [""] * m, np.full(m, steps + 1)
+    nfev = np.zeros(m, dtype=int)           # map evaluations per member (review M4 n-3)
     with np.errstate(over="ignore", invalid="ignore"):
         for k in range(steps):
             nxt = np.asarray(step(k, x[:, k]), dtype=np.float64)
+            nfev[alive] += 1
             for i in np.flatnonzero(alive):
                 if not np.all(np.isfinite(nxt[i])) or np.max(np.abs(nxt[i])) > max_abs:
                     msgs[i] = (f"non-finite state at step {k + 1}" if not np.all(np.isfinite(nxt[i]))
@@ -261,6 +273,6 @@ def iterate(step, x0, steps: int, max_abs: float = 1e10, stop=None):
                 break
     status = tuple(RolloutStatus(ok=not msgs[i] or msgs[i].startswith("stop condition"),
                                  message=msgs[i] or "success", t_last_valid=float(n_valid[i] - 1),
-                                 n_valid=int(n_valid[i]), nfev=int(min(n_valid[i], steps + 1) - 1))
+                                 n_valid=int(n_valid[i]), nfev=int(nfev[i]))
                    for i in range(m))
     return x, status

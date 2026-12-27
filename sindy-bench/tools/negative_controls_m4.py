@@ -2,8 +2,8 @@
 src/sindy and require the independent oracles (sindy-bench/oracles/m4_oracles.py) to detect
 each one. The unmodified package must pass every oracle (specificity).
 
-Writes results/reports/m4_negative_controls.json and .md. Usage:
-    python sindy-bench/tools/negative_controls_m4.py
+Writes m4_negative_controls.json and .md to --out (default results/reports). Usage:
+    python sindy-bench/tools/negative_controls_m4.py [--out DIR]
 """
 from __future__ import annotations
 
@@ -83,7 +83,10 @@ def mutant(name: str) -> Path:
 
 
 def main():
-    sys.path.insert(0, str(ROOT / "sindy-bench/tools"))
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=str(ROOT / "results/reports"))
+    rep_dir = Path(ap.parse_args().out)
     rev = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
                          text=True).stdout.strip()
     dirty = bool(subprocess.run(["git", "status", "--porcelain", "src", "sindy-bench/oracles"],
@@ -102,7 +105,8 @@ def main():
     spec_ok = all(v["ok"] for v in base.values())
     out["specificity_ok"] = spec_ok
     out["all_detected"] = all(d["detected"] for d in out["defects"].values())
-    rep = ROOT / "results/reports"
+    rep = rep_dir
+    rep.mkdir(parents=True, exist_ok=True)
     (rep / "m4_negative_controls.json").write_text(json.dumps(out, indent=1))
     L = ["# M4 negative controls (S5)", "",
          f"Revision `{rev[:10]}`{' (dirty)' if dirty else ''}. Oracles: "

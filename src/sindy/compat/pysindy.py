@@ -23,8 +23,13 @@ Documented differences from PySINDy 2.1.0:
   transform and names (upstream drops only their names, LD-C3);
 * a Python list of sample times for a single trajectory is accepted as an array of times
   (upstream raises ValueError; DAT-03); string or boolean `t` is rejected as upstream;
-* `max_iter=0` (set at construction or by attribute) is rejected with ValueError: zero
-  iterations cannot fit (upstream accepts it and warns about non-convergence; OPT-02);
+* `max_iter <= 0` is rejected with ValueError also when assigned after construction (upstream
+  validates it only in the constructor, OPT-02 / OP-B-7, and an assigned `max_iter = 0` then
+  only warns about non-convergence);
+* SmoothedFiniteDifference refuses an irregular `t` (its smoother assumes uniform sampling;
+  upstream smooths as if uniform, DIF-04);
+* WrappedOptimizer(Lasso) with sample weights scales rows by sqrt(w) and normalizes by N as
+  upstream; a scalar `sample_weight` is broadcast as upstream;
 * parameter attributes reassigned after construction (`opt.threshold = 1`) are used at the
   next fit, as upstream;
 * SINDyDerivative(kind="savitzky_golay") refuses a window with fewer than order + 1 samples
@@ -363,7 +368,16 @@ class _Opt(_Params):
             raise _nyi("OPT-29", f"WrappedOptimizer({type(self.optimizer).__name__})")
         y = np.asarray(y, dtype=np.float64)
         y2 = y[:, None] if y.ndim == 1 else y
-        res = self.native.fit(x, y2, sample_weight=sample_weight)
+        if sample_weight is not None:            # upstream broadcasts a scalar weight
+            sample_weight = np.broadcast_to(np.asarray(sample_weight, dtype=np.float64),
+                                            (np.shape(x)[0],))
+        if sample_weight is not None and isinstance(self, WrappedOptimizer):
+            # upstream rescales rows by sqrt(w) and fits the wrapped regressor unweighted, so
+            # the Lasso objective is normalized by N, not by sum(w) (review M4 m-2)
+            r = np.sqrt(sample_weight)[:, None]
+            res = self.native.fit(np.asarray(x, dtype=np.float64) * r, y2 * r)
+        else:
+            res = self.native.fit(x, y2, sample_weight=sample_weight)
         _warn_not_converged(type(self).__name__, res.status)
         self.coef_ = res.coef.T.copy()          # upstream convention (n_targets, n_features)
         self.ind_ = res.support.T.copy()
@@ -863,9 +877,14 @@ class DiscreteSINDy(_Base):
                           "not used when the model was fit")
             u = None
         uu = None if u is None else np.asarray(u, dtype=np.float64).reshape(len(u), -1)[:t - 1]
+        # upstream iterates without a divergence bound (review M4 M-4): no max_abs here; a
+        # non-finite state still ends the rollout (NaN rows after it) and is reported.
         f = m.forecast(np.asarray(x0, dtype=np.float64).ravel(), int(t) - 1, u=uu,
-                       include_initial=True, stop=stop_condition)
-        return f.states[:f.status.n_valid] if stop_condition is not None else f.states
+                       include_initial=True, stop=stop_condition, max_abs=np.inf)
+        stopped = stop_condition is not None and "stop" in f.status.message
+        if not f.status.ok and not stopped:
+            warnings.warn(f"DiscreteSINDy.simulate: {f.status.message}; later rows are NaN")
+        return f.states[:f.status.n_valid] if stopped else f.states
 
 
 # ----------------------------------------------------------------------------- utils (UTL-09)
