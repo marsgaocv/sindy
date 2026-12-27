@@ -8,3 +8,9 @@ from sindy_bench import evaluate  # noqa: E402
 
 prepare = evaluate.prepare
 score = evaluate.score
+
+
+def applies(case) -> bool:
+    """Bench data/scoring applies only to registered systems (pilot microbenchmarks opt out)."""
+    from sindy_bench import systems
+    return case["system"] in systems.REGISTRY

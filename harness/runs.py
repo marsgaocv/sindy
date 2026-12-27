@@ -347,6 +347,7 @@ def _execute_locked(rdir: Path, attempt: int) -> int:
             prep = None
             if reg.get("bench"):
                 from . import bench_bridge
+            if reg.get("bench") and bench_bridge.applies(case):
                 prep = bench_bridge.prepare(case, wdir / "artifacts")
                 inp["spec"] = prep["spec"]
             inp_path = wdir / f"input.a{attempt}.json"

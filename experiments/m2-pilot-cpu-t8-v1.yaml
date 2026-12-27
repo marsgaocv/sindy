@@ -1,0 +1,86 @@
+purpose: backend-pilot
+stage: M2
+suite: standard
+frozen: true
+tasks:
+- pilot
+systems:
+- pilot
+seeds:
+- 7
+dtype: float64
+splits: none (microbenchmark; correctness vs scalar-loop reference)
+selection: default
+hardware: cpu
+threads: 8
+max_concurrent_jobs: 2
+allow_paid_jobs: false
+sandbox: true
+timeout_s: 3600
+statistical_unit: timing repeats within a cell (not scientific replicates)
+scoring_version: pilot-v1
+allowed_adapters:
+- proto_numpy
+- proto_torch
+failure_handling: record all; cells over the memory estimate cap are reported unsupported
+metrics:
+- warm fit/feature/fd/predict/rollout time (median, IQR of 7 after 2 warmups)
+- transfer-inclusive time
+- peak RSS
+- peak device bytes
+- coef/support agreement vs scalar loop
+protocol_id: m2-pilot-cpu-t8-v1
+description: Backend pilot, CPU, float64, 8 threads per job (batch/PDE cells), 2 concurrent jobs.
+params:
+  cells:
+    lor_B1024:
+      workload: fit
+      system: lorenz
+      B: 1024
+      T: 128
+      D: 3
+      degree: 2
+      dt: 0.01
+      threshold: 0.1
+    l96_B1024_D16:
+      workload: fit
+      system: lorenz96
+      B: 1024
+      T: 128
+      D: 16
+      degree: 2
+      dt: 0.01
+      threshold: 0.1
+      ref_subset: 4
+    l96_B32_D16_deg3:
+      workload: fit
+      system: lorenz96
+      B: 32
+      T: 128
+      D: 16
+      degree: 3
+      dt: 0.01
+      threshold: 0.1
+      ref_subset: 1
+    burgers_1024x1001:
+      workload: pde
+      nx: 1024
+      nt: 1001
+      threshold: 0.05
+    roll_B1024:
+      workload: rollout
+      system: lorenz
+      B: 1024
+      D: 3
+      degree: 2
+      steps: 64
+      dt: 0.002
+  device: cpu
+  threads: 8
+grid:
+  cell:
+  - lor_B1024
+  - l96_B1024_D16
+  - l96_B32_D16_deg3
+  - burgers_1024x1001
+  - roll_B1024
