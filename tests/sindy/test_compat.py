@@ -177,3 +177,17 @@ def test_stlsq_eliminating_all_terms_warns_and_score_accepts_1d_x_dot():
         ps.SINDy(optimizer=ps.STLSQ(threshold=100)).fit(x, t=t[1] - t[0])
     m = ps.SINDy().fit(x, t=t[1] - t[0])
     assert m.score(x, t=t[1] - t[0], x_dot=-x) > 0.999
+
+
+@cap("PR-27", "OPT-02")
+def test_non_convergence_warns_natively_and_in_compat():
+    """Review M3-M-4: max_iter stops are warned (ConvergenceWarning) and recorded in status."""
+    rng = np.random.default_rng(0)
+    theta = rng.standard_normal((100, 6))
+    y = theta @ np.array([[1.0], [0.3], [0.12], [0.0], [0.0], [0.0]]) + 0.05 * rng.standard_normal((100, 1))
+    with pytest.warns(sindy.ConvergenceWarning, match="did not converge"):
+        m = sindy.SINDy(sindy.Polynomial(1, include_bias=False), sindy.SR3(max_iter=1, tol=1e-12)).fit(
+            theta, dt=0.1, x_dot=np.repeat(y, 6, axis=1))
+    assert m.status.solver.state == "max_iter"
+    with pytest.warns(sindy.ConvergenceWarning):
+        ps.SR3(max_iter=1, tol=1e-12).fit(theta, y)

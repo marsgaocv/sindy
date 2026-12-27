@@ -221,3 +221,23 @@ def test_gram_gate_uses_svd_when_ill_conditioned_and_matches_it_when_not():
     assert r.status.solve_method == ("svd",)
     np.testing.assert_allclose(r.coef, np.ones((6, 1)), rtol=1e-9)
     assert r.status.cond[0] == pytest.approx(1e5, rel=1e-6)
+
+
+@pytest.mark.cap("OPT-08", "DIA-01")
+@pytest.mark.parametrize("seed", range(40))
+def test_gram_gate_never_certifies_rank_deficient_ridge_block(seed):
+    """Review M3-M-1: duplicated columns with α > 0 must go to the SVD and report deficiency."""
+    rng = np.random.default_rng(seed)
+    a = rng.standard_normal((300, 4))
+    theta = np.column_stack([a, a[:, :2] @ rng.standard_normal(2)])      # exact dependence
+    r = sindy.STLSQ(threshold=0.0, alpha=0.05, unbias=False).fit(theta, a @ np.ones((4, 1)))
+    assert r.status.solve_method == ("svd",) and r.status.rank_deficient
+
+
+@pytest.mark.cap("OPT-08", "DIA-01")
+def test_poly_plus_identity_reports_rank_deficiency():
+    x = np.random.default_rng(0).standard_normal((200, 2))
+    lib = sindy.Polynomial(2) + sindy.Polynomial(1, include_bias=False)
+    m = sindy.SINDy(lib, sindy.STLSQ(threshold=0.0, unbias=False)).fit(x, dt=0.1, x_dot=x)
+    st = m.status.solver
+    assert st.rank_deficient and set(st.solve_method) == {"svd"} and max(st.rank) < 8

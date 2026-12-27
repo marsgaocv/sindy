@@ -67,21 +67,24 @@ def _term(t):
     return tuple(int(v) for v in t)
 
 
-def from_dict(doc: dict, library=None) -> SINDy:
+def from_dict(doc: dict, library=None, differentiation=None) -> SINDy:
+    """Rebuild a fitted model. A custom/callable library or a custom smoother cannot be stored as
+    JSON; pass the same object back via `library=` / `differentiation=` (no silent substitute)."""
     if doc.get("format") != FORMAT:
         raise ValueError("not a sindy model document")
     if doc.get("format_version") != FORMAT_VERSION:
         raise ValueError(f"unsupported format_version {doc.get('format_version')} "
                          f"(this package reads {FORMAT_VERSION})")
-    lib = _lib.from_params(doc["library"], functions=library) if library is None or \
-        doc["library"]["type"] in ("custom", "callable", "concat") else library
-    if library is not None:
-        lib = library
+    lib = library if library is not None else _lib.from_params(doc["library"])
     opt = _opt.from_params(doc["optimizer"])
-    try:
-        dif = _diff.from_params(doc["differentiation"])
-    except ValueError:
-        dif = _diff.FiniteDifference()
+    if differentiation is not None:
+        dif = differentiation
+    else:
+        try:
+            dif = _diff.from_params(doc["differentiation"])
+        except ValueError as e:
+            raise ValueError(f"cannot restore the differentiation method {doc['differentiation']}: "
+                             f"{e}; pass the original object as load(..., differentiation=...)") from e
     m = SINDy(lib, opt, dif)
     names = list(doc["feature_names"])
     terms = [_term(t) for t in doc["terms"]]
@@ -97,12 +100,18 @@ def from_dict(doc: dict, library=None) -> SINDy:
     st = doc["status"]
     status = FitStatus(solver, st["n_samples"], st["n_dropped"], st["n_trajectories"],
                        st["derivatives_supplied"], st["regressed_on_smoothed"])
-    m._fit = {"coef": np.array(doc["coefficients"], dtype=np.float64),
-              "support": np.array(doc["support"], dtype=bool), "feature_names": names,
+    coef = np.array(doc["coefficients"], dtype=np.float64)
+    support = np.array(doc["support"], dtype=bool)
+    if coef.shape != (len(terms), len(names)) or support.shape != coef.shape:
+        raise ValueError(f"coefficients {coef.shape} / support {support.shape} do not match "
+                         f"(n_terms, n_states) = {(len(terms), len(names))}")
+    m._fit = {"coef": coef,
+              "support": support, "feature_names": names,
               "terms": terms, "term_names": lib.names(names), "dt": doc["dt"],
               "time_unit": doc["time_unit"], "status": status, "n_state": len(names)}
     return m
 
 
-def load(path, library=None) -> SINDy:
-    return from_dict(json.loads(Path(path).read_text()), library=library)
+def load(path, library=None, differentiation=None) -> SINDy:
+    return from_dict(json.loads(Path(path).read_text()), library=library,
+                     differentiation=differentiation)

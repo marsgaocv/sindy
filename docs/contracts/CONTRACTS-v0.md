@@ -56,7 +56,7 @@ estimates are part of the status (M2_DECISION item 5, H-0003). LU-only solves ar
 flag rank deficiency.
 *v0.3 clarification (D-0011):* a Cholesky solve of a Gram block G_S + αI is admitted only when an
 eigendecomposition of that block (the SVD of a symmetric positive semidefinite matrix) certifies full
-rank and cond(G_S + αI) ≤ 1e6 (`sindy.optimizers.GRAM_COND_MAX`). Every other block, and every
+rank (λmin ≥ 1e-8·λmax, `RANK_CERT`) and cond(G_S + αI) ≤ 1e6 (`sindy.optimizers.GRAM_COND_MAX`). Every other block, and every
 rank-deficient or underdetermined one, is solved by the SVD of the design submatrix with an explicit
 rcond. The method used is reported per target (`SolverStatus.solve_method`).
 

@@ -109,6 +109,7 @@ class SINDy:
         if theta.shape[0] == 0:
             raise ValueError("no samples left after dropping boundary rows")
         res = self.optimizer.fit(theta, y)
+        _opt.warn_if_not_converged(type(self.optimizer).__name__, res.status)
         smoothed = x_dot is None and bool(getattr(self.differentiation, "regress_on_smoothed", False))
         status = FitStatus(res.status, theta.shape[0], dropped, len(xs), x_dot is not None,
                            smoothed)

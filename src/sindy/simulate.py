@@ -18,7 +18,7 @@ METHODS = ("LSODA", "RK45", "RK23", "DOP853", "Radau", "BDF", "rk4")
 class RolloutStatus:
     ok: bool
     message: str
-    t_last_valid: float     # time of the last finite state that was returned
+    t_last_valid: float     # time of the last finite state returned (t[0] if only x0)
     n_valid: int            # number of valid rows in `states`
     nfev: int
 
@@ -43,6 +43,21 @@ def _times(t) -> np.ndarray:
     return t
 
 
+class _NonFinite(Exception):
+    pass
+
+
+def _guard(rhs):
+    """rhs that raises _NonFinite on a non-finite derivative. SciPy's explicit RK solvers loop
+    forever on a NaN error estimate (the step size becomes NaN), so this must stop them."""
+    def f(tt, xx):
+        v = np.asarray(rhs(tt, xx), dtype=np.float64)
+        if not np.all(np.isfinite(v)):
+            raise _NonFinite(f"non-finite derivative at t={tt:.6g}")
+        return v
+    return f
+
+
 def rk4(rhs, x0, t):
     """Classical fixed-step Runge–Kutta on the given grid. Stops at the first non-finite state."""
     x = np.empty((t.size, x0.size))
@@ -51,10 +66,14 @@ def rk4(rhs, x0, t):
     for k in range(t.size - 1):
         h = t[k + 1] - t[k]
         tk, xk = t[k], x[k]
-        k1 = rhs(tk, xk)
-        k2 = rhs(tk + h / 2, xk + h / 2 * k1)
-        k3 = rhs(tk + h / 2, xk + h / 2 * k2)
-        k4 = rhs(tk + h, xk + h * k3)
+        try:
+            k1 = rhs(tk, xk)
+            k2 = rhs(tk + h / 2, xk + h / 2 * k1)
+            k3 = rhs(tk + h / 2, xk + h / 2 * k2)
+            k4 = rhs(tk + h, xk + h * k3)
+        except _NonFinite as e:
+            x[k + 1:] = np.nan
+            return x, nfev, str(e)
         nfev += 4
         x[k + 1] = xk + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
         if not np.all(np.isfinite(x[k + 1])):
@@ -65,14 +84,25 @@ def rk4(rhs, x0, t):
 
 def _adaptive(rhs, x0, t, method, rtol, atol, max_abs, max_steps, options):
     """The solve_ivp stepping loop (same steps and t_eval interpolation as solve_ivp), plus
-    guards: stop when |x|_inf exceeds max_abs or after max_steps steps. Without such guards an
-    adaptive solver approaching a finite-time singularity takes ever smaller steps forever."""
-    solver = getattr(integrate, method)(rhs, t[0], x0, t[-1], rtol=rtol, atol=atol, **options)
+    guards: stop when |x|_inf exceeds max_abs, when the derivative or state is non-finite, when
+    the solver raises (e.g. Radau/BDF factorizing a NaN Jacobian), or after max_steps steps.
+    Without such guards an adaptive solver approaching a finite-time singularity takes ever
+    smaller steps forever."""
     out = np.full((t.size, x0.size), np.nan)
-    i, steps, msg = 0, 0, ""
+    out[0] = x0
+    try:
+        solver = getattr(integrate, method)(_guard(rhs), t[0], x0, t[-1], rtol=rtol, atol=atol,
+                                            **options)
+    except (_NonFinite, ValueError, FloatingPointError, np.linalg.LinAlgError) as e:
+        return out, 0, f"integrator could not start: {e}"
+    i, steps, msg = 1, 0, ""
     while solver.status == "running":
         t_old = solver.t
-        m = solver.step()
+        try:
+            m = solver.step()
+        except (_NonFinite, ValueError, FloatingPointError, np.linalg.LinAlgError) as e:
+            msg = f"integrator stopped after t={t_old:.6g}: {e}"
+            break
         steps += 1
         if solver.status == "failed":
             msg = f"integrator failed at t={solver.t:.6g}: {m}"
@@ -82,7 +112,9 @@ def _adaptive(rhs, x0, t, method, rtol, atol, max_abs, max_steps, options):
             out[i:j] = solver.dense_output()(t[i:j]).T
             i = j
         if not np.all(np.isfinite(solver.y)) or np.max(np.abs(solver.y)) > max_abs:
-            msg = f"state left the bound |x| <= {max_abs:.3g} near t={solver.t:.6g} (divergence)"
+            msg = (f"non-finite state near t={solver.t:.6g}" if not np.all(np.isfinite(solver.y))
+                   else f"state left the bound |x| <= {max_abs:.3g} near t={solver.t:.6g} "
+                        "(divergence)")
             out[i:] = np.nan
             if i and np.max(np.abs(out[i - 1])) > max_abs:
                 out[i - 1] = np.nan
@@ -104,10 +136,12 @@ def simulate(rhs, x0, t, method: str = "LSODA", rtol: float = 1e-12, atol: float
     x0 = np.asarray(x0, dtype=np.float64).ravel()
     if not np.all(np.isfinite(x0)):
         raise ValueError("x0 must be finite")
+    if np.max(np.abs(x0), initial=0.0) > max_abs:
+        raise ValueError(f"|x0| exceeds max_abs={max_abs:.3g}")
     if method not in METHODS:
         raise ValueError(f"unknown method {method!r}; choose from {METHODS}")
     if method == "rk4":
-        states, nfev, msg = rk4(lambda tt, xx: np.asarray(rhs(tt, xx), dtype=np.float64), x0, t)
+        states, nfev, msg = rk4(_guard(rhs), x0, t)
     else:
         states, nfev, msg = _adaptive(rhs, x0, t, method, rtol, atol, max_abs, max_steps,
                                       solver_options)

@@ -184,6 +184,7 @@ class _Opt:
         y = np.asarray(y, dtype=np.float64)
         y2 = y[:, None] if y.ndim == 1 else y
         res = self.native.fit(x, y2)
+        _o.warn_if_not_converged(type(self).__name__, res.status)
         self.coef_ = res.coef.T.copy()          # upstream convention (n_targets, n_features)
         self.ind_ = res.support.T.copy()
         self.status_ = res.status
@@ -447,14 +448,22 @@ class SINDy:
         if np.ndim(t) == 0:
             raise ValueError("For continuous time model, t must be an array of time points at "
                              "which to simulate")
-        kws = {"method": "LSODA", "rtol": 1e-12, "atol": 1e-12} if integrator_kws is None \
-            else dict(integrator_kws)
         if integrator == "odeint":
-            # SIM-02: mapped onto LSODA with scipy odeint's default tolerances.
-            kws = {"method": "LSODA", "rtol": 1.49012e-8, "atol": 1.49012e-8}
-            warnings.warn("integrator='odeint' is mapped onto solve_ivp LSODA "
-                          "(rtol=atol=1.49012e-8)")
-        elif integrator != "solve_ivp":
+            # SIM-02: mapped onto LSODA; odeint's rtol/atol are honoured, other odeint options
+            # are refused (default tolerances 1.49012e-8 as scipy odeint).
+            user = dict(integrator_kws or {})
+            kws = {"method": "LSODA", "rtol": user.pop("rtol", 1.49012e-8),
+                   "atol": user.pop("atol", 1.49012e-8)}
+            if user:
+                raise _nyi("SIM-02", f"odeint options {sorted(user)}")
+            warnings.warn(f"integrator='odeint' is mapped onto solve_ivp LSODA "
+                          f"(rtol={kws['rtol']:g}, atol={kws['atol']:g})")
+        elif integrator == "solve_ivp":
+            # upstream default dict when integrator_kws is None; otherwise solve_ivp's own
+            # defaults (rtol=1e-3, atol=1e-6) for anything the user leaves out
+            kws = {"method": "LSODA", "rtol": 1e-12, "atol": 1e-12} if integrator_kws is None \
+                else {"rtol": 1e-3, "atol": 1e-6, **integrator_kws}
+        else:
             raise ValueError("Integrator not supported, exiting")
         method = kws.pop("method", "RK45")
         f = _simulate(m.rhs(), x0, t, method=method, **kws)

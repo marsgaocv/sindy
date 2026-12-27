@@ -325,3 +325,48 @@ def test_normalization_exposed_and_equations_in_physical_units():
     np.testing.assert_allclose(m.coefficients, xi, atol=1e-9)
     assert m.equations() == [" 0.500 x0", "-300.000 x1"]     # upstream sign padding
     assert m.time_unit == "s" and "dt=0.1 s" in m.summary()
+
+
+@pytest.mark.cap("SIM-01", "PR-12")
+@pytest.mark.filterwarnings("ignore::RuntimeWarning")
+@pytest.mark.parametrize("method", ["LSODA", "RK45", "RK23", "DOP853", "Radau", "BDF", "rk4"])
+def test_simulate_non_finite_rhs_reports_failure_without_hanging(method):
+    """Review M3-M-2: NaN at x0 (log of a negative state) and NaN mid-run (sqrt past zero)."""
+    t = np.linspace(0, 1, 11)
+    f = sindy.simulate(lambda _t, x: np.log(x), [-1.0], t, method=method)
+    assert not f.status.ok and f.status.n_valid == 1 and f.status.t_last_valid == 0.0
+    assert f.states[0, 0] == -1.0 and np.all(np.isnan(f.states[1:]))
+    g = sindy.simulate(lambda _t, x: -np.sqrt(x), [0.2], np.linspace(0, 2, 21), method=method)
+    assert not g.status.ok and 1 <= g.status.n_valid < 21
+    assert np.all(np.isfinite(g.states[: g.status.n_valid])) and np.all(np.isnan(g.states[g.status.n_valid:]))
+    assert g.status.t_last_valid == g.t[g.status.n_valid - 1]
+
+
+@pytest.mark.cap("SIM-01")
+def test_simulate_rejects_x0_beyond_bound():
+    with pytest.raises(ValueError, match="max_abs"):
+        sindy.simulate(lambda _t, x: -x, [1e11], np.linspace(0, 1, 5))
+
+
+@pytest.mark.cap("INT-07", "PR-07")
+def test_load_never_substitutes_differentiation_and_checks_shapes(tmp_path):
+    """Review M3-M-3."""
+    import json
+    t = np.arange(0, 5, 0.01)
+    x = np.stack([np.sin(t), np.cos(t)], 1)
+    sfd = sindy.SmoothedFiniteDifference(smoother=lambda v: v)
+    m = sindy.SINDy(sindy.Polynomial(1), sindy.STLSQ(threshold=0.1), sfd).fit(x, dt=0.01)
+    p = sindy.save(m, tmp_path / "m.json")
+    with pytest.raises(ValueError, match="differentiation="):
+        sindy.load(p)
+    assert sindy.load(p, differentiation=sfd).differentiation is sfd
+    doc = json.loads(p.read_text())
+    doc["differentiation"] = {"type": "spectral"}
+    (tmp_path / "s.json").write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match="spectral"):
+        sindy.load(tmp_path / "s.json")
+    doc = json.loads(p.read_text())
+    doc["coefficients"] = doc["coefficients"][:-1]
+    (tmp_path / "c.json").write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match="do not match"):
+        sindy.load(tmp_path / "c.json", differentiation=sfd)

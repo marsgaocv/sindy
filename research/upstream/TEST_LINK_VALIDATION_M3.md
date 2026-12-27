@@ -1,6 +1,6 @@
 # Upstream test -> capability link validation for M3
 
-Scope: every upstream PySINDy v2.1.0 test case in `research/upstream/tests.jsonl` whose heuristic `capability_ids` intersect the M3 set (capability rows with disposition `native-M3` or `compat-shim`: 63 rows). Machine-readable records: `research/upstream/test_link_validation_m3.jsonl` (one per test case, sorted by id). Proposed corrections: `research/upstream/test_link_overrides_m3_proposed.jsonl` (not yet integrated; `test_link_overrides.jsonl` and `inventory.py` are unchanged).
+Scope: every upstream PySINDy v2.1.0 test case in `research/upstream/tests.jsonl` whose heuristic `capability_ids` intersect the M3 set (capability rows with disposition `native-M3` or `compat-shim`: 63 rows). Machine-readable records: `research/upstream/test_link_validation_m3.jsonl` (one per test case, sorted by id). Proposed corrections: `research/upstream/test_link_overrides_m3_proposed.jsonl` (integrated 2026-12-27 into `test_link_overrides.jsonl`, with `inventory.py` changed so an exact parametrized match wins and a null primary is accepted; the notes below describe the pre-integration state).
 
 ## Method
 

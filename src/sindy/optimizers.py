@@ -21,6 +21,19 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 
+class ConvergenceWarning(UserWarning):
+    """A solver stopped before its convergence criterion was met (status.state != "converged").
+    Raised by SINDy.fit; the details are in the fitted model's status (CONTRACTS C5)."""
+
+
+def warn_if_not_converged(name, status, stacklevel=3):
+    if status.state != "converged":
+        import warnings
+        warnings.warn(f"{name} did not converge after {status.iterations} iterations "
+                      f"({status.message}); see model.status", ConvergenceWarning,
+                      stacklevel=stacklevel)
+
+
 @dataclass(frozen=True)
 class SolverStatus:
     state: str                      # "converged" | "max_iter" | "failed"
@@ -28,7 +41,8 @@ class SolverStatus:
     message: str = ""
     rank: tuple = ()                # numerical rank of the final design submatrix, per target
     n_columns: tuple = ()           # columns in that submatrix, per target
-    cond: tuple = ()                # 2-norm condition number, per target (inf if singular)
+    cond: tuple = ()                # cond(Θ_S) of the final design submatrix (not of G_S + αI);
+                                    # inf if singular
     near_threshold: tuple = ()      # (term index, target, value) within 10% of the threshold
     column_scale: tuple | None = None   # column norms when normalize_columns=True
     objective: tuple = ()           # per-iteration objective (SR3, Lasso duality gap)
@@ -107,10 +121,15 @@ def _normalize(theta, on: bool):
     return theta / norms, norms
 
 
-# Normal equations are used only when cond(G_S + alpha I) <= GRAM_COND_MAX, computed exactly
-# from the eigenvalues of the small Gram block; the expected relative error is then about
-# eps * GRAM_COND_MAX ~ 2e-10.  Anything worse (or rank deficient) is solved by the SVD of the
-# design submatrix itself (docs/plans/M3.md, results/reports/m3_a003_gram_gate.json).
+# A Gram block G_S = Θ_SᵀΘ_S is solved by Cholesky only when its eigenvalues certify
+#   (1) full rank: λmin >= RANK_CERT·λmax, i.e. cond(Θ_S) <= 1e4.  The computed eigenvalues
+#       carry absolute error ~(γ_N + k·eps)·λmax <= ~1e-10·λmax for N <= 1e6 (forming G plus
+#       eigvalsh), so λmin and cond(Θ_S) = sqrt(λmax/λmin) are known to <= ~1e-2 relative and a
+#       rank-deficient block can never pass (review M3-M-1); and
+#   (2) accuracy: cond(G_S + αI) <= GRAM_COND_MAX, so the ridge/LS solution error is
+#       ~ c·eps·cond(G_S + αI), c of order N (formation) in the worst case, typically O(1).
+# Every other block, and every underdetermined one, uses the SVD of Θ_S (explicit rcond).
+RANK_CERT = 1e-8
 GRAM_COND_MAX = 1e6
 
 
@@ -123,7 +142,7 @@ def _solve_block(theta, y, gram, cols, idx, alpha):
     if gram is not None and theta.shape[0] >= int(cols.sum()):
         g = gram[0][np.ix_(cols, cols)]
         lam = np.linalg.eigvalsh(g)
-        if lam[0] > 0 and (lam[-1] + alpha) <= GRAM_COND_MAX * (lam[0] + alpha):
+        if lam[0] >= RANK_CERT * lam[-1] > 0 and (lam[-1] + alpha) <= GRAM_COND_MAX * (lam[0] + alpha):
             from scipy.linalg import cho_factor, cho_solve
             c = cho_factor(g + alpha * np.eye(g.shape[0]), lower=True, check_finite=False)
             x = cho_solve(c, gram[1][np.ix_(cols, idx)], check_finite=False)
@@ -407,13 +426,15 @@ def _support_conditioning(x, support):
 
 
 def _lasso_cd(x, y, l1, w, max_iter, tol):
-    """Cyclic coordinate descent for ½||y - xw||² + l1||w||₁ (scikit-learn enet_coordinate_descent
-    with l2 = 0, cyclic selection). Returns (w, iterations, converged, final duality gap)."""
+    """Cyclic coordinate descent for ½||y - xw||² + l1||w||₁ (scikit-learn's cyclic
+    enet_coordinate_descent with l2 = 0, in its Gram form: q = xᵀr is updated in O(P) per
+    coordinate; attempt a005). The duality gap is evaluated on an exactly recomputed residual
+    with sklearn's stopping rule. Returns (w, iterations, converged, final duality gap)."""
     w = w.astype(np.float64).copy()
-    col_sq = np.einsum("ij,ij->j", x, x)
-    r = y - x @ w
-    d_w_tol = tol
-    tol = tol * float(y @ y)
+    g = x.T @ x
+    col_sq = np.diag(g).copy()
+    q = x.T @ (y - x @ w)
+    d_w_tol, tol = tol, tol * float(y @ y)
     gap = float("inf")
     for k in range(max_iter):
         w_max = d_w_max = 0.0
@@ -421,18 +442,17 @@ def _lasso_cd(x, y, l1, w, max_iter, tol):
             if col_sq[j] == 0.0:
                 continue
             wj = w[j]
-            xj = x[:, j]
-            if wj != 0.0:
-                r += wj * xj
-            tmp = float(xj @ r)
-            w[j] = np.sign(tmp) * max(abs(tmp) - l1, 0.0) / col_sq[j]
-            if w[j] != 0.0:
-                r -= w[j] * xj
-            d_w_max = max(d_w_max, abs(w[j] - wj))
-            w_max = max(w_max, abs(w[j]))
+            tmp = q[j] + col_sq[j] * wj
+            nj = np.sign(tmp) * max(abs(tmp) - l1, 0.0) / col_sq[j]
+            if nj != wj:
+                q -= (nj - wj) * g[:, j]
+                w[j] = nj
+            d_w_max = max(d_w_max, abs(nj - wj))
+            w_max = max(w_max, abs(nj))
         if w_max == 0.0 or d_w_max / w_max < d_w_tol or k == max_iter - 1:
-            xta = x.T @ r
-            dual = float(np.max(np.abs(xta))) if xta.size else 0.0
+            r = y - x @ w
+            q = x.T @ r                                  # re-synchronize with the exact residual
+            dual = float(np.max(np.abs(q))) if q.size else 0.0
             r2 = float(r @ r)
             if dual > l1:
                 const = l1 / dual
