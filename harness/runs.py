@@ -399,6 +399,23 @@ def resume(rdir: Path) -> int:
     return execute(rdir, attempt=attempt)
 
 
+def abandon(rdir: Path, reason: str) -> None:
+    """Close a run that cannot be resumed (e.g. code changed). Evidence is kept, not deleted."""
+    cfg = load_config(rdir)
+    st = read_status(rdir)
+    if st["state"] == "running":
+        raise RuntimeError("run is still running")
+    if st["state"] in ("completed", "completed_with_failures", "abandoned"):
+        raise RuntimeError(f"run already {st['state']}")
+    counts = summarize_counts(rdir)
+    write_manifest(rdir)
+    _write_status(rdir, "abandoned", attempt=st.get("attempt", 0), counts=counts, reason=reason)
+    events.append(config.GLOBAL_LOG, "run_end", run_id=cfg["run_id"], status="abandoned",
+                  attempt=st.get("attempt", 0), counts=counts, reason=reason,
+                  prior_state=st["state"],
+                  manifest_sha256=schemas.file_sha256(rdir / "manifest.json"))
+
+
 # ----------------------------------------------------------------------------- summaries
 def summarize_counts(rdir: Path) -> dict[str, int]:
     counts: dict[str, int] = {}

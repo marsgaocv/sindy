@@ -172,6 +172,12 @@ def cmd_resume(args) -> int:
     return rc
 
 
+def cmd_abandon(args) -> int:
+    runs.abandon(runs.find_run(args.run), args.reason)
+    print(f"abandoned {args.run}: {args.reason}")
+    return 0
+
+
 def _print_counts(rdir: Path) -> None:
     st = runs.read_status(rdir)
     print(f"{rdir.name}: {st['state']} {runs.summarize_counts(rdir)}")
@@ -320,6 +326,8 @@ def main(argv=None) -> int:
     s.set_defaults(f=cmd_bench)
     s = sub.add_parser("resume"); s.add_argument("--run", required=True)
     s.set_defaults(f=cmd_resume)
+    s = sub.add_parser("abandon"); s.add_argument("--run", required=True)
+    s.add_argument("--reason", required=True); s.set_defaults(f=cmd_abandon)
     s = sub.add_parser("compare"); s.add_argument("--base", required=True)
     s.add_argument("--candidate", required=True); s.set_defaults(f=cmd_compare)
     s = sub.add_parser("report"); s.add_argument("--run", required=True)

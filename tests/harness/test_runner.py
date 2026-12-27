@@ -148,3 +148,18 @@ def test_tampered_result_is_not_reused(h):
     assert r.returncode == 0
     execs = (d / "executions.log").read_text().split()
     assert execs.count(ends[0]["task_key"]) == 2, "hash mismatch must force a fresh execution"
+
+
+def test_code_identity_ignores_journal(tmp_path):
+    """F-0002: journal/ledger/results writes must not change code identity."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from harness import config
+    before = config.code_identity()
+    log = ROOT / "research" / "HYPOTHESES.md"  # tracked, non-code (journal itself is live)
+    original = log.read_bytes()
+    try:
+        log.write_bytes(original + b"\n")
+        assert config.code_identity() == before
+    finally:
+        log.write_bytes(original)

@@ -46,19 +46,26 @@ def _git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 
 
+# Paths whose content defines "the code" for task keys and resume checks. Journals, ledgers
+# and results are deliberately excluded: they change with every event (FAILURES.md F-0002).
+CODE_PATHS = ["harness", "src", "sindy-bench", "prototypes", "experiments", "tests", "h",
+              "pytest.ini", "pyproject.toml"]
+
+
 def code_identity() -> dict[str, Any]:
-    """Commit, tree and a hash of uncommitted changes, so dirty runs are distinguishable."""
+    """Commit plus a hash of uncommitted changes under CODE_PATHS."""
     head = _git("rev-parse", "--verify", "-q", "HEAD") or "no-commit"
-    diff = _git("diff", "HEAD") if head != "no-commit" else ""
-    untracked = _git("ls-files", "--others", "--exclude-standard")
+    paths = [p for p in CODE_PATHS if (ROOT / p).exists()]
+    diff = _git("diff", "HEAD", "--", *paths) if head != "no-commit" else ""
+    untracked = _git("ls-files", "--others", "--exclude-standard", "--", *paths)
     h = hashlib.sha256()
     h.update(diff.encode())
     for rel in sorted(untracked.splitlines()):
         p = ROOT / rel
-        if p.is_file() and not rel.startswith("results/"):
+        if p.is_file():
             h.update(rel.encode())
             h.update(p.read_bytes())
-    dirty = bool(diff or [u for u in untracked.splitlines() if not u.startswith("results/")])
+    dirty = bool(diff or untracked)
     return {"commit": head, "dirty": dirty, "dirty_hash": h.hexdigest()[:16] if dirty else None,
             "branch": _git("symbolic-ref", "--short", "-q", "HEAD") or "detached"}
 
