@@ -1,7 +1,26 @@
 # sindy (research repository)
 
-Status: **pre-package** (milestones M0–M2). No production `sindy` package exists yet.
+Status: **M3** — first production package `sindy` (NumPy/SciPy, float64; ODE path). M4+ not started.
 Governing plan: `MASTER_PLAN.md`. Agent rules: `AGENTS.md`. Milestone ledger: `research/PROGRESS.md`.
+
+## Package quick start
+Install: `pip install .` (dependencies: numpy>=2.0, scipy>=1.11 only). Full example:
+`examples/quickstart.py`.
+
+```python
+import sindy
+model = sindy.SINDy(library=sindy.Polynomial(degree=2),
+                    optimizer=sindy.STLSQ(threshold=0.05),
+                    differentiation=sindy.FiniteDifference(order=4)).fit(x, dt=0.01, feature_names=["x", "y"])
+model.print()                 # (x)' = -0.100 x +  2.000 y ...
+model.coefficients            # (P, D) array; model.terms / model.term_names label the rows
+print(model.summary())        # solver state, rank/cond per target, rows dropped, smoothing
+f = model.forecast([0.5, -1.0], steps=500)   # Forecast(t, states, status); failure → NaN rows + status
+sindy.save(model, "m.json"); m2 = sindy.load("m.json")
+```
+Other building blocks: `Fourier`, `Custom`, `lib1 + lib2`; `SR3` (l0/l1/l2), `Lasso`;
+`SmoothedFiniteDifference`; `simulate(rhs, x0, t, method=...)`. Unsupported features raise an error
+naming their FEATURE_MATRIX capability ID. A PySINDy-v2.1.0-shaped layer is in `sindy.compat.pysindy`.
 
 ## Runner (plan §3 runner contract → actual commands)
 `./h` runs `python -m harness` inside the `sindy-dev` conda env.
