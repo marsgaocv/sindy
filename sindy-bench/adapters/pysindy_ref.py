@@ -161,5 +161,94 @@ def run_case(inp):
             "artifacts": {"output": spec["output_path"]}}
 
 
+def _timeit(fn, warm=2, reps=7):
+    for _ in range(warm):
+        fn()
+    ts = []
+    for _ in range(reps):
+        t0 = time.perf_counter()
+        out = fn()
+        ts.append(time.perf_counter() - t0)
+    q = np.percentile(ts, [25, 50, 75])
+    return out, float(q[1]), float(q[2] - q[0])
+
+
+def run_pilot(inp):
+    """Same pilot cells/data as prototypes/backend_pilot (data.py), timed on PySINDy 2.1.0.
+    Independent batches are a Python loop of separate fits (PySINDy has no batched-independent
+    mode); rollout uses SINDy.simulate with RK45-free fixed grid via solve_ivp(LSODA)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "prototypes" / "backend_pilot"))
+    import data  # noqa: PLC0415
+    c = inp["case"]
+    p = c["params"]["cells"][c["grid"]["cell"]]
+    wl = p["workload"]
+    m, t = {}, {}
+    warnings.simplefilter("ignore")
+    if wl == "fit":
+        tt, X = data.make(p["system"], p["B"], p["T"], p["D"], p["dt"], c["seed"])
+        dt = float(tt[1] - tt[0])
+
+        def fit_all():
+            out = []
+            for b in range(X.shape[0]):
+                mdl = ps.SINDy(feature_library=ps.PolynomialLibrary(degree=p["degree"]),
+                               optimizer=ps.STLSQ(threshold=p["threshold"], alpha=0.05),
+                               differentiation_method=ps.FiniteDifference(order=2, axis=-2))
+                mdl.fit(X[b], t=dt)
+                out.append(mdl.coefficients().T)
+            return np.stack(out)
+        Xi, med, iqr = _timeit(fit_all, *((2, 7) if p["B"] <= 32 else (1, 3)))
+        t.update(fit_s=med, fit_iqr_s=iqr)
+        Path(inp["artifact_dir"]).mkdir(parents=True, exist_ok=True)
+        np.savez(Path(inp["artifact_dir"]) / "xi.npz", Xi=Xi)
+        m.update(B=p["B"], P=int(Xi.shape[1]))
+    elif wl == "pde":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from sindy_bench import systems  # noqa: PLC0415
+        d = systems.generate("burgers_small", c["seed"],
+                             {"nx": p["nx"], "nx_fine": max(512, p["nx"]), "n_steps": p["nt"],
+                              "dt": 10.0 / (p["nt"] - 1), "n_train": 1, "n_valid": 1,
+                              "n_test": 2})
+        U = np.ascontiguousarray(np.swapaxes(d["clean_train"][0], 0, 1))
+        x, tt = d["x_grid"], d["t"]
+
+        def fit_pde():
+            lib = ps.PDELibrary(function_library=ps.PolynomialLibrary(degree=2,
+                                                                      include_bias=False),
+                                derivative_order=2, spatial_grid=x, include_bias=True,
+                                is_uniform=True)
+            mdl = ps.SINDy(feature_library=lib, optimizer=ps.STLSQ(threshold=p["threshold"],
+                                                                   alpha=1e-5),
+                           differentiation_method=ps.FiniteDifference(order=2, axis=-2))
+            mdl.fit(U, t=float(tt[1] - tt[0]))
+            return np.asarray(mdl.coefficients())[0]
+        xi, med, iqr = _timeit(fit_pde)
+        t.update(fit_s=med, fit_iqr_s=iqr)
+        m.update(nx=p["nx"], nt=p["nt"], coef_u_ux=float(xi[5]), coef_uxx=float(xi[4]),
+                 exact_recovery=float(set(np.nonzero(xi)[0]) == {4, 5}))
+    elif wl == "rollout":
+        if p["B"] > 1:
+            raise NotImplementedError("PySINDy simulate has no batched rollout")
+        tt, X = data.make("lorenz", 1, 2048, 3, 0.002, c["seed"])
+        mdl = ps.SINDy(optimizer=ps.STLSQ(threshold=0.1),
+                       differentiation_method=ps.FiniteDifference(order=2, axis=-2))
+        mdl.fit(X[0], t=0.002)
+        tf = np.arange(p["steps"] + 1) * p["dt"]
+        _, med, iqr = _timeit(lambda: mdl.simulate(X[0, 0], tf, integrator="solve_ivp",
+                                                   integrator_kws={"method": "LSODA",
+                                                                   "rtol": 1e-10,
+                                                                   "atol": 1e-10}))
+        t.update(rollout_s=med, rollout_iqr_s=iqr)
+    else:
+        raise NotImplementedError(wl)
+    import resource  # noqa: PLC0415
+    m["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+    return {"metrics": m, "timings": t}
+
+
+def _dispatch(inp):
+    return run_pilot(inp) if inp["case"]["system"] == "pilot" else run_case(inp)
+
+
 if __name__ == "__main__":
-    main(run_case, modules=["pysindy", "numpy", "scipy", "sklearn"])
+    main(_dispatch, modules=["pysindy", "numpy", "scipy", "sklearn"])
