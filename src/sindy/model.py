@@ -699,6 +699,8 @@ class SINDy(_Model):
             hold = bool(ufs) and any(getattr(f, "kind", None) == "zoh" for f in ufs)
             if hold:
                 _warn_off_grid(ufs, t)
+                ufs = [_ctl.held_on(f, t) if getattr(f, "kind", None) == "zoh" else f
+                       for f in ufs]
             out = rk4_batch(self._batch_rhs(coefs, ufs), x0m, t, max_abs, left_end=hold)
         else:
             fs = [self._one(x0m[i], coefs[i], t, us[i], True, **kw) for i in range(m)]
@@ -723,6 +725,7 @@ class SINDy(_Model):
         else:
             if zoh:
                 _warn_off_grid([uf], t)
+                uf = _ctl.held_on(uf, t)
             out = simulate(self._rhs_for(coef, uf), x0, t, method=method, rtol=rtol, atol=atol,
                            max_abs=max_abs, left_end=zoh, **solver_options)
         if include_initial:
@@ -743,7 +746,7 @@ class SINDy(_Model):
         xg[0] = x0
         nfev, msg, n_ok = 0, "", grid.size
         for k in range(grid.size - 1):
-            uk = uf(grid[k])
+            uk = uf(0.5 * (grid[k] + grid[k + 1]))     # interior value (review M4 N-R3)
             seg = simulate(self._rhs_for(coef, lambda _t, uk=uk: uk), xg[k], grid[k:k + 2],
                            method=method, rtol=rtol, atol=atol, max_abs=max_abs,
                            **solver_options)

@@ -328,3 +328,23 @@ def test_nr2_n3_iterate_counts_evaluations_per_member():
                          10, max_abs=100.0)
     assert st[0].n_valid == 7 and not st[0].ok     # 2^7 = 128 > 100 at step 7
     assert st[0].nfev == 7 and st[1].nfev == 10 and st[1].ok
+
+
+@pytest.mark.cap("CTL-05")
+@pytest.mark.parametrize("method", ["LSODA", "RK45", "DOP853", "rk4"])
+@pytest.mark.parametrize("shift", [0.0, 1e-14, -1e-14])
+def test_nr3_zoh_knots_within_rounding_of_grid(method, shift):
+    """N-R3: knots that equal forecast times only up to rounding (cumsum vs linspace, or a
+    few ulps either side) must not make an interval read the previous sample."""
+    m = _integrator_model()
+    tf = np.linspace(0, 2, 41)
+    tk = np.r_[0.0, np.cumsum(np.full(40, 0.05))] + shift
+    tk[0] = 0.0
+    uv = np.sign(np.sin(5 * tk))[:, None] + 0.3
+    exact = np.r_[0.0, np.cumsum(uv[:-1, 0] * np.diff(tf))] + 1.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")            # within rounding counts as on the grid
+        f = m.forecast(np.array([1.0]), t=tf, u=sindy.interpolate_control(tk, uv, "zoh"),
+                       method=method, include_initial=True)
+    assert f.status.ok
+    np.testing.assert_allclose(f.states[:, 0], exact, atol=1e-8)

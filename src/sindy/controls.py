@@ -85,6 +85,20 @@ def jumps_inside(f, t):
     return k[near > tol]
 
 
+def held_on(f, t):
+    """A zero-order-hold control f as seen by a solver stepping on grid t: on [t_k, t_k+1) it
+    returns f at the interval midpoint, so sample times within rounding of a grid point cannot
+    make a stage read the previous sample (review M4 N-R3)."""
+    t = np.asarray(t, dtype=np.float64)
+    mid = 0.5 * (t[:-1] + t[1:])
+
+    def g(tt):
+        k = min(max(int(np.searchsorted(t, tt, side="right")) - 1, 0), t.size - 2)
+        return f(mid[k])
+    g.kind, g.knots, g.n_inputs = "zoh", getattr(f, "knots", None), getattr(f, "n_inputs", None)
+    return g
+
+
 def as_function(u, n_u: int, t=None, kind: str = "linear"):
     """Normalize a forecast control to a checked callable u(t) -> (n_u,).
 
