@@ -1,26 +1,26 @@
-"""Count FEATURE_MATRIX.md rows by plan class, disposition and priority, and run consistency checks."""
-import re, sys, collections
-path = sys.argv[1]
-rows, prs = [], []
-for line in open(path):
-    if not line.startswith("| "): continue
-    cells = [c.strip() for c in line.strip().strip("|").split("|")]
-    if not re.match(r"^[A-Z]{2,3}-M?\d+$", cells[0]): continue
-    (prs if cells[0].startswith("PR-") else rows).append(cells)
-ids = [r[0] for r in rows] + [r[0] for r in prs]
-print("upstream rows", len(rows), "PR rows", len(prs), "dups", [i for i, c in collections.Counter(ids).items() if c > 1])
-bad = [r[0] for r in rows if len(r) != 9] + [r[0] for r in prs if len(r) != 7]
-print("bad column counts", bad)
-cls = lambda s: s.split("(")[0].strip()
-ismain = lambda r: "-M" in r[0]
-for name, idx in (("CLASS", 5), ("DISP", 6), ("PRIO", 7)):
-    c = collections.Counter((cls(r[idx]) if idx == 5 else r[idx], "main" if ismain(r) else "v210") for r in rows)
-    print(name)
-    for k in sorted({k for k, _ in c}):
-        print(f"  {k}: v210={c[(k,'v210')]} main={c[(k,'main')]} tot={c[(k,'v210')]+c[(k,'main')]}")
-print("areas", dict(collections.Counter(r[0].split("-")[0] for r in rows)))
-print("PR prio", dict(collections.Counter(r[6] for r in prs)))
-for r in rows:
-    if cls(r[5]) in ("Core", "SciPath") and not r[6].startswith("native"): print("REQUIRED-nonnative", r[0], r[6])
-    if r[6] == "omit-with-reason" and cls(r[5]) in ("Core", "SciPath"): print("REQUIRED-omitted", r[0])
-    if r[6] == "deferred" and cls(r[5]) != "Deferred": print("DEFERRED-misuse", r[0])
+"""Count capability rows and run the FEATURE_MATRIX section 16 consistency checks.
+
+Superseded counters (FM-v1 count.py, FM-v1.1 count_v11.py) parsed the hand-written matrix. The rows are now
+curated in research/upstream/capability_rows.jsonl and the checks live in inventory.py (matrix_checks), which
+every regeneration runs. This wrapper runs the same checks without the upstream clone:
+
+    python research/upstream/count.py            # exit 1 on any violation or render drift
+"""
+import importlib.util
+import sys
+from pathlib import Path
+
+UP = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("inventory", UP / "inventory.py")
+inv = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(inv)
+rows, prs = inv.load_capability_rows(UP / "capability_rows.jsonl")
+text = (UP.parents[1] / "FEATURE_MATRIX.md").read_text()
+new, _, problems = inv.render_matrix(text, rows, prs)
+problems += inv.matrix_checks(rows, prs, new)
+if new != text:
+    problems.append("FEATURE_MATRIX.md differs from the render of capability_rows.jsonl (run inventory.py)")
+print("\n".join(inv.render_counts_block(rows, prs)))
+for p in problems:
+    print("PROBLEM:", p)
+sys.exit(1 if problems else 0)

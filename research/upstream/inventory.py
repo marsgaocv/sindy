@@ -6,19 +6,24 @@ Regenerate every machine-readable inventory in ``research/upstream/`` with one c
     python research/upstream/inventory.py --upstream /home/mars/sindy_upstream/pysindy \
         --ref v2.1.0 --out research/upstream/
 
-Inputs (all read-only):
+Inputs (read-only unless stated):
   * the upstream full clone (``git`` read-only commands only; nothing is written inside it),
   * the reference interpreter (``--ref-python``, default the ``sindy-ref`` conda env) for the
     runtime API cross-check and for ``pytest --collect-only`` on a disposable copy of the tests,
-  * ``FEATURE_MATRIX.md`` (capability rows and their stable IDs),
-  * ``results/reference/*.xml`` (saved junit outcomes of the upstream suite runs),
+  * ``research/upstream/capability_rows.jsonl``: the curated source of every capability row (cells verbatim),
+  * ``research/upstream/test_link_overrides.jsonl``: committed manual test -> capability link corrections,
+  * ``research/upstream/github/``: a saved read-only GitHub issue/PR snapshot (``github_fetch.py``),
+  * ``envs/sindy-ref.txt`` (reference env lock), ``results/reference/*.xml`` (saved junit outcomes),
   * ``docs/reference/audit/tests_examples_history.md`` (curated historical fixes).
 
-Outputs: files.jsonl, api.jsonl, capabilities.jsonl, tests.jsonl, examples.jsonl,
-regressions.jsonl, release_deltas.jsonl, release_deltas.md, reference.lock.json, ACCOUNTING.md.
+Outputs: files.jsonl, api.jsonl, capabilities.jsonl, tests.jsonl, examples.jsonl, regressions.jsonl,
+release_deltas.jsonl, github_issues.jsonl, release_deltas.md, release_notes/*.txt, reference.lock.json,
+ACCOUNTING.md, and ``FEATURE_MATRIX.md`` (rendered in place: every capability row table and the section 16
+count tables between ``<!-- BEGIN/END GENERATED -->`` markers; the prose is curated by hand). The section 16
+consistency checks run on every regeneration and fail it (exit 2) on any violation.
 Every output is sorted and contains no wall-clock timestamps, so two runs on the same inputs
 produce byte-identical files. Uses only the standard library (plus the reference interpreter in
-a subprocess). No network access is used.
+a subprocess). No network access is used; the GitHub snapshot is fetched separately by github_fetch.py.
 """
 from __future__ import annotations
 
@@ -58,8 +63,9 @@ DISPOSITION_MAP = {  # FEATURE_MATRIX vocabulary -> MASTER_PLAN 4.1 B vocabulary
 }
 PLAN_DISPOSITIONS = ("native", "compatibility adapter", "benchmark-only", "deferred",
                      "intentionally omitted")
-REPLAY = ("unchanged replay via import bridge", "adapted assertion", "intentional exclusion",
-          "reference-only")
+REPLAY = ("unchanged replay via import bridge", "adapted (module shim)", "adapted assertion", "skip-preserved",
+          "intentional exclusion", "reference-only")
+REPLAY_SHIM, REPLAY_ADAPT, REPLAY_SKIP, REPLAY_EXCL, REPLAY_REF = REPLAY[1:]
 FILE_ROLES = ("source", "test", "notebook", "example", "doc", "fixture/data", "config/ci", "other")
 PUBLIC_DUNDERS = {"__init__", "__call__", "__add__", "__mul__", "__rmul__"}
 # Evidence codes of the FEATURE_MATRIX legend -> example paths in the v2.1.0 tree.
@@ -165,20 +171,195 @@ def strip_md(s: str) -> str:
     return re.sub(r"\s+", " ", s.replace("**", "")).strip()
 
 
-# --------------------------------------------------------------------------- FEATURE_MATRIX
-def parse_matrix(path: Path):
-    rows, prs, section = [], [], None
-    for lineno, line in enumerate(open(path), 1):
-        if line.startswith("## "):
-            section = line[3:].strip()
-        if not line.startswith("| "):
-            continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if not re.match(r"^[A-Z]{2,3}-M?\d+$", cells[0]):
-            continue
-        rec = {"id": cells[0], "cells": cells, "section": section, "line": lineno}
-        (prs if cells[0].startswith("PR-") else rows).append(rec)
+# --------------------------------------------------------------------------- capability rows -> FEATURE_MATRIX
+# The curated, machine-readable source of every capability row is research/upstream/capability_rows.jsonl
+# (one record per row, file order = matrix order, cells verbatim). FEATURE_MATRIX.md row tables and the
+# section 16 count tables are rendered from it between explicit markers; all other matrix prose is curated
+# by hand. MASTER_PLAN 4.1 B: "Generate FEATURE_MATRIX.md at the project root from these records".
+UP_COLS = (("id", "ID"), ("capability", "Upstream capability"), ("location", "Upstream location"),
+           ("evidence", "Upstream evidence of use"), ("issues", "Known upstream issues"),
+           ("plan_class", "Plan class"), ("disposition", "Proposed disposition"), ("priority", "Priority"),
+           ("rationale", "Rationale"))
+PR_COLS = (("id", "ID"), ("requirement", "Requirement"), ("plan_reference", "Plan reference"),
+           ("closest_upstream", "Closest upstream (row)"), ("plan_class", "Plan class"), ("target", "Target"),
+           ("priority", "Priority"))
+HEADER_OVERRIDES = {"1": {"capability": "Upstream capability (symbol + key args)"}}
+ROW_ID_RE = re.compile(r"^(?:[A-Z]{2,3})-M?\d+$")
+MARK_RE = re.compile(r"^<!-- BEGIN GENERATED: (rows|counts) section=(\d+) .*-->$")
+MARK_NOTE = "(inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand)"
+PLAN_CLASS_NAMES = (("Core", "Required core"), ("SciPath", "Required scientific path"),
+                    ("Evaluate", "Evaluate for native inclusion"), ("Compat", "Compatibility"),
+                    ("Deferred", "Deferred"))
+MATRIX_DISPOSITIONS = ("native-M3", "native-M4", "native-M5", "native-M6", "compat-shim",
+                       "benchmark-adapter-only", "deferred", "omit-with-reason")
+PRIORITY_NAMES = (("P1", "P1 (M3 minimal ODE path)"), ("P2", "P2 (M4–M6 required)"),
+                  ("P3", "P3 (evaluate or later)"), ("P4", "P4 (omit or deferred)"))
+
+
+def plan_class_of(cell: str) -> str:
+    return cell.split("(")[0].strip()
+
+
+def load_capability_rows(path: Path):
+    """Read capability_rows.jsonl -> (upstream rows, PR rows) as {id, cells, section, record, source_line}."""
+    rows, prs = [], []
+    for n, line in enumerate(open(path), 1):
+        rec = json.loads(line)
+        cols = PR_COLS if rec["table"] == "plan-requirement" else UP_COLS
+        r = {"id": rec["id"], "cells": [rec[k] for k, _ in cols], "section": rec["section"], "record": rec,
+             "source_line": n, "line": None}
+        (prs if rec["table"] == "plan-requirement" else rows).append(r)
     return rows, prs
+
+
+def section_key(section: str) -> str:
+    return section.split(".")[0].strip()
+
+
+def render_row(cells):
+    return "| " + " | ".join(cells) + " |"
+
+
+def render_rows_block(key, rows, prs):
+    recs = [r for r in rows + prs if section_key(r["section"]) == key]
+    cols = PR_COLS if any(r["id"].startswith("PR-") for r in recs) else UP_COLS
+    head = [HEADER_OVERRIDES.get(key, {}).get(k, h) for k, h in cols]
+    return [render_row(head), "|" + "---|" * len(cols)] + [render_row(r["cells"]) for r in recs]
+
+
+def render_counts_block(rows, prs):
+    def is_main(r):
+        return "-M" in r["id"]
+
+    def table(title, first, pairs, getter):
+        L = [f"**{title}**", "", f"| {first} | v2.1.0 | main-only | Total |", "|---|---:|---:|---:|"]
+        for key, label in pairs:
+            v = sum(1 for r in rows if getter(r) == key and not is_main(r))
+            m = sum(1 for r in rows if getter(r) == key and is_main(r))
+            L.append(f"| {label} | {v} | {m} | {v + m} |")
+        return L
+
+    nv, nm = sum(1 for r in rows if not is_main(r)), sum(1 for r in rows if is_main(r))
+    total = [f"| **Total** | **{nv}** | **{nm}** | **{nv + nm}** |"]
+    L = table("By plan class", "Plan class", PLAN_CLASS_NAMES, lambda r: plan_class_of(r["cells"][5])) + total
+    L += [""] + table("By proposed disposition", "Disposition", [(d, d) for d in MATRIX_DISPOSITIONS],
+                      lambda r: r["cells"][6]) + total
+    nat = sum(1 for r in rows if r["cells"][6].startswith("native"))
+    L += ["", f"Native total: {nat} rows ({100.0 * nat / len(rows):.1f}%).", ""]
+    L += table("By priority", "Priority", PRIORITY_NAMES, lambda r: r["cells"][7])
+    pc = collections.Counter(r["cells"][6] for r in prs)
+    L += ["", f"**Plan-requirement rows**: {prs[0]['id']}..{prs[-1]['id']} ({len(prs)} rows, not in the upstream "
+              "denominator) are " + ", ".join(f"{p} {pc.get(p, 0)}" for p, _ in PRIORITY_NAMES) + ".", ""]
+    areas = collections.Counter(r["id"].split("-")[0] for r in rows)
+    order = list(dict.fromkeys(r["id"].split("-")[0] for r in rows))
+    L.append("**By area (upstream rows)**: " + " · ".join(f"{a} {areas[a]}" for a in order) + ".")
+    return L
+
+
+def render_matrix(text: str, rows, prs):
+    """Replace every generated block of FEATURE_MATRIX.md. Returns (new text, {row id: line}, problems)."""
+    lines = text.split("\n")
+    out, problems, seen, i = [], [], [], 0
+    while i < len(lines):
+        m = MARK_RE.match(lines[i])
+        if not m:
+            out.append(lines[i])
+            i += 1
+            continue
+        kind, key = m.groups()
+        end = f"<!-- END GENERATED: {kind} section={key} -->"
+        try:
+            j = lines.index(end, i + 1)
+        except ValueError:
+            problems.append(f"unterminated generated block {kind} section={key}")
+            out.append(lines[i])
+            i += 1
+            continue
+        seen.append((kind, key))
+        out.append(f"<!-- BEGIN GENERATED: {kind} section={key} {MARK_NOTE} -->")
+        out += render_rows_block(key, rows, prs) if kind == "rows" else render_counts_block(rows, prs)
+        out.append(end)
+        i = j + 1
+    keys = {section_key(r["section"]) for r in rows + prs}
+    row_blocks = [k for kind, k in seen if kind == "rows"]
+    for k in sorted(keys - set(row_blocks), key=int):
+        problems.append(f"rows of section {k} have no generated block in FEATURE_MATRIX.md")
+    for k in sorted({k for k in row_blocks if row_blocks.count(k) > 1}):
+        problems.append(f"section {k} has more than one generated rows block")
+    if ("counts", "16") not in seen:
+        problems.append("no generated counts block for section 16")
+    new = "\n".join(out)
+    where = {}
+    for n, l in enumerate(new.split("\n"), 1):
+        if l.startswith("| "):
+            c = l[2:].split(" | ", 1)[0]
+            if ROW_ID_RE.match(c):
+                where.setdefault(c, n)
+    return new, where, problems
+
+
+def _ids_in(text):
+    return set(re.findall(r"\b(?:[A-Z]{2,3})-M?\d+\b", text))
+
+
+def matrix_checks(rows, prs, text):
+    """Section 16 consistency checks (formerly the session-only count_v11.py). Returns a list of problems."""
+    P = []
+    ids = [r["id"] for r in rows + prs]
+    dup = sorted(i for i, c in collections.Counter(ids).items() if c > 1)
+    if dup:
+        P.append(f"duplicate row IDs: {dup}")
+    for r in rows + prs:
+        n = len(PR_COLS if r["id"].startswith("PR-") else UP_COLS)
+        if len(r["cells"]) != n or any(not c for c in r["cells"]) or any("|" in c for c in r["cells"]):
+            P.append(f"{r['id']}: malformed cells (need {n} non-empty cells without '|')")
+        if not ROW_ID_RE.match(r["id"]):
+            P.append(f"{r['id']}: bad ID")
+        if r["id"].startswith("PR-") != (r["record"]["table"] == "plan-requirement"):
+            P.append(f"{r['id']}: table kind does not match ID prefix")
+    classes = {k for k, _ in PLAN_CLASS_NAMES}
+    for r in rows:
+        c = r["cells"]
+        cls, disp, prio = plan_class_of(c[5]), c[6], c[7]
+        if cls not in classes:
+            P.append(f"{r['id']}: unknown plan class {c[5]!r}")
+        if disp not in MATRIX_DISPOSITIONS:
+            P.append(f"{r['id']}: unknown disposition {disp!r}")
+        if prio not in {p for p, _ in PRIORITY_NAMES}:
+            P.append(f"{r['id']}: unknown priority {prio!r}")
+    for r in rows + prs:
+        pr = r["id"].startswith("PR-")
+        cls = plan_class_of(r["cells"][4] if pr else r["cells"][5])
+        disp = r["cells"][5] if pr else r["cells"][6]
+        required = bool({"Core", "SciPath"} & set(cls.split("/")))
+        if required and (disp.startswith("omit") or disp.startswith("deferred")):
+            P.append(f"{r['id']}: Required-core/scientific-path row is {disp}")
+        if disp.startswith("deferred") and cls != "Deferred":
+            P.append(f"{r['id']}: 'deferred' used on a {cls}-class row")
+        if not pr and disp in ("omit-with-reason", "deferred") and not r["cells"][8]:
+            P.append(f"{r['id']}: {disp} without a rationale")
+    # The curated section 16 prose names row sets; they must match the data.
+    expect = {
+        "deferred": ({r["id"] for r in rows if r["cells"][6] == "deferred"} |
+                     {r["id"] for r in prs if r["cells"][5].startswith("deferred")},
+                     r"^- \*\*`deferred` is used only on Deferred-class rows\*\*: (.*)$"),
+        "non-native required": ({r["id"] for r in rows if plan_class_of(r["cells"][5]) in ("Core", "SciPath")
+                                 and not r["cells"][6].startswith("native")},
+                                r"^- \w+ Required-class rows are not native, each deliberately: (.*?)\. "),
+        "compat-shim": ({r["id"] for r in rows if r["cells"][6] == "compat-shim"}, r"^- `compat-shim` rows: (.*)$"),
+    }
+    for name, (want, pat) in expect.items():
+        m = re.search(pat, text, re.M)
+        if not m:
+            P.append(f"section 16 bullet for {name} rows not found")
+        elif _ids_in(m.group(1)) != want:
+            P.append(f"section 16 bullet for {name} rows lists {sorted(_ids_in(m.group(1)))}, data has {sorted(want)}")
+    m = re.search(r"The denominator is every upstream row \(sections 1–14\): \*\*(\d+)\*\* rows, of which "
+                  r"\*\*(\d+)\*\* are in v2\.1\.0 and \*\*(\d+)\*\* are main-only", text)
+    nm = sum(1 for r in rows if "-M" in r["id"])
+    if not m or tuple(map(int, m.groups())) != (len(rows), len(rows) - nm, nm):
+        P.append("section 16 denominator sentence does not match the row counts")
+    return P
 
 
 def backtick_segments(text: str):
@@ -1235,6 +1416,8 @@ def scan_test_sources(git, ref):
         priv_imports = sorted({f"{n.module}.{a.name}" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)
                                and (n.module or "").startswith("pysindy") for a in n.names if a.name.startswith("_")})
         mods[p] = {"optional_imports": sorted(imports & set(OPTIONAL_DEPS)), "private_imports": priv_imports,
+                   "local_defs": sorted(n.name for n in tree.body if isinstance(
+                       n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))),
                    "module_skip": any(isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "pytestmark"
                                                                          for t in n.targets) for n in tree.body)}
         for n in tree.body:
@@ -1256,9 +1439,116 @@ def scan_test_sources(git, ref):
                 funcs[(p, n.name)] = {"line": min([d.lineno for d in n.decorator_list] or [n.lineno]),
                                       "def_line": n.lineno, "end": n.end_lineno, "markers": markers,
                                       "idents": idents, "deco_idents": deco_idents, "param_specs": specs,
-                                      "source": seg, "decorators": decos,
+                                      "source": seg, "decorators": decos, "args": [a.arg for a in n.args.args],
                                       "name_words": set(n.name.split("_")[1:])}
     return funcs, mods
+
+
+# Third-party packages that upstream tests import but that the candidate environment (NumPy/SciPy, plus
+# generic test tooling: pytest, hypothesis, scikit-learn, nbformat/nbconvert/ipykernel) does not provide.
+HEAVY_EXTRAS = {"jax": "JAX (SBR/numpyro backend)", "numpyro": "numpyro (SBR)", "cvxpy": "cvxpy (constrained solvers)",
+                "gurobipy": "Gurobi (MIOSR, restricted licence)", "derivative": "derivative (SINDyDerivative backend)",
+                "deeptime": "deeptime"}
+CAP_OK = ("native", "compatibility adapter")
+
+
+def resolve_pysindy_symbol(dotted, api_by_id):
+    """Map an imported pysindy dotted name to (api id or None, capability ids)."""
+    for key in (f"EXP:{dotted}", f"API:{dotted}"):
+        a = api_by_id.get(key)
+        if a:
+            return a["id"], list(a.get("capability_ids") or [])
+    return None, []
+
+
+def module_feasibility(git, ref, api_by_id, caps_by_id):
+    """Module-level feasibility of replaying each upstream test module against a candidate (review M-1).
+
+    For every ``test/**.py`` (including ``conftest.py``) list each module-level import (also inside
+    module-level ``try``/``if``) with its disposition. An import *blocks* unchanged replay when it is a
+    private upstream symbol, a pysindy symbol none of whose capability rows is native or
+    compatibility-adapter (omitted, deferred, benchmark-only), an unresolved pysindy symbol, or a heavy
+    third-party extra outside the candidate environment. Also records pytest fixtures defined in each
+    module, the names they use, and which fixtures are blocked (transitively through fixture arguments).
+    """
+    out = {}
+    for e in git.ls_tree(ref):
+        p = e["path"]
+        if not (p.startswith("test/") and p.endswith(".py")):
+            continue
+        tree = ast.parse(git.show(ref, p))
+        imports = []
+        for node, cond in _top_level_nodes(tree.body):
+            if isinstance(node, ast.ImportFrom) and not node.level:
+                base = node.module or ""
+                for a in node.names:
+                    imports.append((base, a.name, a.asname or a.name, node.lineno, cond))
+            elif isinstance(node, ast.Import):
+                for a in node.names:
+                    imports.append((a.name, None, a.asname or a.name.split(".")[0], node.lineno, cond))
+        recs = []
+        for base, name, bound, line, cond in imports:
+            root = base.split(".")[0]
+            dotted = f"{base}.{name}" if name else base
+            r = {"import": dotted, "bound_name": bound, "line": line, "conditional": cond, "blocking": False,
+                 "reason": None, "api_id": None, "capability_ids": []}
+            if root == "pysindy":
+                if dotted in ("pysindy",):
+                    r["reason"] = "package namespace (import bridge)"
+                elif is_private_path(dotted):
+                    r.update(blocking=True, reason="private upstream symbol")
+                else:
+                    aid, cids = resolve_pysindy_symbol(dotted, api_by_id)
+                    disp = sorted({caps_by_id[c]["disposition"] for c in cids if c in caps_by_id})
+                    r.update(api_id=aid, capability_ids=sorted(cids))
+                    if aid is None:
+                        r.update(blocking=True, reason="unresolved pysindy symbol")
+                    elif not set(disp) & set(CAP_OK):
+                        r.update(blocking=True, reason="capability " + ",".join(sorted(cids)) + " is " +
+                                 "/".join(disp or ["unmapped"]))
+                    else:
+                        r["reason"] = "available through the import bridge (" + "/".join(disp) + ")"
+            elif root in HEAVY_EXTRAS:
+                r.update(blocking=True, reason=f"heavy extra outside the candidate environment: {HEAVY_EXTRAS[root]}")
+            else:
+                r["reason"] = "standard library or test tooling"
+            recs.append(r)
+        blocked_names = {r["bound_name"] for r in recs if r["blocking"]}
+        # module-level statements (other than defs/imports) that use a blocked name run at import time
+        import_time = sorted({n for node in tree.body if not isinstance(
+            node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Import, ast.ImportFrom))
+            for n in _idents(node) if n in blocked_names})
+        fixtures = {}
+        for n in tree.body:
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
+                    re.fullmatch(r"(pytest\.)?fixture", ast.unparse(d.func if isinstance(d, ast.Call) else d))
+                    for d in n.decorator_list):
+                body = set()
+                for stmt in n.body:
+                    body |= _idents(stmt)
+                deco = set()
+                for d in n.decorator_list:
+                    deco |= _idents(d)  # params=["fixture_name", ...] + request.getfixturevalue
+                fixtures[n.name] = {"args": [a.arg for a in n.args.args] + sorted(deco),
+                                    "uses": sorted(body & blocked_names),
+                                    "line": n.lineno}
+        out[p] = {"imports": recs, "blocking": [f"{r['import']} ({r['reason']})" for r in recs if r["blocking"]],
+                  "blocked_names": sorted(blocked_names), "import_time_uses": import_time, "fixtures": fixtures}
+    # fixture blocking closure: module fixtures may request conftest fixtures and vice versa
+    conf = out.get("test/conftest.py", {"fixtures": {}})
+    for p, m in out.items():
+        visible = {**conf["fixtures"], **m["fixtures"]}
+        why = {k: [f"uses {u}" for u in v["uses"]] for k, v in visible.items() if v["uses"]}
+        changed = True
+        while changed:
+            changed = False
+            for k, v in visible.items():
+                if k not in why and any(a in why for a in v["args"]):
+                    why[k] = [f"requests blocked fixture {a}" for a in v["args"] if a in why]
+                    changed = True
+        m["visible_fixtures"] = sorted(visible)
+        m["blocked_fixtures"] = {k: why[k] for k in sorted(why)}
+    return out
 
 
 # Rows that tests use incidentally (data generators, the array container). They are primary only
@@ -1313,7 +1603,21 @@ def score_rows(idents, row_index, api_names, area_pref=(), exclude_main=True, pr
     return scores
 
 
-def build_tests(git, ref, ref_python, scratch, results_dir, rows, row_index, caps_by_id, api_names, examples_by_test):
+def load_link_overrides(path: Path):
+    """Committed manual corrections of heuristic test -> capability links (review m-1)."""
+    if not path.exists():
+        return []
+    return [json.loads(l) for l in open(path) if l.strip()]
+
+
+def _override_for(nid, overrides):
+    hits = [o for o in overrides if nid == o["match"] or ("[" not in o["match"] and nid.split("[")[0] == o["match"])
+            or (o.get("match_regex") and re.fullmatch(o["match_regex"], nid))]
+    return hits[0] if hits else None
+
+
+def build_tests(git, ref, ref_python, scratch, results_dir, rows, row_index, caps_by_id, api_names, examples_by_test,
+                feas, overrides):
     ids, collect_meta = collect_tests(git, ref, ref_python, scratch)
     funcs, tmods = scan_test_sources(git, ref)
     default_xml = results_dir / "upstream-tests-20261226-162126.xml"
@@ -1323,6 +1627,7 @@ def build_tests(git, ref, ref_python, scratch, results_dir, rows, row_index, cap
     recs = []
     collected_keys = set()
     funcs_with_cases = collections.Counter()
+    used_overrides = set()
     # rows citing a test location
     row_test_locs = collections.defaultdict(list)
     for rid, ri in row_index.items():
@@ -1349,15 +1654,26 @@ def build_tests(git, ref, ref_python, scratch, results_dir, rows, row_index, cap
         for a, b, rid in row_test_locs.get(path, []):
             if f and a <= f["end"] and b >= f["line"]:
                 links[rid] = "matrix-cites-test-location"
+        idents, prefer = set(), set()
+        if f:
+            ptoks = [t for t in re.split(r"[-_\[\], ]+", param or "") if t]
+            prefer = {t for t in ptoks if t in api_names} | \
+                     {re.sub(r"\d+$", "", t) for t in ptoks if re.sub(r"\d+$", "", t) in api_names}
+            idents = case_idents(f, param) | f["name_words"] | prefer
+            # Case isolation: when the parametrize ID names this case's class (ids=type or class tuples), drop
+            # the other classes of the same decorator, so that e.g. test_fit[FROLS] does not link to SSR.
+            case_cls = {x for x in {t for t in ptoks} | {re.sub(r"\d+$", "", t) for t in ptoks}
+                        if x[:1].isupper() and x in f["deco_idents"]}
+            if case_cls:
+                others = {x for x in f["deco_idents"] if x[:1].isupper()} - case_cls - f["idents"]
+                idents -= others
         if path == "test/test_notebooks.py":
             ex = examples_by_test.get(nid)
             if ex:
                 for c in ex["capability_ids"]:
                     links.setdefault(c, "via-example")
         elif f:
-            prefer = {t for t in re.split(r"[-_\[\], ]+", param or "") if t in api_names}
-            sc = score_rows(case_idents(f, param) | f["name_words"] | prefer, row_index, api_names,
-                            MODULE_AREA.get(path, ()), prefer=prefer)
+            sc = score_rows(idents, row_index, api_names, MODULE_AREA.get(path, ()), prefer=prefer)
             if sc:
                 top = max(sc.values())
                 for rid in sorted(sc, key=lambda k: (-sc[k], k)):
@@ -1366,17 +1682,33 @@ def build_tests(git, ref, ref_python, scratch, results_dir, rows, row_index, cap
         if path in MODULE_DEFAULT and (not links or all(k in INCIDENTAL and path not in INCIDENTAL[k]
                                                         for k in links)):
             links[MODULE_DEFAULT[path]] = "module-default"
-        order = {"matrix-cites-test-location": 0, "symbol-overlap": 1, "via-example": 1, "module-default": 2}
+        order = {"manual-override": -1, "matrix-cites-test-location": 0, "symbol-overlap": 1, "via-example": 1,
+                 "module-default": 2}
+        ov = _override_for(nid, overrides)
+        if ov:
+            used_overrides.add(ov["match"])
+            for k in ov.get("remove", []):
+                links.pop(k, None)
+            for k in [ov["primary"]] + ov.get("add", []):
+                links[k] = "manual-override"
+            if links and all(v == "module-default" for k, v in links.items() if k != ov["primary"]):
+                links = {k: v for k, v in links.items() if v != "module-default" or k == ov["primary"]}
         if links and path != "test/test_notebooks.py":
-            prefer = {t for t in re.split(r"[-_\[\], ]+", param or "") if t in api_names}
-            sc = score_rows(case_idents(f, param) | f["name_words"] | prefer, row_index, api_names,
-                            MODULE_AREA.get(path, ()), prefer=prefer) if f else {}
-            primary = sorted(links, key=lambda k: (k in INCIDENTAL and path not in INCIDENTAL[k],
-                                                   order[links[k]], -sc.get(k, 0), k))[0]
+            sc = score_rows(idents, row_index, api_names, MODULE_AREA.get(path, ()), prefer=prefer) if f else {}
+            primary = ov["primary"] if ov else sorted(
+                links, key=lambda k: (k in INCIDENTAL and path not in INCIDENTAL[k], order[links[k]],
+                                      -sc.get(k, 0), k))[0]
         else:
             primary = None  # notebook tests: capabilities come from the example (see examples.jsonl)
+        fm = feas.get(path, {})
+        visible = set(fm.get("visible_fixtures", []))
+        # fixtures: function arguments, lazy fixtures named in this case's parametrize ID, and fixture names
+        # among the case identifiers
+        requested = (set(f["args"]) | set((param or "").split("-")) | case_idents(f, param)) & visible if f else set()
+        blocked_fx = {k: fm["blocked_fixtures"][k] for k in sorted(requested) if k in fm.get("blocked_fixtures", {})}
         strategy, rationale, excl = replay_strategy(nid, path, f, tmods.get(path, {}), links, primary,
-                                                    caps_by_id, res, examples_by_test.get(nid))
+                                                    caps_by_id, res, examples_by_test.get(nid),
+                                                    fm.get("blocking", []), blocked_fx)
         gates = sorted(set(tmods.get(path, {}).get("optional_imports", [])) |
                        (set(tmods.get("test/conftest.py", {}).get("optional_imports", []))))
         recs.append({
@@ -1385,8 +1717,11 @@ def build_tests(git, ref, ref_python, scratch, results_dir, rows, row_index, cap
             "markers": f["markers"] if f else [], "tier": tier,
             "optional_dependency_gates": gates,
             "private_imports_in_module": tmods.get(path, {}).get("private_imports", []),
+            "module_blocking_imports": fm.get("blocking", []),
+            "fixtures_requested": sorted(requested), "blocked_fixtures": blocked_fx,
             "junit_run": run, "outcome": res["outcome"], "outcome_reason": res.get("reason"),
             "capability_ids": sorted(links), "link_method": {k: links[k] for k in sorted(links)} or None,
+            "link_override_reason": ov["reason"] if ov else None,
             "primary_capability": primary, "replay_strategy": strategy, "replay_rationale": rationale,
             "exclusion_capability": excl})
     junit_only = sorted(f"{c}::{n}" for (c, n) in (set(jd) | set(jn)) - collected_keys)
@@ -1404,6 +1739,7 @@ def build_tests(git, ref, ref_python, scratch, results_dir, rows, row_index, cap
         "source_functions_by_file": dict(sorted(collections.Counter(p for p, _ in funcs).items())),
         "module_level_skips": sorted(p for p, m in tmods.items() if m["module_skip"]),
         "optional_imports_by_module": {p: m["optional_imports"] for p, m in sorted(tmods.items())},
+        "unused_link_overrides": sorted({o["match"] for o in overrides} - used_overrides),
     }
     return sorted(recs, key=lambda r: r["id"]), recon
 
@@ -1415,34 +1751,51 @@ ADAPT_PATTERNS = [
 ]
 
 
-def replay_strategy(nid, path, f, tmod, links, primary, caps, res, example):
+def replay_strategy(nid, path, f, tmod, links, primary, caps, res, example, module_blocking, blocked_fx):
     disp = {k: caps[k]["disposition"] for k in links if k in caps}
+    if res["outcome"] == "skipped" and not (f and "skipif" in f["markers"]):
+        return REPLAY_SKIP, ("unconditional upstream skip (" + (res.get("reason") or "").strip()[:120] +
+                             "); the replay keeps the skip and never counts it as a pass"), None
     if path == "test/test_notebooks.py":
         if example and example.get("all_native_or_compat") and res["outcome"] == "passed":
             return REPLAY[0], "example script uses only native/compatibility capabilities", None
         why = "upstream failure (stale notebook)" if res["outcome"] == "failed" else \
-            "skipped upstream" if res["outcome"] == "skipped" else "end-to-end example spanning non-native capabilities"
-        return REPLAY[3], f"example smoke test; {why}; legacy-example replay is an M3 adapted workflow", None
+            "end-to-end example spanning non-native capabilities"
+        return REPLAY_REF, f"example smoke test; {why}; legacy-example replay is an M3 adapted workflow", None
     if primary is None:
-        return REPLAY[3], "no capability link", None
+        return REPLAY_REF, "no capability link", None
     pd = disp.get(primary)
     if pd in ("intentionally omitted", "deferred"):
-        return REPLAY[2], f"primary capability {primary} is {pd}", primary
+        return REPLAY_EXCL, f"primary capability {primary} is {pd}", primary
     if pd == "benchmark-only":
-        return REPLAY[3], f"primary capability {primary} is benchmark-only (runs through the SINDy-Bench adapter)", None
+        return REPLAY_REF, f"primary capability {primary} is benchmark-only (runs through the SINDy-Bench adapter)", None
     omitted = [k for k, v in disp.items() if v in ("intentionally omitted",) and links[k] != "module-default"]
     src = f["source"] if f else ""
     reasons = []
+    local = set(tmod.get("local_defs", []))
     for pat, why in ADAPT_PATTERNS:
-        if re.search(pat, src):
+        hits = re.findall(pat, src)
+        if why == "calls private upstream helpers":  # test-module helpers such as _align_... are not upstream API
+            hits = [h for h in re.findall(r"\b(_\w+)\(", src) if h not in local and not h.startswith("__")]
+        if hits:
             reasons.append(why)
     if tmod.get("private_imports") and any(pi.rsplit(".", 1)[-1] in src for pi in tmod["private_imports"]):
         reasons.append("imports private upstream helpers")
     if omitted and not reasons:
         reasons.append("also exercises omitted capability " + ",".join(sorted(omitted)))
+    shim = []
+    if module_blocking:
+        shim.append("module imports at module level: " + "; ".join(module_blocking))
+    if blocked_fx:
+        shim.append("requests fixtures needing a shim: " + "; ".join(f"{k} ({', '.join(v)})"
+                                                                     for k, v in blocked_fx.items()))
     if reasons:
-        return REPLAY[1], "; ".join(sorted(set(reasons))) + f" (primary {primary}: {pd})", None
-    return REPLAY[0], f"primary capability {primary} is {pd}; public API only", None
+        return REPLAY_ADAPT, "; ".join(sorted(set(reasons))) + f" (primary {primary}: {pd})" + \
+            ("; also needs a module shim" if shim else ""), None
+    if shim:
+        return REPLAY_SHIM, " | ".join(shim) + f" (primary {primary}: {pd}; assertions unchanged)", None
+    return REPLAY[0], (f"primary capability {primary} is {pd}; the test, its module imports and the fixtures it "
+                       "requests use only native/compatibility public API"), None
 
 
 # ----- examples
@@ -1467,9 +1820,8 @@ def notebook_code(text):
 
 def build_examples(git, ref, rows, row_index, caps_by_id, api_names, junit_nb):
     files = [e["path"] for e in git.ls_tree(ref)]
-    exfiles = sorted(p for p in files if (p.startswith("examples/") and not p.startswith("examples/data/")
-                                          and p.endswith((".py", ".ipynb"))) or
-                     (p.startswith("docs/") and p.endswith((".ipynb",))) or p == "docs/Youtube/generate_data.py")
+    # every script and notebook outside the package and the test suite (review m-6)
+    exfiles = sorted(p for p in files if p.endswith((".py", ".ipynb")) and not p.startswith(("pysindy/", "test/")))
     code_to_rows = collections.defaultdict(set)
     for row in rows:
         ev = row["cells"][3]
@@ -1502,8 +1854,10 @@ def build_examples(git, ref, rows, row_index, caps_by_id, api_names, junit_nb):
             m = re.search(r'^#\s*%%\s*\[markdown\]\s*\n#\s*#\s*(.+)$', text, re.M)
             title = m.group(1).strip() if m else None
             kind = {"mock_data.py": "mock-data", "example_data.py": "data-generator", "utils.py": "helper-module",
-                    "publish_notebook.py": "publishing-tool", "generate_data.py": "data-generator"}.get(
-                p.rsplit("/", 1)[-1], "script")
+                    "publish_notebook.py": "publishing-tool", "generate_data.py": "data-generator",
+                    "neksuite.py": "data-reader", "conf.py": "build-config"}.get(p.rsplit("/", 1)[-1], "script")
+            if p.startswith("asv_bench/"):
+                kind = "package-marker" if p.endswith("__init__.py") else "asv-benchmark"
         idents = set(re.findall(r"\b[A-Za-z_]\w*\b", code))
         links = {}
         for c in sorted(path_codes.get(p, ())):
@@ -1513,9 +1867,9 @@ def build_examples(git, ref, rows, row_index, caps_by_id, api_names, junit_nb):
             if key.startswith("path:") and (p.startswith(key[5:]) or key[5:].startswith(p)):
                 for rid in rids:
                     links.setdefault(rid, "matrix-cites-example-path")
-        if kind in ("script", "notebook"):
+        if kind in ("script", "notebook", "asv-benchmark"):
             for rid, ri in row_index.items():
-                if ri["main_only"] or rid in links or not ri["headline"]:
+                if ri["main_only"] or ri["not_in_ref"] or rid in links or not ri["headline"]:
                     continue
                 h = ri["headline"].split(".")
                 if h[0] in api_names and h[0] in idents and (len(h) == 1 or h[-1] in idents):
@@ -1528,6 +1882,8 @@ def build_examples(git, ref, rows, row_index, caps_by_id, api_names, junit_nb):
             outcome, reason = "not-run", None
             if kind == "notebook" and p.startswith("examples/") and p.count("/") == 2:
                 classification = "not-run: per-directory notebook twin of example.py (upstream runs the script)"
+            elif kind == "build-config":
+                classification = "not-run: Sphinx documentation build configuration, not a workflow"
             elif kind == "notebook" and p.startswith("docs/"):
                 classification = "not-run: docs notebook (not collected by upstream tests)"
             elif p.startswith("docs/"):
@@ -1536,6 +1892,18 @@ def build_examples(git, ref, rows, row_index, caps_by_id, api_names, junit_nb):
                 classification = f"not-run: {kind} imported by an example script (exercised when it runs)"
             elif kind == "publishing-tool":
                 classification = "not-run: repository tooling, not a workflow"
+            elif kind == "data-reader":
+                users = [q for q in files if q.endswith((".py", ".ipynb")) and q != p and
+                         "neksuite" in git.show(ref, q)]
+                classification = ("not-run: Nek5000 file reader shipped with examples/data/vonKarman_pod; "
+                                  + ("imported by " + ", ".join(users) if users else "imported by no example, test or "
+                                     "package module at the reference tag") + "; not a SINDy workflow")
+            elif kind == "asv-benchmark":
+                classification = ("not-run here: ASV performance benchmark (upstream CI 'ASV guard', #664); timing "
+                                  "evidence only, not a correctness workflow; candidate timing comparisons belong to "
+                                  "SINDy-Bench")
+            elif kind == "package-marker":
+                classification = "not-run: empty package marker of asv_bench/benchmarks"
             else:
                 classification = "not-run: not collected by upstream tests"
         if p == "examples/5_differentiation/example.py" and res and res["outcome"] == "skipped":
@@ -1596,7 +1964,8 @@ def parse_audit_fixes(path: Path):
     return out
 
 
-def build_regressions(git, ref, row_index, rows, audit_md):
+def build_regressions(git, ref, row_index, rows, audit_md, note_links=None, gh_status=None):
+    note_links = note_links or {}
     raw = git.run("log", "--all", "--no-merges", "--date-order", "--format=%x1e%H%x1f%aI%x1f%s%x1f%b%x1f",
                   "--name-only")
     commits = []
@@ -1627,7 +1996,7 @@ def build_regressions(git, ref, row_index, rows, audit_md):
         text = subj + "\n" + body
         terms = sorted({m.group(1).lower() for m in FIX_RE.finditer(text)})
         short = audit_by_full.get(sha)
-        if not terms and not short:
+        if not terms and not short and sha not in note_links:
             continue
         src = [f for f in files if f.startswith("pysindy/") and f.endswith(".py")]
         numerics = [f for f in src if not re.search(r"(__init__|version|_typing)\.py$", f)]
@@ -1654,17 +2023,216 @@ def build_regressions(git, ref, row_index, rows, audit_md):
             "audit_area": a["area"] if a else None, "audit_what_was_wrong": a["what_was_wrong"] if a else None,
             "audit_post_release": a["post_release"] if a else None,
             "capability_ids": sorted(caps), "link_method": {k: caps[k] for k in sorted(caps)} or None,
-            "broad_files_not_linked": broad})
+            "broad_files_not_linked": broad, "release_note_refs": note_links.get(sha, [])})
     unresolved = sorted(s for s, f in audit_full.items() if f is None)
     meta = {"scope": "git log --all --no-merges (all local refs: main, 33 other remote-tracking branches, tags) "
                      f"= {len(commits)} non-merge commits; subject+body matched by {FIX_RE.pattern!r}; plus every "
-                     "commit cited in docs/reference/audit/tests_examples_history.md section 5.2",
+                     "commit cited in docs/reference/audit/tests_examples_history.md section 5.2, plus every "
+                     "commit that an annotated-tag release note's fix line links to (release_notes/)",
             "commits_scanned": len(commits), "matched": len(recs), "audit_shas": len(audit),
             "audit_shas_unresolved": unresolved,
-            "unavailable_sources": ["GitHub issues and pull-request discussions (not fetched; no network used)",
-                                    "GitHub release notes (not fetched; no in-tree CHANGELOG at the reference tag)",
-                                    "external example repositories in examples/external.yml"]}
+            "release_note_commits_added": sorted(s for s in note_links if s not in {c[0] for c in commits if
+                                                 FIX_RE.search(c[2] + "\n" + c[3]) or c[0] in audit_by_full}),
+            "github": gh_status,
+            "unavailable_sources": [
+                "GitHub issue and pull-request comment threads, review comments and timelines (only issue/PR "
+                "metadata and opening bodies were fetched; see github/manifest.json)",
+                "GitHub Releases pages beyond the annotated tag messages (the tag messages are saved in "
+                "release_notes/; no in-tree CHANGELOG exists at the reference tag)",
+                "external example repositories in examples/external.yml (not fetched)"]}
     return sorted(recs, key=lambda r: r["id"]), meta
+
+
+# ----- release notes (annotated tags, review m-10)
+def build_release_notes(git, out_dir: Path):
+    """Write every annotated tag message to release_notes/<tag>.txt; return per-tag metadata + fix lines."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    refs = []
+    for line in git.run("for-each-ref", "refs/tags", "--sort=creatordate",
+                        "--format=%(refname:short)%09%(objecttype)%09%(objectname)%09%(creatordate:iso-strict)").splitlines():
+        name, typ, obj, date = line.split("\t")
+        refs.append((name, typ, obj, date))
+    releases = [r for r in refs if "rc" not in r[0]]
+    notes = []
+    for name, typ, obj, date in refs:
+        if typ != "tag":
+            continue
+        raw = git.run("cat-file", "-p", obj)
+        head, _, msg = raw.partition("\n\n")
+        hdr = dict(l.split(" ", 1) for l in head.splitlines() if " " in l)
+        msg = msg.split("-----BEGIN PGP SIGNATURE-----")[0].rstrip() + "\n"
+        commit = git.run("rev-parse", f"{name}^{{commit}}").strip()
+        prev = [r for r in releases if r[3] < date and r[0] != name]
+        prev_tag = prev[-1][0] if prev else None
+        fname = f"{name}.txt"
+        (out_dir / fname).write_text(
+            f"# Annotated tag message of {name} (git cat-file -p {obj}; tagger identity and PGP signature omitted)\n"
+            f"# tag object {obj}\n# commit {commit}\n# tag date {date}\n# previous release tag {prev_tag}\n\n" + msg)
+        section, fixes = None, []
+        lines = msg.splitlines()
+        for i, l in enumerate(lines):
+            s = l.strip()
+            if not s or set(s) <= set("-="):
+                continue
+            if i + 1 < len(lines) and lines[i + 1].strip() and set(lines[i + 1].strip()) <= set("-="):
+                section = s
+                continue
+            if (section or "").lower().startswith("bug") or re.match(r"(fix|bug)\b", s, re.I) or \
+                    re.search(r"\bbug fix\b", s, re.I):
+                fixes.append(s)
+        notes.append({"tag": name, "tag_object": obj, "commit": commit, "date": date, "previous_release": prev_tag,
+                      "file": f"release_notes/{fname}", "lines": len(msg.splitlines()), "fix_lines": fixes})
+    return notes
+
+
+def pr_commit_map(git):
+    """PR number -> non-merge commits it merged (from 'Merge pull request #N' merge commits on all refs)."""
+    out = collections.defaultdict(set)
+    for line in git.run("log", "--all", "--merges", "--format=%H%x1f%P%x1f%s").splitlines():
+        sha, parents, subj = line.split("\x1f")
+        m = re.match(r"Merge pull request #(\d+)", subj)
+        ps = parents.split()
+        if m and len(ps) == 2:
+            for c in git.run("rev-list", "--no-merges", f"{ps[0]}..{ps[1]}").split():
+                out[int(m.group(1))].add(c)
+    return out
+
+
+# Fix lines that neither a #number nor subject similarity resolves; curated by reading `git log prev..tag`.
+RELEASE_NOTE_MANUAL = {
+    ("1.7.1", "Bug fix - compatability with scikit-learn version ~= 1.0"):
+        (["04a8374"], "manual: the only sklearn-compatibility commit in v1.7..1.7.1 "
+                      "('Fix _preprocess_data import from sklearn')"),
+}
+
+
+def link_release_notes(git, notes, pr_commits):
+    """(sha -> [{tag, line, method}]) for the fix lines of the tag messages."""
+    import difflib
+    links = collections.defaultdict(list)
+    for n in notes:
+        rng = f"{n['previous_release']}..{n['commit']}" if n["previous_release"] else n["commit"]
+        cand = []
+        for l in git.run("log", "--no-merges", "--format=%H%x1f%s%x1f%b%x1e", rng).split("\x1e"):
+            if "\x1f" in l:
+                sha, subj, body = l.strip("\n").split("\x1f", 2)
+                cand.append((sha, subj, body))
+        in_range = {c[0] for c in cand}
+        n["fix_links"] = []
+        for line in n["fix_lines"]:
+            hits, method = set(), None
+            for num in map(int, re.findall(r"#(\d+)", line)):
+                hits |= {c[0] for c in cand if re.search(rf"#{num}\b", c[1] + "\n" + c[2])}
+                hits |= pr_commits.get(num, set()) & in_range
+                method = f"PR/issue number #{num}"
+            if not hits:
+                core = re.sub(r"^(fix|bug fix)\s*[:\-]?\s*", "", line, flags=re.I).lower()
+                scored = sorted(((difflib.SequenceMatcher(None, core, c[1].lower()).ratio(), c[0]) for c in cand),
+                                reverse=True)
+                if scored and scored[0][0] >= 0.6:
+                    hits, method = {scored[0][1]}, f"subject similarity {scored[0][0]:.2f}"
+                elif (n["tag"], line) in RELEASE_NOTE_MANUAL:
+                    shorts, method = RELEASE_NOTE_MANUAL[(n["tag"], line)]
+                    hits = {git.run("rev-parse", f"{x}^{{commit}}").strip() for x in shorts} & in_range
+            for h in sorted(hits):
+                links[h].append({"tag": n["tag"], "line": line, "method": method})
+            n["fix_links"].append({"line": line, "commits": sorted(hits), "method": method if hits else "unmatched"})
+    return links
+
+
+# ----- GitHub issues and pull requests (read-only snapshot, review M-5)
+GH_BUG_RE = re.compile(r"\b(bug\w*|fix\w*|wrong|incorrect\w*|broken|error\w*|fail\w*|crash\w*|exception|nan|"
+                       r"regression\w*|inconsisten\w*|mismatch\w*|unexpected\w*)\b", re.I)
+GH_BOUNDARY_RE = re.compile(r"\b(edge|boundar\w*|endpoint\w*|empty|single|1d|one[- ]dimension\w*|shape\w*|"
+                            r"dimension\w*|axis|axes|zero|degenerate|singular|ill[- ]conditioned|overflow\w*|"
+                            r"int64|float32|dtype|irregular|non[- ]uniform)\b", re.I)
+
+
+def load_github(gh_dir: Path):
+    man = gh_dir / "manifest.json"
+    if not man.exists():
+        return None, {"status": "no snapshot (research/upstream/github/ absent)"}
+    manifest = json.loads(man.read_text())
+    items = {}
+    for r in manifest["requests"]:
+        if r.get("file"):
+            for it in json.loads((gh_dir / r["file"]).read_text()):
+                items[it["number"]] = it
+    return items, manifest
+
+
+def gh_summary(it):
+    pr = it.get("pull_request")
+    text = (it.get("title") or "") + "\n" + (it.get("body") or "")[:4000]
+    labels = sorted(l["name"] for l in it.get("labels", []))
+    return {"number": it["number"], "kind": "pull_request" if pr else "issue", "title": it.get("title"),
+            "state": it.get("state"), "state_reason": it.get("state_reason"),
+            "merged": bool(pr and pr.get("merged_at")), "created_at": it.get("created_at"),
+            "closed_at": it.get("closed_at"), "labels": labels, "url": it.get("html_url"),
+            "bug_label": "bug" in labels, "bug_title": bool(GH_BUG_RE.search(it.get("title") or "")),
+            "silent_numerical_signal": bool(SILENT_RE.search(text)),
+            "boundary_signal": bool(GH_BOUNDARY_RE.search(text)),
+            "closes": sorted({int(n) for n in re.findall(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)",
+                                                         it.get("body") or "", re.I)})}
+
+
+def build_github(items, regs, pr_commits, git):
+    """Link the snapshot into regressions.jsonl and return github_issues.jsonl records."""
+    if items is None:
+        for r in regs:
+            r["github_refs"] = []
+        return []
+    sha_prs = collections.defaultdict(set)
+    for num, shas in pr_commits.items():
+        for s in shas:
+            sha_prs[s].add(num)
+    msgs = {}
+    for chunk in git.run("log", "--all", "--no-merges", "--format=%x1e%H%x1f%s%x1f%b").split("\x1e")[1:]:
+        sha, subj, body = chunk.split("\x1f", 2)
+        msgs[sha] = subj + "\n" + body
+    linked = collections.defaultdict(set)
+    for r in regs:
+        refs = {}
+        if r["era"] != "pysindy":
+            # sparsereg-era '#N' numbers belong to a different repository, and early pysindy merges (e.g. #5)
+            # swept the imported history into their merge range
+            r["github_refs"] = []
+            continue
+        for num in map(int, re.findall(r"(?<![\w/])#(\d+)\b", msgs.get(r["sha"], r["subject"]))):
+            refs[num] = "commit-message"
+        for num in sorted(sha_prs.get(r["sha"], ())):
+            n = len(pr_commits[num])
+            refs.setdefault(num, "merged-by-pull-request" if n <= 20 else
+                            f"merged-by-pull-request (bulk merge of {n} commits; weak link)")
+        for num, how in list(refs.items()):
+            it = items.get(num)
+            if it:
+                for c in gh_summary(it)["closes"]:
+                    refs.setdefault(c, f"closed-by #{num}")
+        out = []
+        for num in sorted(refs):
+            it = items.get(num)
+            s = gh_summary(it) if it else None
+            out.append({"number": num, "via": refs[num], "in_snapshot": bool(it),
+                        **({k: s[k] for k in ("kind", "title", "state", "merged", "labels", "bug_label",
+                                              "silent_numerical_signal", "boundary_signal")} if s else {})})
+            linked[num].add(r["id"])
+        r["github_refs"] = out
+    recs = []
+    for num, it in sorted(items.items()):
+        s = gh_summary(it)
+        bug = s["bug_label"] or s["bug_title"]
+        closed_ok = (s["kind"] == "issue" and s["state"] == "closed") or (s["kind"] == "pull_request" and s["merged"])
+        referenced = num in linked
+        if not ((bug and closed_ok) or referenced):
+            continue
+        prio = ("silent-numerical" if s["silent_numerical_signal"] and bug else
+                "boundary" if s["boundary_signal"] and bug else "other")
+        recs.append({"id": f"GH:{num:04d}", **s,
+                     "selection": "+".join(x for x, ok in (("bug-label", s["bug_label"]), ("bug-title", s["bug_title"]),
+                                                           ("referenced-by-regression-commit", referenced)) if ok),
+                     "priority_class": prio, "linked_regression_ids": sorted(linked.get(num, ()))})
+    return recs
 
 
 # ----- release deltas
@@ -1749,7 +2317,26 @@ def write_deltas_md(path, summary, sizes, shas, ref):
 
 
 # ----- lock
-def build_lock(git, upstream, ref, ref_python, env, secondaries, scratch):
+LOCK_PINS = ("pysindy", "numpy", "scipy", "scikit-learn", "cvxpy", "gurobipy", "derivative")
+RUNTIME_NAME = {"scikit-learn": "sklearn"}
+
+
+def env_lock_info(path: Path, runtime: dict):
+    """Pins of the reference env lock file (review M-2): sha256, exact pins, and agreement with the runtime env."""
+    data = path.read_bytes()
+    pins = {}
+    for l in data.decode().splitlines():
+        m = re.match(r"^\s*([A-Za-z0-9_.\-]+)\s*==\s*([^\s;#]+)", l)
+        if m:
+            pins[m.group(1).lower().replace("_", "-")] = m.group(2)
+    sel = {k: pins.get(k) for k in LOCK_PINS}
+    mismatch = {k: {"lock": v, "runtime": runtime.get(RUNTIME_NAME.get(k, k))} for k, v in sel.items()
+                if v is None or str(runtime.get(RUNTIME_NAME.get(k, k))) != v}
+    return {"lock_file": str(path.relative_to(ROOT)), "lock_sha256": hashlib.sha256(data).hexdigest(),
+            "lock_pins": sel, "lock_pin_count": len(pins), "lock_vs_runtime_mismatches": mismatch}
+
+
+def build_lock(git, upstream, ref, ref_python, env, secondaries, scratch, envlock):
     status = git.run("status", "--porcelain", check=False)
     reflog = Path(upstream, ".git", "logs", "HEAD")
     first = reflog.read_text().splitlines()[0] if reflog.exists() else ""
@@ -1789,11 +2376,17 @@ def build_lock(git, upstream, ref, ref_python, env, secondaries, scratch):
                        "tree": git.run("rev-parse", f"{t}^{{tree}}").strip(),
                        "commit_date": git.run("log", "-1", "--format=%cI", t).strip(), "why": why}
                       for t, why in secondaries],
-        "reference_env": {"python_executable": ref_python, **env,
-                          "install_command": "conda create -n sindy-ref python=3.11 && "
-                                             "pip install -r envs/sindy-ref.txt  (pins pysindy==2.1.0, cvxpy==1.7.5; "
-                                             "see docs/reference/PINNED_REFERENCE.md and D-0006)",
-                          "lock_file": "envs/sindy-ref.txt",
+        "reference_env": {"python_executable": ref_python, **env, **envlock,
+                          "install_command": f"conda create -n sindy-ref python={env.get('python')} && pip install "
+                                             f"-r {envlock['lock_file']}  (lock sha256 {envlock['lock_sha256'][:16]}; "
+                                             + ", ".join(f"{k}=={v}" for k, v in envlock["lock_pins"].items()) +
+                                             "; see docs/reference/PINNED_REFERENCE.md and D-0006)",
+                          "install_source": "PyPI wheel pysindy==" + str(envlock["lock_pins"].get("pysindy")),
+                          "stated_deviations": [
+                              "MASTER_PLAN 4.1 A.6 asks to install from the pinned checkout; the reference env "
+                              "installs the PyPI wheel instead. The wheel is byte-identical to `git archive "
+                              f"{ref}` except the generated pysindy/version.py (diff -rq; confirmed by the M1 "
+                              "review, finding m-7)."],
                           "installed_vs_tag": "PyPI wheel byte-identical to the tag export except generated "
                                               "version.py (docs/reference/PINNED_REFERENCE.md)"},
         "checkout_instructions": [
@@ -1806,14 +2399,34 @@ def build_lock(git, upstream, ref, ref_python, env, secondaries, scratch):
 
 
 # ----- accounting
-def accounting(out, files, api, caps, tests, examples, regs, deltas, matrix_rows, recon, reg_meta, row_index):
+MEANING = {  # review m-11: what a 100% classification figure does and does not establish
+    "files.jsonl": "tautological: classify_file() always returns a role (fallback `other`); substantive: the ID set "
+                   "equals `git ls-tree -r` of the tag",
+    "api.jsonl": "tautological: visibility is derived from the name; substantive: static scan cross-checked against "
+                 "runtime imports (section below) and every public symbol maps to a capability row",
+    "capabilities.jsonl": "substantive for the vocabulary (curated cells checked by matrix_checks), but the "
+                          "denominator is the curated row list (capability_rows.jsonl), not an independent enumeration",
+    "tests.jsonl": "tautological: replay_strategy() always returns a value; substantive: the ID set equals "
+                   "`pytest --collect-only` and the saved junit files",
+    "examples.jsonl": "tautological: a classification string is always written; substantive: the index equals every "
+                      "`.py`/`.ipynb` outside pysindy/ and test/ at the tag",
+    "regressions.jsonl": "tautological: touches_numerics is a boolean by construction; the record set is a regex "
+                         "scan plus curated SHAs, not a complete bug census",
+    "release_deltas.jsonl": "tautological: change is one of three values by construction",
+    "github_issues.jsonl": "tautological: priority_class is always assigned; the record set is a filtered snapshot",
+}
+
+
+def accounting(out, files, api, caps, tests, examples, regs, deltas, matrix_rows, recon, reg_meta, row_index,
+               prs=(), feas=None, gh=(), lock=None):
     L = ["# Upstream inventory accounting (MASTER_PLAN 4.1 C)", "",
          f"Regenerate: `{REGEN_CMD}`", "",
          "Accounting = classified unique in-scope IDs / enumerated unique IDs. A record is *classified* when its "
          "category-specific classification field holds an allowed value. This establishes completeness relative "
          "to the declared inventory, not proof that every upstream behaviour is known.", "",
-         "| Inventory | Classification field | Numerator | Denominator | Accounting | Duplicates | Unclassified IDs |",
-         "|---|---|---:|---:|---:|---:|---|"]
+         "| Inventory | Classification field | Numerator | Denominator | Accounting | Duplicates | Unclassified IDs | "
+         "What 100% means |",
+         "|---|---|---:|---:|---:|---:|---|---|"]
     def acc(name, recs, field, allowed):
         ids = [r["id"] for r in recs]
         dup = [i for i, c in collections.Counter(ids).items() if c > 1]
@@ -1822,7 +2435,7 @@ def accounting(out, files, api, caps, tests, examples, regs, deltas, matrix_rows
         num = uniq - len(set(bad))
         pct = 100.0 * num / uniq if uniq else 0.0
         L.append(f"| {name} | `{field}` | {num} | {uniq} | {pct:.1f}% | {len(dup)} | "
-                 f"{', '.join(bad[:20]) or 'none'} |")
+                 f"{', '.join(bad[:20]) or 'none'} | {MEANING.get(name, '')} |")
         return pct, dup, bad
     res = {}
     res["files"] = acc("files.jsonl", files, "role", lambda v: v in FILE_ROLES)
@@ -1833,11 +2446,25 @@ def accounting(out, files, api, caps, tests, examples, regs, deltas, matrix_rows
     res["regressions"] = acc("regressions.jsonl", regs, "touches_numerics", lambda v: isinstance(v, bool))
     res["deltas"] = acc("release_deltas.jsonl", deltas, "change",
                         lambda v: v in ("added", "removed", "signature-changed"))
-    L.append("")
+    res["github"] = acc("github_issues.jsonl", list(gh), "priority_class",
+                        lambda v: v in ("silent-numerical", "boundary", "other")) if gh else (100.0, [], [])
+    rem = sorted(f["path"] for f in files if f["subrole"] == "unclassified-remainder")
+    L += ["", "**Read the 100% figures with the last column.** Most classification fields are populated by "
+          "construction, so their 100% only shows that no record was dropped or duplicated. The substantive "
+          "evidence is the reconciliation of each ID set with an independent enumeration (below). Files that fell "
+          f"through to the `other`/`unclassified-remainder` bucket: {len(rem)} ({', '.join(rem) or 'none'}).", "",
+          "**Placeholder fields.** Every capability record has `owner: \"candidate\"` and "
+          "`candidate_entry_point: null`; both are placeholders pending M3 (they are filled once the M2 contracts "
+          "are frozen) and are marked in each record's `placeholders` field. `implementation_status` is `pending` "
+          "for all rows by design.", ""]
     mids = sorted(r["id"] for r in matrix_rows)
     cids = sorted(c["id"] for c in caps)
     L += ["## Cross-inventory reconciliation", "",
-          f"- FEATURE_MATRIX upstream rows: {len(mids)}; capabilities.jsonl records: {len(cids)}; "
+          f"- Capability rows are curated in `research/upstream/capability_rows.jsonl` ({len(mids)} upstream + "
+          f"{len(prs)} plan-requirement rows). `FEATURE_MATRIX.md` row tables and section 16 counts are rendered from it "
+          "between GENERATED markers, and the section 16 consistency checks run in `matrix_checks()` (regeneration "
+          "fails on any violation; tests in `tests/upstream/test_matrix.py`).",
+          f"- Capability source rows (upstream): {len(mids)}; capabilities.jsonl records: {len(cids)}; "
           f"missing from jsonl: {sorted(set(mids) - set(cids)) or 'none'}; orphans in jsonl: "
           f"{sorted(set(cids) - set(mids)) or 'none'}. Plan-only PR-xx rows are outside the upstream denominator "
           "and are not in capabilities.jsonl.",
@@ -1866,6 +2493,44 @@ def accounting(out, files, api, caps, tests, examples, regs, deltas, matrix_rows
          [f"| {a} | {b} | {c} |" for (a, b), c in sorted(oc.items())] + [""]
     rc = collections.Counter(t["replay_strategy"] for t in tests)
     L += ["| Replay strategy | Tests |", "|---|---:|"] + [f"| {k} | {rc.get(k, 0)} |" for k in REPLAY] + [""]
+    L += ["Strategy rules (first match): an upstream skip without `skipif` is `skip-preserved`; a primary capability "
+          "that is omitted or deferred is `intentional exclusion`; a benchmark-only primary is `reference-only`; a "
+          "test body that uses private helpers, private attributes or AxesArray metadata is `adapted assertion`; a "
+          "test whose module imports a blocking symbol at module level, or that requests a fixture needing one, is "
+          "`adapted (module shim)` (assertions and inputs unchanged, but a documented shim must supply or stub the "
+          "symbol; never upstream); everything else is `unchanged replay via import bridge`. Manual link "
+          "corrections: `research/upstream/test_link_overrides.jsonl` "
+          f"({sum(1 for t in tests if t['link_override_reason'])} tests).", ""]
+    if feas:
+        conf = feas.get("test/conftest.py", {})
+        L += ["### Module-level replay feasibility (review M-1)", "",
+              "An import *blocks* unchanged replay when it is a private upstream symbol, a pysindy symbol whose "
+              "capability rows are all omitted, deferred or benchmark-only, or a heavy extra outside the candidate "
+              "environment (" + ", ".join(sorted(HEAVY_EXTRAS)) + ").", "",
+              "| Test module | Blocking module-level imports | Fixtures needing a shim |", "|---|---|---|"]
+        for pth, m in sorted(feas.items()):
+            own = {k: v for k, v in m["fixtures"].items()}
+            bf = [k for k in m["blocked_fixtures"] if k in own]
+            L.append(f"| `{pth}` | {'; '.join(m['blocking']) or 'none'} | {', '.join(bf) or 'none'} |")
+        strict = sum(1 for t in tests if t["replay_strategy"] == REPLAY[0])
+        sh = [t for t in tests if t["replay_strategy"] == REPLAY_SHIM]
+        own = sum(1 for t in sh if t["module_blocking_imports"])
+        fx = collections.Counter(v for t in sh if not t["module_blocking_imports"]
+                                 for vs in t["blocked_fixtures"].values() for v in vs)
+        L += ["", f"Of the {len(sh)} `adapted (module shim)` tests, {own} are blocked by their own module's imports "
+              f"and {len(sh) - own} only by conftest fixtures (" + ", ".join(f"{k}: {v}" for k, v in sorted(fx.items()))
+              + "). Each module's blocking imports are recorded per test in `module_blocking_imports`, and the "
+              "fixtures in `blocked_fixtures`."]
+        L += ["", "**Suite-level conftest shim.** `test/conftest.py` is imported for every test module. Its "
+              "module-level imports block: " + ("; ".join(conf.get("blocking", [])) or "none") +
+              (f"; and it calls {', '.join(conf.get('import_time_uses', []))} at import time" if
+               conf.get("import_time_uses") else "") +
+              ". A single documented suite shim (stub `jax.config`, resolve the example ODEs from the SINDy-Bench "
+              "registry rather than upstream) is therefore needed before *any* upstream test can be collected "
+              "against the candidate. Tests that request a fixture which uses one of these symbols are counted as "
+              "`adapted (module shim)`. The remaining "
+              f"{strict} `unchanged replay via import bridge` tests consume nothing from that shim; under the "
+              "strictest reading (any collection shim at all disqualifies a test) the unchanged count is 0.", ""]
     lm = collections.Counter(next(iter(sorted(set((t["link_method"] or {}).values()))), "none") if t["link_method"]
                              else "none" for t in tests)
     L += ["Test → capability link methods (heuristic; per test the set of methods used): " +
@@ -1876,6 +2541,18 @@ def accounting(out, files, api, caps, tests, examples, regs, deltas, matrix_rows
          [f"| {k} | {dc.get(k, 0)} |" for k in PLAN_DISPOSITIONS] + \
          ["", f"Implementation status: {dict(collections.Counter(c['implementation_status'] for c in caps))}. "
               "Native coverage at M1 is 0 by design.", ""]
+    nb = [e for e in examples if e["upstream_test"] and e["outcome"] in ("passed", "failed")]
+    nbp = sorted(e["path"] for e in nb if e["outcome"] == "passed")
+    nbf = sorted(e["path"] for e in nb if e["outcome"] == "failed")
+    nbs = sorted(e["path"] for e in examples if e["outcome"] == "skipped")
+    kinds = collections.Counter(e["kind"] for e in examples)
+    L += ["### Example workflows actually executed", "",
+          f"**Only {len(nbp)} of {len(nb)} executed upstream example workflows pass** at the reference tag "
+          f"(notebook tier, run 20261226-163340): passed {', '.join(nbp) or 'none'}; failed {', '.join(nbf) or 'none'}"
+          f"; skipped upstream and never executed {', '.join(nbs) or 'none'}. No PDE-FIND or weak-form workflow "
+          "passes, so representative-case coverage of PDE and weak-form examples is weak (review m-6). "
+          f"examples.jsonl indexes {len(examples)} records by kind: "
+          + ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())) + ".", ""]
     no_test = sorted(c["id"] for c in caps if not c["test_ids"])
     no_test_v = [c for c in no_test if "-M" not in c]
     L += ["## Capability rows with no linked upstream test", "",
@@ -1938,9 +2615,56 @@ def accounting(out, files, api, caps, tests, examples, regs, deltas, matrix_rows
           f"- Records touching numerics: {sum(r['touches_numerics'] for r in regs)}; silent-numerical candidates: "
           f"{sum(r['silent_numerical_candidate'] for r in regs)}; linked to a capability: "
           f"{sum(bool(r['capability_ids']) for r in regs)}.",
+          f"- Release notes: {len(reg_meta.get('release_notes', []))} annotated tag messages saved in "
+          "`research/upstream/release_notes/` ("
+          + ", ".join(f"{n['tag']}: {len(n['fix_lines'])} fix lines" for n in reg_meta.get("release_notes", []))
+          + "). Fix-line links: "
+          + ("; ".join(f"{n['tag']} '{fl['line']}' -> {', '.join(c[:7] for c in fl['commits']) or 'unmatched'} "
+                       f"({fl['method']})" for n in reg_meta.get("release_notes", []) for fl in n.get("fix_links", []))
+             or "none")
+          + f". Regression records carrying a release-note reference: {sum(bool(r['release_note_refs']) for r in regs)}.",
+          ] + _gh_lines(reg_meta, regs, gh) + [
           "- Unavailable sources: " + "; ".join(reg_meta["unavailable_sources"]) + ".", ""]
     (out / "ACCOUNTING.md").write_text("\n".join(L) + "\n")
     return res, unm
+
+
+def _gh_lines(reg_meta, regs, gh):
+    g = reg_meta.get("github") or {}
+    if "items" not in g:
+        return [f"- GitHub issues/PRs: not available ({g.get('status', 'unknown')})."]
+    with_ref = [r for r in regs if r["github_refs"]]
+    with_bug = [r for r in regs if any(x.get("bug_label") for x in r["github_refs"])]
+    pc = collections.Counter(x["priority_class"] for x in gh)
+    unl = [x for x in gh if not x["linked_regression_ids"]]
+    sil = [r for r in regs if r["silent_numerical_candidate"] and r["github_refs"]]
+    return [
+        f"- GitHub (read-only, unauthenticated REST snapshot, User-Agent `sindy-audit`, retrieved {g['retrieved']}; "
+        f"HTTP {', '.join(g['http_status'])}; {g['stopped']}): {g['items']} issues and pull requests saved under "
+        f"`research/upstream/github/` with the exact queries in `manifest.json`. Issue numbers absent from the "
+        f"snapshot (deleted, transferred or converted to discussions): {len(g.get('numbers_missing_from_snapshot', []))}"
+        f"; referenced by a regression commit but absent: {g.get('referenced_but_missing') or 'none'}.",
+        f"- Regression records linked to a GitHub issue or PR: {len(with_ref)} of {len(regs)}, of which "
+        f"{sum(1 for r in with_ref if any('weak link' not in x['via'] for x in r['github_refs']))} by a non-bulk link "
+        "(via `#N` in the "
+        f"commit message, the merging pull request, or that PR's 'fixes #N'); linked to a `bug`-labelled item: "
+        f"{len(with_bug)}; silent-numerical candidates with a GitHub link: {len(sil)} of "
+        f"{sum(r['silent_numerical_candidate'] for r in regs)} ("
+        f"{sum(1 for r in sil if any('weak link' not in x['via'] for x in r['github_refs']))} non-bulk). Commits of the sparsereg ancestry are not linked "
+        "(their `#N` refer to another repository).",
+        f"- github_issues.jsonl: {len(gh)} closed bug-indicating issues, merged bug-indicating PRs (label `bug` or a "
+        "bug word in the title) and items referenced by regression commits; priority classes: "
+        + ", ".join(f"{k} {pc.get(k, 0)}" for k in ("silent-numerical", "boundary", "other")) + ".",
+        f"- Links through bulk merges (> 20 commits) are labelled weak: "
+        f"{sum(1 for r in regs if r['github_refs'] and all('weak link' in x['via'] for x in r['github_refs']))} "
+        "regression records have only weak GitHub links.",
+        f"- **AUDIT FINDING: bug reports with no traceable fix commit.** {len(unl)} selected GitHub items "
+        f"({sum(1 for g in unl if g['kind'] == 'issue')} issues) link to no regression record, so no fix commit "
+        "names them; " + str(sum(1 for g in unl if g["priority_class"] == "silent-numerical")) + " carry a "
+        "silent-numerical signal and " + str(sum(1 for g in unl if g["priority_class"] == "boundary")) +
+        " a boundary signal (heuristic keyword classes). `bug`-labelled ones: "
+        + (", ".join(f"#{g['number']}" for g in unl if g["bug_label"]) or "none")
+        + ". They are the backlog for regression-fixture review before the matching capabilities are verified."]
 
 
 # --------------------------------------------------------------------------- main
@@ -1950,7 +2674,14 @@ def main(argv=None):
     ap.add_argument("--ref", default="v2.1.0")
     ap.add_argument("--out", required=True)
     ap.add_argument("--ref-python", default=os.path.expanduser("~/anaconda3/envs/sindy-ref/bin/python"))
-    ap.add_argument("--matrix", default=str(ROOT / "FEATURE_MATRIX.md"))
+    ap.add_argument("--matrix", default=str(ROOT / "FEATURE_MATRIX.md"),
+                    help="rendered in place: row tables and section 16 counts between GENERATED markers")
+    ap.add_argument("--rows", default=str(ROOT / "research/upstream/capability_rows.jsonl"),
+                    help="curated source of every capability row")
+    ap.add_argument("--link-overrides", default=str(ROOT / "research/upstream/test_link_overrides.jsonl"))
+    ap.add_argument("--github", default=str(ROOT / "research/upstream/github"),
+                    help="saved read-only GitHub snapshot (github_fetch.py); read offline")
+    ap.add_argument("--env-lock", default=str(ROOT / "envs/sindy-ref.txt"))
     ap.add_argument("--results", default=str(ROOT / "results" / "reference"))
     ap.add_argument("--audit-history", default=str(ROOT / "docs/reference/audit/tests_examples_history.md"))
     ap.add_argument("--secondary", nargs="*", default=["v1.7.5", "v2.0.0"])
@@ -1980,7 +2711,18 @@ def main(argv=None):
         surf = Surface(mods)
         runtime = run_runtime_probe(a.ref_python, sorted(mods), scratch)
         api = build_api(surf, runtime, ref)
-        rows, prs = parse_matrix(Path(a.matrix))
+        rows, prs = load_capability_rows(Path(a.rows))
+        mtext = Path(a.matrix).read_text()
+        rendered, where, mprob = render_matrix(mtext, rows, prs)
+        mprob += matrix_checks(rows, prs, rendered)
+        if mprob:
+            for m_ in mprob:
+                print("MATRIX CHECK FAILED:", m_, file=sys.stderr)
+            return 2
+        if rendered != mtext:
+            Path(a.matrix).write_text(rendered)
+        for r_ in rows + prs:
+            r_["line"] = where[r_["id"]]
         row_index = build_row_index(rows, res_ref, res_main, ref, main_label, line_counts)
         map_api_to_capabilities(api, row_index)
         api_names = {r["name"] for r in api if r["visibility"] == "public" and r["kind"] in
@@ -2034,6 +2776,9 @@ def main(argv=None):
                 "limitations_rationale": strip_md(c[8]),
                 "replacement_guidance": strip_md(c[8]) if disp in ("intentionally omitted", "deferred") else None,
                 "evidence_links": ev_links + [f"FEATURE_MATRIX.md:L{row['line']}"],
+                "source_record": f"research/upstream/capability_rows.jsonl:L{row['source_line']}",
+                "placeholders": {"owner": "placeholder pending M3 (assigned when the M2 contracts are frozen)",
+                                 "candidate_entry_point": "placeholder pending M3"},
                 "related_api_ids": [], "test_ids": [], "example_ids": []})
         caps_by_id = {c["id"]: c for c in caps}
         for r in api:
@@ -2041,17 +2786,38 @@ def main(argv=None):
                 if r["kind"] != "export":
                     caps_by_id[cid]["related_api_ids"].append(r["id"])
 
+        api_by_id = {r["id"]: r for r in api}
+        feas = module_feasibility(git, ref, api_by_id, caps_by_id)
+        overrides = load_link_overrides(Path(a.link_overrides))
         jn, _ = parse_junit(Path(a.results) / "upstream-tests-20261226-163340.xml")
         examples, ex_by_test = build_examples(git, ref, rows, row_index, caps_by_id, api_names, jn)
         tests, recon = build_tests(git, ref, a.ref_python, scratch, Path(a.results), rows, row_index, caps_by_id,
-                                   api_names, ex_by_test)
+                                   api_names, ex_by_test, feas, overrides)
         for t in tests:
             for cid in t["capability_ids"]:
                 caps_by_id[cid]["test_ids"].append(t["id"])
         for e in examples:
             for cid in e["capability_ids"]:
                 caps_by_id[cid]["example_ids"].append(e["id"])
-        regs, reg_meta = build_regressions(git, ref, row_index, rows, Path(a.audit_history))
+        notes = build_release_notes(git, out / "release_notes")
+        pr_commits = pr_commit_map(git)
+        note_links = link_release_notes(git, notes, pr_commits)
+        gh_items, gh_manifest = load_github(Path(a.github))
+        gh_status = ({"snapshot": "research/upstream/github/manifest.json", "items": len(gh_items),
+                      "retrieved": gh_manifest.get("started"), "authenticated": gh_manifest.get("authenticated"),
+                      "stopped": gh_manifest.get("stopped"),
+                      "http_status": sorted({str(r.get("http_status")) for r in gh_manifest["requests"]}),
+                      "queries": [r["query"] for r in gh_manifest["requests"]]}
+                     if gh_items is not None else gh_manifest)
+        regs, reg_meta = build_regressions(git, ref, row_index, rows, Path(a.audit_history), note_links, gh_status)
+        gh_recs = build_github(gh_items, regs, pr_commits, git)
+        if gh_items is not None:
+            nums = set(gh_items)
+            reg_meta["github"]["numbers_missing_from_snapshot"] = sorted(
+                set(range(1, max(nums) + 1)) - nums) if nums else []
+            reg_meta["github"]["referenced_but_missing"] = sorted(
+                {g["number"] for r in regs for g in r["github_refs"] if not g["in_snapshot"]})
+        reg_meta["release_notes"] = notes
         for r in regs:
             for cid in r["capability_ids"]:
                 caps_by_id[cid].setdefault("regression_ids", []).append(r["id"])
@@ -2078,8 +2844,9 @@ def main(argv=None):
                          "SR3(threshold=, nu=), fit(ensemble=, quiet=)) used by the stale in-repo notebooks",
                "v2.0.0": "first stable 2.x release (2025-08-21): v2 API redesign (DiscreteSINDy split, "
                          "reg_weight_lam, t required)"}
+        envlock = env_lock_info(Path(a.env_lock), env)
         lock = build_lock(git, a.upstream, ref, a.ref_python, env, [(s, why.get(s, "secondary")) for s in a.secondary],
-                          scratch)
+                          scratch, envlock)
         lock["drift"]["api_delta"] = f"release_deltas.jsonl ({ref}..main@{head[:7]})"
 
         write_jsonl(out / "files.jsonl", files)
@@ -2089,20 +2856,28 @@ def main(argv=None):
         write_jsonl(out / "examples.jsonl", examples)
         write_jsonl(out / "regressions.jsonl", regs)
         write_jsonl(out / "release_deltas.jsonl", deltas)
+        write_jsonl(out / "github_issues.jsonl", gh_recs)
         write_deltas_md(out / "release_deltas.md", dsummary, dsizes, shas, ref)
         lock["outputs"] = {}
         for name in ("files.jsonl", "api.jsonl", "capabilities.jsonl", "tests.jsonl", "examples.jsonl",
-                     "regressions.jsonl", "release_deltas.jsonl"):
-            data = (out / name).read_bytes()
+                     "regressions.jsonl", "release_deltas.jsonl", "github_issues.jsonl", "capability_rows.jsonl",
+                     "test_link_overrides.jsonl"):
+            data = (out / name).read_bytes() if (out / name).exists() else (ROOT / "research/upstream" / name).read_bytes()
             lock["outputs"][name] = {"records": data.count(b"\n"), "sha256": hashlib.sha256(data).hexdigest()}
         lock["test_collection"] = {k: recon[k] for k in ("collected",)} | {"summary": recon["collect"]["summary"]}
         lock["regression_scope"] = reg_meta
         (out / "reference.lock.json").write_text(json.dumps(lock, indent=2, sort_keys=True) + "\n")
-        res, unm = accounting(out, files, api, caps, tests, examples, regs, deltas, rows, recon, reg_meta, row_index)
+        res, unm = accounting(out, files, api, caps, tests, examples, regs, deltas, rows, recon, reg_meta, row_index,
+                              prs, feas, gh_recs, lock)
         for k, (pct, dup, bad) in res.items():
             print(f"{k:13s} accounting {pct:6.1f}%  duplicates={len(dup)} unclassified={len(bad)}")
         print(f"files={len(files)} api={len(api)} capabilities={len(caps)} tests={len(tests)} "
-              f"examples={len(examples)} regressions={len(regs)} deltas={len(deltas)} unmapped_public_api={len(unm)}")
+              f"examples={len(examples)} regressions={len(regs)} deltas={len(deltas)} github={len(gh_recs)} "
+              f"unmapped_public_api={len(unm)}")
+        print("replay strategies:", dict(collections.Counter(t["replay_strategy"] for t in tests)))
+        if recon["unused_link_overrides"]:
+            print("UNUSED LINK OVERRIDES:", recon["unused_link_overrides"], file=sys.stderr)
+            return 1
         bad = [k for k, (pct, dup, b) in res.items() if pct < 100.0 or dup]
         return 1 if bad else 0
     finally:

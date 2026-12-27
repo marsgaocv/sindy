@@ -1,16 +1,16 @@
 # FEATURE_MATRIX — upstream PySINDy capability inventory and proposed scope
 
-**Regeneration.** The machine-readable inventories in `research/upstream/` (`capabilities.jsonl` holds one record per upstream row below, keyed by the same IDs) are regenerated with:
+**Regeneration.** Every capability row is curated in `research/upstream/capability_rows.jsonl` (one record per upstream and PR row, cells verbatim). The row tables of sections 1–15 and the count tables of section 16 are **generated** from it between `<!-- BEGIN/END GENERATED -->` markers, so edit rows there, never in this file; the surrounding prose is curated by hand. The same command regenerates this file and the machine-readable inventories in `research/upstream/` (`capabilities.jsonl` joins each upstream row with the API, test, example and regression evidence), and fails if a section 16 consistency check fails:
 
 ```bash
 python research/upstream/inventory.py --upstream /home/mars/sindy_upstream/pysindy --ref v2.1.0 --out research/upstream/
 ```
 
-Accounting and unmapped-symbol findings: `research/upstream/ACCOUNTING.md`. This file is still the curated source of the rows (Q-01).
+Accounting and unmapped-symbol findings: `research/upstream/ACCOUNTING.md`. Generation direction: Q-01 (resolved).
 
 | Item | Value |
 |---|---|
-| Matrix version | **FM-v1.2** (FM-v1.1 plus two accounting rows from the inventory reconciliation; see §18 Changelog). Hand-curated; see open question Q-01 on generation |
+| Matrix version | **FM-v1.2** (FM-v1.1 plus two accounting rows from the inventory reconciliation; see §18 Changelog). Rows curated in `capability_rows.jsonl`; tables generated (Q-01) |
 | Date | 2026-12-26 |
 | Primary reference | PySINDy **v2.1.0**, commit `1edf31260fc000692776b1f4259877e8b85e56e5` (tag `v2.1.0`), read-only tree `/home/mars/sindy_upstream/pysindy-v2.1.0` |
 | Drift reference | branch `main` at `c4421fcec275c8f4cc5c1e93bebb961b212067ae` (v2.1.0 + 111 commits, 2026-03-24), full clone `/home/mars/sindy_upstream/pysindy`. Rows marked **main-only** exist only there. |
@@ -36,7 +36,7 @@ PySINDy is an external reference, not mathematical ground truth. A row's disposi
 
 **Priority** (added in FM-v1.1): `P1` = needed for the M3 minimal ODE path · `P2` = required in M4–M6 · `P3` = evaluate or later (Evaluate-class rows, benchmark-adapter-only rows, bench fixtures) · `P4` = omitted or deferred. The default mapping is native-M3→P1, native-M4/5/6 of a Core/SciPath row or compat-shim→P2, Evaluate-class or benchmark-adapter-only→P3, omit-with-reason or deferred→P4. Exceptions are stated in the row.
 
-**Evidence column.** These are static references in the v2.1.0 tests and examples. The count in parentheses is the number of regex matches, which is not the number of executed assertions (regenerate with `scratchpad/fm/evidence.py`, see "Method"). Files:
+**Evidence column.** These are static references in the v2.1.0 tests and examples. The count in parentheses is the number of regex matches, which is not the number of executed assertions (regenerate with `research/upstream/evidence.py`, see "Method"). Files:
 `T-core`=test/test_pysindy.py · `T-ctrl`=test/test_sindyc.py · `T-lib`=test/test_feature_library.py · `T-diff`=test/test_differentiation.py · `T-opt`=test/test_optimizers/test_optimizers.py · `T-trap`=test/test_optimizers/test_trapping.py · `T-cplx`=test/test_optimizers_complexity.py (skipped) · `T-dt`=test/test_scikit_time.py · `T-axes`=test/utils/test_axes.py · `T-utils`=test/utils/test_utils.py · `T-odes`=test/utils/test_odes.py · `T-conf`=test/conftest.py ·
 `E1`=examples/1_feature_overview · `Et1`/`Et2`=examples/tutorial_1/2 · `E4`=4_scikit_learn_compatibility · `E5`=5_differentiation · `E6`=6_deeptime_compatibility · `E9`=9_sindypi_with_sympy · `E10`=10_PDEFIND_examples · `E11`=11_SSR_FROLS_examples · `E12`=12_weakform_SINDy_examples · `E13`=13_ensembling · `E15`=15_pysindy_lectures. `ext:<key>` = external example in `examples/external.yml` (keys: `original` sindy-original-example@30f4dcd, `plasma` @1374625, `trapping` @eba3fdb, `cavity-flow` @2640223, `benchmarks` @30ed6b7, `sindy_cp` @36401db, `stable_linear_sr3` @0fef3c8, `sbr` @ba5b7b66; fetched at docs-build time and not inspected offline, so their mapping to rows is by title, HYP). `asv:` = v2.1.0 `asv_bench/benchmarks/{finite_difference_1D,inference}.py`. `main:` = file on `main`.
 
@@ -48,6 +48,7 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 
 ## 1. Model classes and fit / predict / score API
 
+<!-- BEGIN GENERATED: rows section=1 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Upstream capability (symbol + key args) | Upstream location | Upstream evidence of use | Known upstream issues | Plan class | Proposed disposition | Priority | Rationale |
 |---|---|---|---|---|---|---|---|---|
 | MOD-01 | `SINDy(optimizer=None, feature_library=None, differentiation_method=None)`; defaults `STLSQ()`, `PolynomialLibrary()` (degree 2), `FiniteDifference(axis=-2)` instantiated in `__init__` | `_core.py:217,317-331` | T-core(29) T-ctrl(25) T-lib(13) T-opt(9); E1 Et1 Et2 E10 E12 E13 E15; ext:original ext:cavity-flow | Defaults instantiated in `__init__`, against the sklearn convention (CA §1.2, CONF by reading) | Core | native-M3 | P1 | Main estimator. The native spelling (`library=`, `optimizer=`, `differentiation=`) follows §6.1. The upstream keyword names are mapped by the compatibility layer (PR-27). |
@@ -62,9 +63,11 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 | MOD-10 | `_BaseSINDy(BaseEstimator, ABC)`: shared base with abstract `fit`/`simulate`/`score` and class attribute `n_control_features_=0` ("Hacks to remove later") | `_core.py:45-215` | none directly | Hack comment at `_core.py:49`; `complexity` is not on the base (MOD-06) | Deferred | omit-with-reason | P4 | Private base class. The new design shares functions, not an inheritance hierarchy. |
 | MOD-11 | Duck-typed components: any optimizer with `fit`/`predict`/`coef_` (e.g. a raw sklearn `Lasso`), any library with `fit`/`transform`/`get_feature_names`, any callable differentiator | `_core.py:123,145,408,533` | T-ctrl `test_predict` with raw `Lasso`/`ElasticNet` (`test/test_sindyc.py:140-143`) | `SINDy.complexity` on a raw sklearn regressor would fail (HYP: no `.complexity` attribute) | Core | native-M3 | P1 | §6.1: accept simple callables without inheritance, with a documented protocol for names and output size. |
 | MOD-M1 | **main-only** `BINDy(sigma_x, optimizer=EvidenceGreedy(), feature_library=None, differentiation_method=None)` with `fit(x, t, x_dot=None, u=None, feature_names=None)`: Bayesian evidence-greedy SINDy | `main:_core.py:1152,1271,1303` | main: test/test_bindy.py(24) | `fit` has no `sample_weight` (CA §7.1, CONF by reading) | Evaluate | benchmark-adapter-only | P3 | Unreleased and outside the primary reference. If benchmarked, the adapter is pinned to a `main` SHA as a secondary scope. |
+<!-- END GENERATED: rows section=1 -->
 
 ## 2. Data, time and trajectory semantics
 
+<!-- BEGIN GENERATED: rows section=2 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Upstream capability | Upstream location | Upstream evidence of use | Known upstream issues | Plan class | Proposed disposition | Priority | Rationale |
 |---|---|---|---|---|---|---|---|---|
 | DAT-01 | Single-trajectory layout `(n_time, n_coord)`; 1-D `x` promoted to `(n, 1)`; a nested list is read as multiple trajectories | `feature_library/base.py:54-66`; `utils/_axes.py:820-826` | T-core; Et1 | Stray `AxesWarning` on every 1-D call (CA §3.1 CONF); list of lists fails with `AttributeError` (CA §3.1 P11b CONF) | Core | native-M3 | P1 | Canonical `(T, D)` (§6.2). 1-D input is accepted only as a documented single-state case. |
@@ -79,9 +82,11 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 | DAT-10 | Pooled spatial samples with a non-PDE library: `SINDy().fit(u)` on gridded `u` of shape `(n_x, n_t, D)` with e.g. `PolynomialLibrary` differentiates along time per spatial point and pools every point as a sample; `predict` returns a **flattened** `(n_x·n_t, D)` array, not the grid shape | `_core.py:386-410,502-539`; `utils/_axes.py:829-858` | T-core (PDE-shaped data with plain libraries); probe: input (8,50,2) → predict (400,2) CONF | Output shape differs from the PDELibrary case (PDE-07) and from the input shape; undocumented trajectory mode (omission review O-6) | SciPath | native-M5 | P2 | Declared explicitly as a pointwise or pooled-space mode with grid metadata. Output keeps the input layout. |
 | DAT-M1 | **main-only** `sample_weight` per sample in `SINDy.fit/score`, `DiscreteSINDy.fit/score`, `ParallelImplicitSINDy.fit` | `main:_core.py:330,463,854,1000`; `main:_sindypi.py:85` | main: test_pysindy(13) test_optimizers(5); tutorial_2(6) | `BINDy.fit` lacks it (CA §7.1) | Core | native-M4 | P2 | Needed for §6.2 "equal trajectory weights explicitly". |
 | DAT-M2 | **main-only** `standardize_shape(arr)` and `_validate_inputs` replacing `correct_shape` | `main:_core.py:1502,1510` | none | — | Deferred | omit-with-reason | P4 | Internal helpers. Our boundary validation is separate (DAT-01..03). |
+<!-- END GENERATED: rows section=2 -->
 
 ## 3. Control inputs
 
+<!-- BEGIN GENERATED: rows section=3 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Upstream capability | Upstream location | Upstream evidence of use | Known upstream issues | Plan class | Proposed disposition | Priority | Rationale |
 |---|---|---|---|---|---|---|---|---|
 | CTL-01 | SINDYc: `u=` in `fit`/`predict`/`score`; `u` columns concatenated to `x` **before** the library (joint `[x, u]` terms such as `x0 u0`); targets are the state only | `_core.py:395-401`, `79-132`, `442-500` | T-ctrl(77) T-core(3) T-conf(13); E1 E4 E10 E12 E13 E15 | Historical control-column split bugs (TH:49eb9f6); main fixes predict shapes with controls (TH:43d695d, so v2.1.0 is affected, HYP for which shapes) | Core | native-M4 | P2 | Controls are required core. M4 is the controlled-path milestone. |
@@ -89,9 +94,11 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 | CTL-03 | Control names `u0..` and `n_control_features_` bookkeeping | `_core.py:67-77,396-398` | T-ctrl | — | Core | native-M4 | P2 | Term names and the state/control split are part of fitted metadata. |
 | CTL-04 | `SINDy.simulate(..., u=callable)`: `u(t)` evaluated at each RHS call; 1-D or 2-D return reshaped from the first call | `_core.py:601-637` | T-ctrl(7) T-conf(8) T-odes(2); E1 E15 | First-call shape inference (TH:9d58553) | Core | native-M4 | P2 | §7.1: known future inputs are declared explicitly. A missing control fails clearly. |
 | CTL-05 | `simulate(..., u=array, interpolator=None, interpolator_kws={})`: default `interp1d(t, u, axis=0, kind="cubic", fill_value="extrapolate")`; **last output time dropped** with a warning | `_core.py:612-625` (drop at `:620`) | T-ctrl interp1d(2); E15(1) | Dropped final point (CA-5.13 CONF); cubic overshoot and extrapolation (CA-5.17 HYP); needs at least 4 samples | Core | native-M4 | P2 | Explicit interpolation policy (zero-order hold, linear or cubic), extrapolation off by default, no dropped points (§7.1). |
+<!-- END GENERATED: rows section=3 -->
 
 ## 4. Discrete-time models
 
+<!-- BEGIN GENERATED: rows section=4 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Upstream capability | Upstream location | Upstream evidence of use | Known upstream issues | Plan class | Proposed disposition | Priority | Rationale |
 |---|---|---|---|---|---|---|---|---|
 | DSC-01 | `DiscreteSINDy(optimizer=None, feature_library=None)`: `x_{k+1} = Θ(x_k, u_k) Ξ` | `_core.py:658,783` | T-core(13) T-ctrl(11) | No `complexity` (CA §2 CONF) | Core | native-M4 | P2 | Discrete systems are required core. Discrete targets are next states (§6.2). |
@@ -99,9 +106,11 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 | DSC-03 | Next-state prediction through the inherited `predict(x, u=None)` | `_core.py:79` | T-core | Stray `AxesWarning` on 1-D input (CA §3.1) | Core | native-M4 | P2 | Native `predict_next` (§7.1: explicit next-state method). |
 | DSC-04 | `DiscreteSINDy.simulate(x0, t:int, u=None, stop_condition=None)`: row 0 = `x0`; `u[i-1]` used at step i; early stop returns `x[:i+1]` | `_core.py:987-1054` | T-core(1) T-ctrl(1) stop_condition | `np.int64` steps rejected (`_core.py:1023`, CA-5.8 CONF); list `u` fails against the docstring (CA-5.12 CONF); per-step `predict` overhead | Core | native-M4 | P2 | Native `forecast(x0, steps=...)` returns future samples only by default (§7.1). The stop condition is retained and reports the last valid step. |
 | DSC-05 | `DiscreteSINDy.score(x, t, u=None, x_next=None, metric=r2_score, **metric_kws)` | `_core.py:932-985` | T-core, T-ctrl | Positional order differs from `SINDy.score` (`u` third vs `x_dot` third) (CA §2, CONF by reading) | Core | native-M4 | P2 | Keyword-only optional arguments natively. The compatibility layer preserves the upstream order. |
+<!-- END GENERATED: rows section=4 -->
 
 ## 5. Differentiation
 
+<!-- BEGIN GENERATED: rows section=5 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Upstream capability | Upstream location | Upstream evidence of use | Known upstream issues | Plan class | Proposed disposition | Priority | Rationale |
 |---|---|---|---|---|---|---|---|---|
 | DIF-01 | `BaseDifferentiation`: `__call__(x, t=1)` → abstract `_differentiate`; contract sets `smoothed_x_`; methods are stateful | `differentiation/base.py:9-53` | T-diff(2) | Stateful hyperparameter mutation (LD-C16 CONF); main converts scalar dt via `arange` (CA-7.3.2 CONF) | Core | native-M3 | P1 | Pure function or immutable object returning `(x_dot, x_used)` (§6.1: independently callable). |
@@ -121,9 +130,11 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 | DIF-15 | `SINDyDerivative(kind="trend_filtered", order=, alpha=, max_iter=)` (total-variation-type) | via `**kwargs` | T-core(1) T-diff(4); E5(2) | Slow (57 ms) and inaccurate at the audited settings (LD §4.4) | Evaluate | benchmark-adapter-only | P3 | Compared through the adapter. |
 | DIF-16 | `SINDyDerivative(kind="kalman", alpha=...)` | via `**kwargs` | E5(6) | Best noisy RMSE in the audit (0.033) at one setting (LD §4.4) | Evaluate | benchmark-adapter-only | P3 | Strong noise candidate. Native inclusion is open question Q-06. |
 | DIF-17 | `SINDyDerivative(kind="kernel", sigma=, lmbd=, kernel=)` (kernel or Gaussian-process smoothing derivative from `derivative` 0.6.3) | via `**kwargs`; `derivative.methods` registry lists `finite_difference, kalman, kernel, savitzky_golay, spectral, spline, trend_filtered` | none in tests or examples; probe: `kind="kernel"` runs (CONF) | Untested upstream | Evaluate | benchmark-adapter-only | P3 | The seventh estimator reachable through DIF-11. Compared through the adapter only. |
+<!-- END GENERATED: rows section=5 -->
 
 ## 6. Feature libraries
 
+<!-- BEGIN GENERATED: rows section=6 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Upstream capability | Upstream location | Upstream evidence of use | Known upstream issues | Plan class | Proposed disposition | Priority | Rationale |
 |---|---|---|---|---|---|---|---|---|
 | LIB-01 | `BaseFeatureLibrary(TransformerMixin, BaseEstimator)`: abstract `fit`, `transform`, `get_feature_names`; `n_features_in_`, `n_output_features_`, `size`; exported only as `feature_library.base` (not at top level) | `feature_library/base.py:23-146` | T-lib(2) | Not an `abc.ABC`, so abstract methods are not enforced (LD §1.2, CONF by reading) | Core (custom libraries) | native-M3 | P1 | Minimal library protocol: names, evaluate, output count (§6.1). |
@@ -144,9 +155,11 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 | LIB-16 | Feature-name conventions: `"1"`, `"x0^2 x1"`, `"sin(1 x0)"`, tensored `"a b"`, PDE `"x0x0_1"`; defaults `x0..`, `u0..`; `get_feature_names(input_features=...)` override | `polynomial_library.py:132`; `fourier_library.py:66`; `custom_library.py:108`; `base.py:283,469`; `pde_library.py:197` | T-lib(17); E1 Et2 E5 E9 E10 E13 E15 | PDE mixed names ambiguous (no separator) (LD §3.5); names out of order with columns historically (TH:f83bf20) | Core | native-M3 | P1 | Names and columns from one term list. Upstream strings are reproduced by a formatter in the compatibility layer for differential tests. |
 | LIB-17 | `ParameterizedLibrary(parameter_library=PolynomialLibrary(degree=1), feature_library=PolynomialLibrary(), num_parameters=3, num_features=3)` (SINDy-CP), with weak-target rescaling `calc_trajectory` | `feature_library/parameterized_library.py:8,49-79` | T-lib(4); ext:sindy_cp | Shared mutable default instances; `clone` fails (LD-C9 CONF); names `"x{k}"` (LD-C2 CONF); `n_output_features_` wrong (LD-C3 CONF) | Evaluate (parameterized libraries) | native-M5 | P3 | Uses an explicit parameter channel distinct from control (CTL-02). |
 | LIB-M1 | **main-only** `EmptyLibrary` (zero-column library) | `main:feature_library/base.py:134` | none | — | Deferred | omit-with-reason | P4 | Only needed by upstream's distributive library flattening. |
+<!-- END GENERATED: rows section=6 -->
 
 ## 7. Sparse-regression optimizers
 
+<!-- BEGIN GENERATED: rows section=7 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Upstream capability | Upstream location | Upstream evidence of use | Known upstream issues | Plan class | Proposed disposition | Priority | Rationale |
 |---|---|---|---|---|---|---|---|---|
 | OPT-01 | `BaseOptimizer` fit template `fit(x_, y, sample_weight=None, **reduce_kws)`: NaN drop, `check_X_y`, initial `lstsq`, `_reduce`, `ind_ = abs(coef_) > 1e-14`, optional unbias, un-normalize; attributes `coef_`, `ind_`, `history_`, `Theta_`, `iters`, `intercept_=0.0` | `optimizers/base.py:88-275` (`ind_` at `:248`) | T-opt(3) history_ T-opt(5); E10 E11 E12 E15 | Absolute 1e-14 support threshold (CA-5.16 HYP); `Theta_` keeps the full matrix (CA PERF); initial lstsq always computed, about 20% of STLSQ time (OP §7 CONF); `intercept_` a float; list `y` → `AttributeError` (OP-B-28 CONF); `iters` has three meanings (OP §1.3) | Core | native-M3 | P1 | Minimal solver protocol `fit(Θ, Y) → Ξ (P×D)` plus support, status and history. |
@@ -181,18 +194,22 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 | OPT-30 | SSR built-in path selection: with `kappa`, an L0 penalty `kappa·cond(Θ)·nnz` and `argmin(err_history_)`; with `kappa=None`, the **inflection** rule `_ind_inflection` (argmax of consecutive error ratios on the reversed path; raises on a one-point path or negative losses; argmin if any error is 0) | `optimizers/ssr.py:191-195,251-258,261-271` | T-opt `test_ssr_inflection`, `test_ssr_history_selection`, `test_ssr_inflection_bad_args`; E11 | Selection uses training error only and one path index for all targets (OP-B-4 CONF); inflection rule undocumented in the class docstring; history reworked three times (TH:4d27145, TH:6747bf7, TH:9b5130a) | Deferred (variant) | benchmark-adapter-only | P3 | Determines the support that differential tests compare, so adapter runs record the rule used. Native outer selection is ENS-04/PR-15. |
 | OPT-31 | FROLS built-in path selection: `loss_ = cumsum(ERR_global, axis=1) + kappa·cond(Θ)·(1..p)`, then a per-target `argmin` over `loss_[:max_iter+1]` | `optimizers/frols.py:149-153,255-265` | T-opt (FROLS tests); E11 | `cumsum` runs over targets, not steps, and the loss is cumulative error reduction rather than residual (OP-B-2 CONF); the full model is never in the history (OP-B-3 CONF) | Deferred (variant) | benchmark-adapter-only | P3 | As OPT-30. Labelled as the upstream rule, not Billings 2013. |
 | OPT-M1 | **main-only** `EvidenceGreedy(alpha=1.0, _sigma2=eps², max_iter=None, normalize_columns=True, copy_X=True, initial_guess=None, unbias=False, verbose=False)`: backward elimination on Bayesian evidence | `main:optimizers/evidence_greedy.py:13,153` | main: test_bindy(2) test_optimizers(3) | `normalize_columns=True` also normalizes targets (OP §1.6) | Evaluate (Bayesian) | benchmark-adapter-only | P3 | Unreleased (secondary scope). Paired with MOD-M1. |
+<!-- END GENERATED: rows section=7 -->
 
 ## 8. Ensembles and model selection
 
+<!-- BEGIN GENERATED: rows section=8 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Upstream capability | Upstream location | Upstream evidence of use | Known upstream issues | Plan class | Proposed disposition | Priority | Rationale |
 |---|---|---|---|---|---|---|---|---|
 | ENS-01 | `EnsembleOptimizer(opt, bagging=False, library_ensemble=False, n_models=20, n_subset=None, replace=True)` with `bagging=True`: bootstrap of rows (default `n_subset` = n with replacement, 0.6n without). The defaults are **rejected**: if neither `bagging` nor `library_ensemble` is True, the constructor raises `ValueError` ("use another optimizer"). Bagging and library ensembling may be combined | `optimizers/base.py:277,342-440` (flag check `:361-364`) | T-opt(3) bagging T-opt(2); E1 E10; E13 uses the stale v1 `fit(ensemble=True)` form | `coef_list` accumulates across fits and `n_subset` is written back (`:385,390-395`; CA-5.4/OP-B-13 CONF); global `np.random`, no `random_state`; 100 models = 100x one fit (OP §7); `n_models<1` raises with a message naming `n_candidates_to_drop` (`:373-376`, CONF by reading); `n_subset > n` without replacement only warns and uses all samples (`:396-400`); historical default fix (TH:069afc9) | SciPath (ensemble evaluation) | native-M5 | P2 | Required scientific path. Explicit RNG and batched weighted Grams. |
 | ENS-02 | `library_ensemble=True`, `n_candidates_to_drop=1` (randomly drop library columns, re-embed into the full index) | `optimizers/base.py:342-430` | library_ensemble T-opt(3) E1(11) E13(26) E15(12); n_candidates_to_drop T-opt(1) E13(4) | `n_candidates_to_drop == n_features` crashes (OP-B-13 CONF); historical re-embedding misalignment (TH:0ded480) | SciPath | native-M5 | P2 | Part of Ensemble-SINDy (Fasel et al. 2022). |
 | ENS-03 | `ensemble_aggregator` (default median over `coef_list`; custom callable, e.g. mean or bragging) | `optimizers/base.py:342` | T-opt(1); E1 E10 E13(26) E15(4) | Inclusion-probability thresholding from Fasel et al. is not built in (OP §3) | SciPath | native-M5 | P2 | Adds inclusion probabilities and support stability (§7.2 summaries). |
 | ENS-04 | No general model-selection API. Outer selection exists only as example code: threshold and λ scans scored on held-out data (E10 Rudy Alg. 2, E11 per-iteration test MSE), Pareto or AIC_c selection (ext:benchmarks). Inside optimizers, SSR and FROLS embed a training-data path-selection rule (OPT-30, OPT-31) | `examples/10_PDEFIND_examples.ipynb`, `examples/11_SSR_FROLS_examples.ipynb`; ext:benchmarks@30ed6b7 | E10 E11 (and E1, E13) | External metric code uses the spectral norm, not Frobenius/RMS, and AIC_c is built from it (TH §2.5 CONF); wrong test data in an example (TH:f773f34) | SciPath (validation selection) | native-M6 | P2 | §7.2 selection protocol with frozen, explicitly defined criteria. |
+<!-- END GENERATED: rows section=8 -->
 
 ## 9. PDE and weak form
 
+<!-- BEGIN GENERATED: rows section=9 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Upstream capability | Upstream location | Upstream evidence of use | Known upstream issues | Plan class | Proposed disposition | Priority | Rationale |
 |---|---|---|---|---|---|---|---|---|
 | PDE-01 | `PDELibrary(function_library=None→Poly(3, no bias), derivative_order=0, spatial_grid=None)`: columns `[1] + f(u) + ∂^α u + f(u)·∂^α u`, multi-indices `1 <= abs(α) <= D` in `itertools.product` order | `feature_library/pde_library.py:16,80-196,264-391` | T-lib(14) T-core(6) T-conf(4); E1 E9 E10 E12 E13 E15 | Refits `function_library` inside `transform` (LD §1.2); historical mixed-partial (TH:1128a5a8), zero-multi-index (TH:bdf929a), name order (TH:f83bf20) and mutable default (TH:f737ae1) bugs; `clone` fails (LD-C9 CONF, fixed on main 9f7963b) | SciPath (regular-grid PDE) | native-M5 | P2 | Required scientific path. One term planner feeds both strong and weak evaluators (LD §5). |
@@ -212,9 +229,11 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 | PDE-M3 | **main-only** static (time-independent) problems: `WeakSINDy.fit` with `x_dot` and a length-1 time axis; steady PDE-FIND benchmark | `main:_weak.py:418`; `main:asv_bench/benchmarks/special.py` | main: asv special.py | — | Evaluate | benchmark-adapter-only | P3 | Outside the plan's dynamical-system tasks. Compared only, until a registered task needs it. |
 | PDE-M4 | **main-only** `PDELibrary(derivative_order=1, spatial_grid=None, multiindices=None, differentiation_method=FiniteDifference, diff_kwargs={})`: derivative-only terms that must be tensored with a function library; `make_pde_feature_names(input_features, multiindices)` | `main:feature_library/pde_library.py:57,201` | main: test_feature_library | Breaking change against v2.1.0 (default derivative order 0→1, several arguments removed) (CA §7.2) | SciPath | native-M5 | P2 | Adopt the decomposition (derivative operator × function library) inside the term planner. The v2.1.0 signature is served by the compatibility layer. |
 | PDE-M5 | **main-only** weak internals: module-level `convert_u_dot_integral(u, u_dot, *, sub_spec, weight_map)`, `SubdomainSpecs`, `SemiTerm`, `_plan_weak_form`, `_flatten_libraries` | `main:_weak.py:98,282,764,900` | via main test_weak | — | Deferred | omit-with-reason | P4 | Internal implementation types. Only the behaviour (PDE-M1) matters. |
+<!-- END GENERATED: rows section=9 -->
 
 ## 10. Implicit SINDy / SINDy-PI
 
+<!-- BEGIN GENERATED: rows section=10 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Upstream capability | Upstream location | Upstream evidence of use | Known upstream issues | Plan class | Proposed disposition | Priority | Rationale |
 |---|---|---|---|---|---|---|---|---|
 | IMP-01 | `SINDyPILibrary(library_functions=None, t=None, x_dot_library_functions=None, function_names=None, interaction_only=True, differentiation_method=None→FD, include_bias=False)`: columns f(x), g(ẋ), f(x)·g(ẋ); **deprecated** | `feature_library/sindy_pi_library.py:17,132-407` | T-lib(5) T-opt(2) x_dot_library_functions T-lib(6) T-opt(4); E1 E9 E15 | ẋ names paired in reverse order (`:233,254`; LD-C7 CONF, still on main); crashes with a single function family (LD-C8 CONF); `clone` fails (LD-C9 CONF); 2-D data only, one shared `t`; historical duplicated constants (TH:75b3aa7) | Evaluate (implicit SINDy-PI) | omit-with-reason | P4 | Deprecated upstream, and expressible as custom(x) + custom(ẋ) + their product (LD §5). If SINDy-PI goes native, it will be a model-level design (IMP-M1). |
@@ -224,16 +243,20 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 | IMP-05 | `WeakPDELibrary(implicit_terms=True)` | `weak_pde_library.py:131` | E9 | — | Evaluate | benchmark-adapter-only | P3 | As IMP-04. |
 | IMP-06 | Symbolic post-processing of implicit models with sympy (example only) | `examples/9_sindypi_with_sympy.ipynb` | E9(2) E1(1) | Notebook stale (`PDELibrary(library_functions=...)`, v1), fails at v2.1.0 (PINNED_REFERENCE CONF) | Evaluate | omit-with-reason | P4 | Example code, not a library capability. Revisit only if SINDy-PI goes native. |
 | IMP-M1 | **main-only** `ParallelImplicitSINDy(optimizer, feature_library, differentiation_method)`; `fit(x, t, *, x_dot, u, feature_names, sample_weight)`; `print(precision)`; no predict, simulate or score | `main:_sindypi.py:38,71,85,202` | main: test_pysindy(4); main 1_feature_overview | `u` on a single trajectory fails; `n_state` includes the control columns (CA-7.3.6 CONF) | Evaluate | benchmark-adapter-only | P3 | Model-level SINDy-PI, and the design template if Q-05 chooses native. |
+<!-- END GENERATED: rows section=10 -->
 
 ## 11. Simulation and integration
 
+<!-- BEGIN GENERATED: rows section=11 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Upstream capability | Upstream location | Upstream evidence of use | Known upstream issues | Plan class | Proposed disposition | Priority | Rationale |
 |---|---|---|---|---|---|---|---|---|
 | SIM-01 | `SINDy.simulate(x0, t, u=None, integrator="solve_ivp", integrator_kws={"method":"LSODA","rtol":1e-12,"atol":1e-12})`: RHS = `self.predict(x[None])[0]`; `t` = output times; one `x0` | `_core.py:541-648` (return at `:642`) | simulate T-core(10) T-ctrl(10); E1 Et2 E6 E11 E12 E13 E15; integrator_kws T-core(2) T-ctrl(5) | `solve_ivp` status never checked, so the output is silently truncated (CA-5.1 CONF); no step or time guard (CA-5.1 CONF); about 86x slower than a direct RHS with bit-identical output (CA PERF CONF); mutable default dicts; scalar `t` rejected | Core (simulation, forecasts) | native-M3 | P1 | Native `forecast(x0, steps=, t=)` with a compiled sparse RHS, status and last-valid-time reporting, and future samples only by default (§7.1). |
 | SIM-02 | `simulate(..., integrator="odeint")` (`scipy.integrate.odeint`, `tfirst=True`; the LSODA default kws are replaced by `{}`) | `_core.py:643-646` | odeint T-core(1); E1 E11 E12 E13 E15 | Returns zero rows on failure with only an `ODEintWarning`, and loosens the tolerance to about 1.5e-8 (CA-5.2 CONF) | Compat | compat-shim | P2 | Mapped onto `solve_ivp` LSODA with explicit tolerances and a warning about the changed semantics. No legacy `odeint` path natively. |
+<!-- END GENERATED: rows section=11 -->
 
 ## 12. Utilities and example systems
 
+<!-- BEGIN GENERATED: rows section=12 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Upstream capability | Upstream location | Upstream evidence of use | Known upstream issues | Plan class | Proposed disposition | Priority | Rationale |
 |---|---|---|---|---|---|---|---|---|
 | UTL-01 | `AxesArray` (named-axes `ndarray` subclass; `.axes`, `ax_*`/`n_*` attributes, `insert_axis`, `remove_axis`, string-axis indexing; overrides of `ravel`, `ix_`, `concatenate`, `reshape`, `transpose`, `einsum`, `linalg_solve`, `tensordot`); `_AxisMapping`; re-exported as `pysindy.AxesArray` | `utils/_axes.py:93,208-422,434-665`; `__init__.py:17` | T-axes(62, 8 skipped) T-utils(2); E1 E10 | Pickle loses axes (CA-5.9 CONF, still on main); dominant `predict` overhead (CA PERF CONF); about 20 historical fix commits (TH §5.2) | Deferred (exact internal array classes) | omit-with-reason | P4 | Plain arrays plus documented layout metadata (§6.2). Accepting `AxesArray` input as an ndarray is enough. |
@@ -257,9 +280,11 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 | UTL-19 | Example datasets `examples/data/` (101 MB): `burgers*.mat` (3), `kdv.mat`, `kuramoto_sivishinky.mat`, `cavityGalerkin.mat`, `cavityPOD.mat`, plasma `.txt`, `vonKarman_pod/`, `auto/` | `examples/data/` | E1(5) E10(7) E12(6) E13(3) E15(3) | Provenance and generation settings undocumented (HYP, to verify) | SciPath (PDE fixtures) | benchmark-adapter-only | P3 | Never vendored. Regenerate fixtures, or fetch with checksums and recorded provenance (§8.2). |
 | UTL-20 | Public names with no behavior: typing aliases `NFeat`, `NTarget` (`optimizers/base.py`), `Rows`, `Cols`, `Float2D`, `Targets`, `Features`, `Samples` (`optimizers/ssr.py`), `Q_Arr`, `TwoOrFourD` (`optimizers/trapping_sr3.py`), import flag `cvxpy_flag` (`optimizers/stable_linear_sr3.py`), sentinel `T_DEFAULT` (`utils/base.py`), and the namespace module `pysindy.differentiation` | `pysindy/differentiation/__init__.py`; others as cited | type annotations / import side effects only | `T_DEFAULT` encodes the upstream implicit t=1 default (see MOD/DAT rows; plan forbids inferring time) | Deferred | omit-with-reason | P4 | Not capabilities: annotations, optional-import flags and namespaces. Candidate exposes its own typing; the implicit `t=1` default is intentionally not reproduced (C1 in docs/contracts/CONTRACTS-v0.md). Added FM-v1.2 from ACCOUNTING.md. |
 | UTL-M1 | **main-only** `utils.bindy.TemporalNoisePropagation(differentiator, t, sigma_x)` (noise propagation through linear FD) | `main:utils/bindy.py:8` | main: test_bindy(2) | — | Evaluate (Bayesian) | benchmark-adapter-only | P3 | Belongs with MOD-M1/OPT-M1. |
+<!-- END GENERATED: rows section=12 -->
 
 ## 13. sklearn, deeptime, serialization and packaging integration
 
+<!-- BEGIN GENERATED: rows section=13 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Upstream capability | Upstream location | Upstream evidence of use | Known upstream issues | Plan class | Proposed disposition | Priority | Rationale |
 |---|---|---|---|---|---|---|---|---|
 | INT-01 | sklearn `get_params`, `set_params`, `clone` with nested parameters (`optimizer__threshold`) on models, libraries, differentiators and optimizers | `BaseEstimator` (inherited); `differentiation/sindy_derivative.py:41-70` | T-core `test_cross_validation` (`test/test_pysindy.py:492`); get_params T-diff(1) | `clone` fails for PDELibrary, CustomLibrary, ParameterizedLibrary, SINDyPILibrary (LD-C9 CONF), weighted SR3 (OP-B-8 CONF), WeakPDELibrary (LD-C5 CONF); kwargs dropped for TrappingSR3/SBR (OP-B-9 CONF); hyperparameters mutated in fit (CA-5.3, CA-5.4) | Deferred (exhaustive estimator compatibility) | native-M3 | P1 | Immutable configuration objects with lossless parameter get/set/copy (needed for tuning and serialization). Full sklearn estimator conformance stays deferred (§6.3). |
@@ -277,15 +302,18 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 | INT-13 | Reference dependency set: `requires-python>=3.10`; `numpy>=2.0`; `scikit-learn>=1.1, !=1.5.0, !=1.6.0, !=1.7.1`; **hard** `derivative>=0.6.2` (used only by `SINDyDerivative`); `scipy`; `typing_extensions`; extras `cvxpy` (`cvxpy>=1.5`, `scs>=2.1,!=2.1.4`), `miosr` (`gurobipy>=9.5.1,!=10.0.0`), `sbr` (`numpyro`, `jax`), `dev`, `docs` | `pyproject.toml:16-75` | upstream CI installs `.[dev,miosr,cvxpy,sbr]` (TH §4.2) | Three excluded sklearn releases record repeated breakage from sklearn coupling (TH §4.1); cvxpy unpinned upstream, while the reference env pins 1.7.5 (D-0006) | Core (dependency policy, §5) | native-M3 | P1 | Own minimal dependency set decided at M2. `derivative` only as an optional extra for the DIF-11..17 adapter. Every solver dependency is optional. |
 | DIA-01 | Upstream warning and fallback behaviour as a de facto contract: 32 `warnings.warn`/`warn` call sites (31 `warnings.warn` + 1 bare `warn` in `generalized_library.py:101`; the review counted 40 by a broader pattern), including non-convergence `ConvergenceWarning`s, numerical fallbacks to zero coefficients, ignored-control warnings and deprecations (catalogue in §15b) | see §15b | warnings captured by the differential runner (§4.1 (D)); `pytest` config hides `RuntimeWarning` globally (TH §1.2) | Several sites change results while only warning; STLSQ suppresses `LinAlgWarning` (OP-B-10 CONF); StableLinearSR3 and SINDyPI `print` solver failures instead of warning | Core (numerical diagnostics) | native-M3 | P1 | Structured solver status and diagnostics on every result (PR-18). Warnings are not the contract, and the differential runner records upstream warnings as data. |
 | INT-14 | sklearn-inherited estimator API surface: metadata routing `get_metadata_routing`, `set_fit_request`, `set_score_request`, `set_transform_request`, `set_predict_request` (generated by sklearn `BaseEstimator` / `TransformerMixin` at runtime), `set_output` (pandas/polars output container), and `PolynomialLibrary.get_feature_names_out` inherited from sklearn `PolynomialFeatures` | inherited from scikit-learn (no pysindy source) | none in upstream tests/examples (api.jsonl: 107 inherited records) | `get_feature_names_out` returns sklearn-style names, which differ from `get_feature_names` | Deferred | deferred | P4 | Exhaustive estimator compatibility is Deferred (MASTER_PLAN §6.3). Feature names are covered natively by LIB rows; routing/output-container hooks have no SINDy semantics. Added FM-v1.2 from ACCOUNTING.md unmapped-symbol finding. |
+<!-- END GENERATED: rows section=13 -->
 
 ## 14. Printing and plotting
 
+<!-- BEGIN GENERATED: rows section=14 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Upstream capability | Upstream location | Upstream evidence of use | Known upstream issues | Plan class | Proposed disposition | Priority | Rationale |
 |---|---|---|---|---|---|---|---|---|
 | PRT-01 | `equations(precision=3)` → list of strings such as `"-10.000 x0 + 10.000 x1"`; a term is hidden if `round(c, precision) == 0` | `_core.py:147-182` | T-core(1); E5(4) E9(2); precision= T-core(1) E9(1) | Hidden terms are still in the model and in `complexity` (CA §2 CONF); historical precision and format bugs (TH:0c337f9) | Core (equations) | native-M3 | P1 | Equations in original physical units, generated from the same (name, coefficient) pairs used for prediction, with hidden-term counts shown (§6.1). |
 | PRT-02 | `SINDy.print(lhs=None, precision=3, **print_kws)` → `"(x0)' = ..."`; `lhs` overrides left-hand names; `print_kws` forwarded to `print` (e.g. `file=`) | `_core.py:413-440` | print( in most tests and examples; `print(lhs=...)` E1(1) | — | Core | native-M3 | P1 | Native `summary()` and `print`. The upstream string format is reproduced in the compatibility layer. |
 | PRT-03 | `DiscreteSINDy.equations(precision)` and `.print(precision, **kws)` → `"(x0)[k+1] = ... x0[k]"` (no `lhs`) | `_core.py:879-931` | T-core | No `lhs` argument (asymmetry with PRT-02) | Core | native-M4 | P2 | Discrete equation format. |
 | PRT-04 | Plotting: no library plotting API; examples use matplotlib/seaborn | `examples/*` | matplotlib in E1(71) Et2(14) E5(32) E6 E9 E10 E11 E12 E13 E15 | — | Deferred | omit-with-reason | P4 | No upstream capability to port. Figures belong to docs and SINDy-Bench reports. |
+<!-- END GENERATED: rows section=14 -->
 
 ---
 
@@ -293,6 +321,7 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 
 The rows below are capabilities that MASTER_PLAN requires but PySINDy v2.1.0 (and `main`) lacks or provides only partially. They carry `PR-` IDs, sit outside the upstream accounting denominator, and are listed so that scope is complete. PR-31 records the plan's Deferred item "general missing-data inference" (§6.3): until it is in scope, unsupported missing data fails clearly (DAT-08).
 
+<!-- BEGIN GENERATED: rows section=15 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 | ID | Requirement | Plan reference | Closest upstream (row) | Plan class | Target | Priority |
 |---|---|---|---|---|---|---|
 | PR-01 | `mode="independent"`: one Ξᵢ per trajectory, returned B×P×D, batched; permutation and isolation tests | §6.2 | none (would need B separate fits) | Core | native-M4 | P2 |
@@ -326,6 +355,7 @@ The rows below are capabilities that MASTER_PLAN requires but PySINDy v2.1.0 (an
 | PR-29 | Ensemble inclusion probabilities and support-stability statistics | §7.2; Fasel et al. 2022 | ENS-03 (median only) | SciPath | native-M5 | P2 |
 | PR-30 | Trajectory-level (rollout) scoring metrics with explicit Frobenius/RMS definitions | §7.2, §8.4 | MOD-07 (derivative R² only) | Core | native-M3 (basic) / M6 | P1 |
 | PR-31 | General missing-data inference (masked or partially observed samples, imputation inside the fit) | §6.3 Deferred | DAT-08 (rejects non-finite input) | Deferred | deferred | P4 |
+<!-- END GENERATED: rows section=15 -->
 
 ## 15b. Upstream warnings and fallbacks that change results silently
 
@@ -355,8 +385,9 @@ The sites below emit a warning (or a `print`) **and continue with altered behavi
 
 ## 16. Coverage summary
 
-The denominator is every upstream row (sections 1–14): **171** rows, of which **159** are in v2.1.0 and **12** are main-only. FM-v1 had 163 rows; FM-v1.1 adds DAT-10, DIF-17, OPT-30, OPT-31, INT-13 and DIA-01; FM-v1.2 adds INT-14 and UTL-20. Every row has exactly one plan class, one disposition and one priority, and the FM-v1.1 counter (`count_v11.py`, see Method §4) finds no duplicate IDs and no malformed rows. These are accounting counts. They are not coverage of implementation, which is 0 because no package code exists yet.
+The denominator is every upstream row (sections 1–14): **171** rows, of which **159** are in v2.1.0 and **12** are main-only. FM-v1 had 163 rows; FM-v1.1 adds DAT-10, DIF-17, OPT-30, OPT-31, INT-13 and DIA-01; FM-v1.2 adds INT-14 and UTL-20. Every row has exactly one plan class, one disposition and one priority, and the generator's checks (`matrix_checks` in `research/upstream/inventory.py`, see Method §4) find no duplicate IDs and no malformed rows. These are accounting counts. They are not coverage of implementation, which is 0 because no package code exists yet.
 
+<!-- BEGIN GENERATED: counts section=16 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 **By plan class**
 
 | Plan class | v2.1.0 | main-only | Total |
@@ -396,8 +427,9 @@ Native total: 97 rows (56.7%).
 **Plan-requirement rows**: PR-01..PR-31 (31 rows, not in the upstream denominator) are P1 12, P2 13, P3 5, P4 1.
 
 **By area (upstream rows)**: MOD 12 · DAT 12 · CTL 5 · DSC 5 · DIF 17 · LIB 18 · OPT 32 · ENS 4 · PDE 17 · IMP 7 · SIM 2 · UTL 21 · INT 14 · DIA 1 · PRT 4.
+<!-- END GENERATED: counts section=16 -->
 
-**Consistency checks** (automated by `count_v11.py`):
+**Consistency checks** (run by `matrix_checks` in `research/upstream/inventory.py` on every regeneration, which fails on any violation; tested in `tests/upstream/test_matrix.py`; the row lists in the first three bullets are checked against the data):
 - **No Required-core or Required-scientific-path row is `omit-with-reason`.**
 - **`deferred` is used only on Deferred-class rows**: LIB-10, INT-05 and INT-14, plus PR-31.
 - Five Required-class rows are not native, each deliberately: UTL-13, UTL-14, UTL-17, UTL-18 (example systems) and UTL-19 (example datasets). These are bench fixtures that the SINDy-Bench registry re-implements or regenerates independently of the fitter (§8.2), so they are P3.
@@ -411,7 +443,7 @@ Each question gives the evidence, the options and a recommendation. None blocks 
 
 | ID | Question | Evidence | Options | Recommendation |
 |---|---|---|---|---|
-| Q-01 | **Matrix generation.** MASTER_PLAN §4.1 (B) asks for `FEATURE_MATRIX.md` at the project root, generated from `research/upstream/capabilities.jsonl` with a regeneration command. This file is at the root (`/home/mars/sindy/FEATURE_MATRIX.md`) but is still hand-curated. | §4.1 (B) inventory table (MASTER_PLAN.md:141-152); no `research/upstream/*.jsonl` yet | (a) Keep FM-v1 as the curated source and derive the jsonl from it. (b) Build the jsonl inventory and regenerate the root matrix from it. | **(b)**: freeze FM-v1.1 as the curated seed, convert it to `capabilities.jsonl` with stable IDs, and regenerate this file from it before closing the M1 gate. |
+| Q-01 | **Matrix generation.** MASTER_PLAN §4.1 (B) asks for `FEATURE_MATRIX.md` at the project root, generated from the `research/upstream/` records with a regeneration command. **Resolved (option b), M1 review M-3.** | Rows are curated in `research/upstream/capability_rows.jsonl` (seeded verbatim from FM-v1.2). `inventory.py` renders every row table and the section 16 counts between GENERATED markers, derives `capabilities.jsonl` from the rows joined with the evidence, and runs the section 16 checks; `tests/upstream/test_matrix.py` checks that this file equals the render | (a) Keep the matrix as the curated source and derive the jsonl from it. (b) Curate machine-readable rows and generate the matrix tables from them. | **(b), done.** The capability denominator is still curated (a row list, not an independent enumeration); its completeness rests on the unmapped-public-API check in `ACCOUNTING.md` (0 unmapped) and on review sampling. |
 | Q-02 | **Compatibility target version**: v2.1.0 or `main` (DiscreteSINDy without `t`, `feature_names_`, derivative-only PDELibrary, WeakSINDy)? | CA §7.2 breaking changes; main has unreleased regressions (CA-7.3.1/2) | (a) v2.1.0 only. (b) main. (c) v2.1.0 plus named main deltas. | **(c)**: compatibility layer targets v2.1.0. Main-only behaviour is available only through adapters pinned to `c4421fc`, and listed as a secondary scope. |
 | Q-03 | **v1 API** (used by 7 in-repo notebooks and most external research examples): support it in the compatibility layer? | INT-12; 8 of 12 notebook tests fail at v2.1.0 | (a) Omit with actionable migration errors. (b) Partial v1 shim. | **(a)**: raise errors that name the replacement (e.g. `SR3(threshold=t, nu=ν)` → `reg_weight_lam=t²/(2ν)`). Do not reproduce v1 ensemble semantics. |
 | Q-04 | **sklearn conformance level** (models are not `fit(X, y)` estimators upstream). | INT-01..05; CA-5.5, CA-5.6 | (a) Inherit `BaseEstimator`. (b) Own immutable configs with get/set/copy, plus an optional sklearn wrapper in the compatibility layer. | **(b)**: avoids the upstream clone and mutation defect classes. `GridSearchCV` only through the compatibility layer (INT-03). |
@@ -428,16 +460,20 @@ Each question gives the evidence, the options and a recommendation. None blocks 
 
 ---
 
-## Method and regeneration (FM-v1.1)
+## Method and regeneration (FM-v1.2)
 
 All scripts and their outputs are in `research/upstream/` (paths relative to the project root). Run them from the pinned tree with the reference interpreter in isolated mode (`~/anaconda3/envs/sindy-ref/bin/python -I`).
 
 1. **Public surface.** `research/upstream/surface_enum.py` is an AST enumeration of every module-level class and function and every public method signature. Run it in `/home/mars/sindy_upstream/pysindy-v2.1.0` to get `v210.txt`, and in a `git archive main` export (`research/upstream/main/`) to get `main.txt`. The two outputs are diffed for main-only symbols and cross-checked against every `__init__.py` export and `__all__`.
-2. **Evidence.** `research/upstream/evidence.py <tree> research/upstream/terms.tsv` (and `terms2.tsv`) gives regex hits over the v2.1.0 test files and example code cells (output `evidence.out`). These are static references, not executed coverage. Executed-test mapping awaits `tests.jsonl` (§4.1 (B)). The upstream ASV harness at v2.1.0 (`asv_bench/benchmarks/finite_difference_1D.py`: FD time and peak memory on about 629 points; `inference.py`: single-row and 1000-row `predict` time and peak memory after a default fit) is the upstream's only performance baseline. It is evidence key `asv:` and not a capability row.
-3. **Issues.** Taken from the four audit reports and the omission review (`research/upstream/reviews/M1-omissions.md`), then re-checked at the cited lines of the pinned tree. FM-v1.1 additions were re-verified with `sed -n` and the reference-env probe `scratchpad/fm11/probe.py` (outputs quoted in §18).
-4. **Counts.** FM-v1.1 has 9 upstream columns (Priority added), so the committed `research/upstream/count.py` (FM-v1, 8 columns) no longer parses it. The FM-v1.1 counter is `scratchpad/fm11/count_v11.py` (temporary). It parses the ID, plan-class, disposition and priority cells and runs the §16 consistency checks, and should replace `research/upstream/count.py` in the next commit.
+2. **Evidence.** `research/upstream/evidence.py <tree> research/upstream/terms.tsv` (and `terms2.tsv`) gives regex hits over the v2.1.0 test files and example code cells (output `evidence.out`). These are static references, not executed coverage. The executed-test mapping is `research/upstream/tests.jsonl` (§4.1 (B)). The upstream ASV harness at v2.1.0 (`asv_bench/benchmarks/finite_difference_1D.py`: FD time and peak memory on about 629 points; `inference.py`: single-row and 1000-row `predict` time and peak memory after a default fit) is the upstream's only performance baseline. It is evidence key `asv:` and not a capability row.
+3. **Issues.** Taken from the four audit reports and the omission review (`research/upstream/reviews/M1-omissions.md`), then re-checked at the cited lines of the pinned tree. FM-v1.1 additions were re-verified with `sed -n` and the reference-env probe `research/upstream/probes/fm11/probe.py` (committed copy of the session script; outputs quoted in §18).
+4. **Rows, counts and checks.** The rows live in `research/upstream/capability_rows.jsonl`. `research/upstream/inventory.py` renders them into this file (row tables and section 16 counts between GENERATED markers) and runs `matrix_checks`: no duplicate IDs; well-formed cells; known plan classes, dispositions and priorities; no Required-core or Required-scientific-path row omitted or deferred; `deferred` only on Deferred-class rows; the section 16 bullets and denominator sentence match the data. A violation fails the regeneration (exit 2). `python research/upstream/count.py` runs the same checks without the upstream clone. The superseded FM-v1 counter and the session-only `count_v11.py` are retired.
 
 ## 18. Changelog
+
+### FM-v1.2 generation change (2026-12-26, M1 review M-3)
+
+No row content changed. The 202 rows (171 upstream, 31 PR) were moved verbatim into `research/upstream/capability_rows.jsonl`, and this file's row tables and section 16 count tables are now rendered from it between GENERATED markers (the render reproduces FM-v1.2 byte for byte apart from the marker lines). The section 16 checks moved from the session-only `count_v11.py` into `inventory.py`. Updated prose: the regeneration note, the Matrix-version row, the Evidence-column pointer (`research/upstream/evidence.py`, review m-12), the section 16 checks pointer, Q-01 (resolved) and Method §3–4.
 
 ### FM-v1.1 → FM-v1.2 (2026-12-26)
 

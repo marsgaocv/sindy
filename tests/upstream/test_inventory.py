@@ -13,10 +13,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 UP = ROOT / "research" / "upstream"
-JSONL = ("files", "api", "capabilities", "tests", "examples", "regressions", "release_deltas")
+JSONL = ("files", "api", "capabilities", "tests", "examples", "regressions", "release_deltas", "github_issues")
 
 PLAN_DISPOSITIONS = {"native", "compatibility adapter", "benchmark-only", "deferred", "intentionally omitted"}
-REPLAY = {"unchanged replay via import bridge", "adapted assertion", "intentional exclusion", "reference-only"}
+REPLAY = {"unchanged replay via import bridge", "adapted (module shim)", "adapted assertion", "skip-preserved",
+          "intentional exclusion", "reference-only"}
 FILE_ROLES = {"source", "test", "notebook", "example", "doc", "fixture/data", "config/ci", "other"}
 CLASSIFIER = {  # inventory -> (field, predicate)
     "files": ("role", lambda v: v in FILE_ROLES),
@@ -26,6 +27,7 @@ CLASSIFIER = {  # inventory -> (field, predicate)
     "examples": ("classification", lambda v: isinstance(v, str) and v != ""),
     "regressions": ("touches_numerics", lambda v: isinstance(v, bool)),
     "release_deltas": ("change", lambda v: v in {"added", "removed", "signature-changed"}),
+    "github_issues": ("priority_class", lambda v: v in {"silent-numerical", "boundary", "other"}),
 }
 
 
@@ -43,7 +45,7 @@ def matrix_ids():
     spec = importlib.util.spec_from_file_location("inventory", UP / "inventory.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    rows, prs = mod.parse_matrix(ROOT / "FEATURE_MATRIX.md")
+    rows, prs = mod.load_capability_rows(UP / "capability_rows.jsonl")
     return [r["id"] for r in rows], [r["id"] for r in prs]
 
 
@@ -75,6 +77,8 @@ def test_capability_fields(inv):
     for c in inv["capabilities"]:
         assert c["implementation_status"] == "pending", c["id"]
         assert c["owner"] == "candidate", c["id"]
+        assert set(c["placeholders"]) == {"owner", "candidate_entry_point"}, c["id"]  # pending M3 (review m-11)
+        assert c["source_record"].startswith("research/upstream/capability_rows.jsonl:L"), c["id"]
         assert c["matrix_disposition"], c["id"]
         native = c["matrix_disposition"].startswith("native-")
         assert (c["disposition"] == "native") == native, c["id"]
@@ -144,3 +148,98 @@ def test_accounting_report_complete():
         num, den, pct, dup = m.groups()
         assert num == den and pct == "100.0" and dup == "0", f"{name}: {m.group(0)}"
     assert "public API symbols not mapped" in text
+
+
+def test_replay_strategy_feasibility(inv):
+    """Review M-1 / m-13: module-level imports and fixtures decide whether a replay can be unchanged."""
+    for t in inv["tests"]:
+        s = t["replay_strategy"]
+        if t["outcome"] == "skipped" and "skipif" not in t["markers"]:
+            assert s == "skip-preserved", t["id"]
+        if s == "skip-preserved":
+            assert t["outcome"] == "skipped", t["id"]
+        if s == "unchanged replay via import bridge":
+            assert not t["module_blocking_imports"] and not t["blocked_fixtures"], t["id"]
+            assert t["outcome"] == "passed", t["id"]
+        if s == "adapted (module shim)":
+            assert t["module_blocking_imports"] or t["blocked_fixtures"], t["id"]
+        if t["file"] != "test/test_notebooks.py" and s not in ("skip-preserved", "intentional exclusion",
+                                                               "reference-only", "adapted assertion"):
+            # every test of a module with blocking module-level imports needs at least a module shim
+            if t["module_blocking_imports"]:
+                assert s == "adapted (module shim)", t["id"]
+
+
+def test_link_overrides_applied(inv):
+    overrides = [json.loads(l) for l in open(UP / "test_link_overrides.jsonl")]
+    by_id = {t["nodeid"]: t for t in inv["tests"]}
+    for o in overrides:
+        hits = [t for n, t in by_id.items() if n == o["match"] or ("[" not in o["match"] and n.split("[")[0] ==
+                o["match"]) or (o.get("match_regex") and re.fullmatch(o["match_regex"], n))]
+        assert hits, f"override matches no test: {o['match']}"
+        for t in hits:
+            assert t["primary_capability"] == o["primary"], t["id"]
+            assert t["link_method"][o["primary"]] == "manual-override", t["id"]
+            assert not set(o.get("remove", [])) & set(t["capability_ids"]), t["id"]
+            assert t["link_override_reason"] == o["reason"], t["id"]
+    # review m-1 named mislinks
+    assert by_id["test/test_differentiation.py::test_centered_difference_hot_axis"]["primary_capability"] != "DIF-10"
+    assert by_id["test/test_optimizers/test_optimizers.py::test_fit_warn[optimizer2]"]["primary_capability"] == "OPT-17"
+    assert by_id["test/test_optimizers/test_optimizers.py::test_remove_and_decrement"]["primary_capability"] == "OPT-10"
+    assert by_id["test/test_pysindy.py::test_linear_constraints"]["primary_capability"] == "OPT-17"
+
+
+def test_examples_index_every_script(inv):
+    files = {f["path"] for f in inv["files"]}
+    scripts = {p for p in files if p.endswith((".py", ".ipynb")) and not p.startswith(("pysindy/", "test/"))}
+    indexed = {e["path"] for e in inv["examples"] if e["kind"] != "external"}
+    assert indexed == scripts
+    assert {"examples/data/vonKarman_pod/neksuite.py", "asv_bench/benchmarks/inference.py",
+            "asv_bench/benchmarks/finite_difference_1D.py"} <= indexed
+    text = (UP / "ACCOUNTING.md").read_text()
+    ran = [e for e in inv["examples"] if e["upstream_test"] and e["outcome"] in ("passed", "failed")]
+    npass = sum(e["outcome"] == "passed" for e in ran)
+    assert f"**Only {npass} of {len(ran)} executed upstream example workflows pass**" in text
+
+
+def test_release_notes_and_github_links(inv):
+    lock = json.loads((UP / "reference.lock.json").read_text())
+    notes = lock["regression_scope"]["release_notes"]
+    assert len(notes) >= 6
+    for n in notes:
+        assert (UP / n["file"]).is_file(), n["file"]
+        for fl in n["fix_links"]:
+            assert fl["commits"], f"unmatched release-note fix line {n['tag']}: {fl['line']}"
+    regs = {r["sha"]: r for r in inv["regressions"]}
+    linked = {c for n in notes for fl in n["fix_links"] for c in fl["commits"]}
+    assert linked <= set(regs)
+    assert all(regs[c]["release_note_refs"] for c in linked)
+    joined = " ".join(lock["regression_scope"]["unavailable_sources"])
+    assert "release notes (not fetched" not in joined and "no network used" not in joined
+    gh = lock["regression_scope"]["github"]
+    assert "items" in gh or "status" in gh  # either a snapshot or the recorded reason it is unavailable
+    ghids = {g["id"] for g in inv["github_issues"]}
+    for r in inv["regressions"]:
+        for g in r["github_refs"]:
+            if r["era"] != "pysindy":
+                raise AssertionError(f"sparsereg-era commit linked to GitHub: {r['id']}")
+    for g in inv["github_issues"]:
+        for rid in g["linked_regression_ids"]:
+            assert any(x["number"] == g["number"] for x in next(r for r in inv["regressions"] if r["id"] == rid)
+                       ["github_refs"]), (g["id"], rid)
+    assert ghids
+
+
+def test_lock_pins_derived_from_env_file():
+    import hashlib
+    lock = json.loads((UP / "reference.lock.json").read_text())
+    env = lock["reference_env"]
+    data = (ROOT / env["lock_file"]).read_bytes()
+    assert env["lock_sha256"] == hashlib.sha256(data).hexdigest()
+    pins = dict(re.findall(r"^([A-Za-z0-9_.\-]+)==(\S+)$", data.decode(), re.M))
+    pins = {k.lower().replace("_", "-"): v for k, v in pins.items()}
+    for k, v in env["lock_pins"].items():
+        assert pins.get(k) == v, k
+        assert f"{k}=={v}" in env["install_command"], k
+    assert not env["lock_vs_runtime_mismatches"]
+    assert any("PyPI wheel" in d for d in env["stated_deviations"])
