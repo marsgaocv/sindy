@@ -13,6 +13,7 @@ PY=/home/mars/anaconda3/envs/sindy-ref/bin/python
 CLONE=/home/mars/sindy_upstream/pysindy
 V200=/tmp/claude-1038/pysindy200/src
 JOBS=${JOBS:-8}
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1  # shared machine: one BLAS thread per job
 LOGS="$HERE/logs"; mkdir -p "$LOGS"
 MAIN_SHA=$(git -C "$CLONE" rev-parse --short HEAD 2>/dev/null || echo unknown)
 

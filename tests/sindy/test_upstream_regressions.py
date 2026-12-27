@@ -278,6 +278,18 @@ def test_bug0082_no_warning_on_1d_input():
         sindy.SINDy(sindy.Polynomial(1), sindy.STLSQ(threshold=0)).fit(np.sin(np.arange(20.0)), dt=1.0)
 
 
+@_tested("BUG-0083")
+def test_bug0083_compat_predict_uses_reported_coefficients():
+    class Lasso:
+        def get_params(self):
+            return dict(alpha=0.5, max_iter=1000, tol=1e-4, fit_intercept=False)
+    x = np.random.default_rng(0).standard_normal((200, 2))
+    m = ps.SINDy(optimizer=ps.WrappedOptimizer(Lasso(), unbias=True))
+    m.fit(x, t=0.1, x_dot=x @ np.array([[1.0, 0.3], [-0.4, 2.0]]))
+    theta = sindy.Polynomial(2).transform(x)
+    np.testing.assert_allclose(m.predict(x), theta @ m.coefficients().T, rtol=1e-12, atol=1e-12)
+
+
 def test_registry_accounting():
     """Every confirmed M3-scope registry entry is either tested here or explicitly N/A."""
     reg = [json.loads(line) for line in (ROOT / "research/upstream/bugs/registry.jsonl").open()]

@@ -16,7 +16,32 @@ MAP = {"REPRODUCED": "REPRODUCED", "NOT_REPRODUCED": "NOT_REPRODUCED",
 FIELDS = ["id", "title", "capability_ids", "source_finding", "upstream_location",
           "classification", "severity", "minimal_reproducer", "expected_independent",
           "observed", "affected_versions", "scientific_impact", "upstream_issue", "status",
-          "regression_test", "verified_by", "m3_scope", "notes"]
+          "regression_test", "verified_by", "verification", "m3_scope", "notes"]
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+REGRESSION_FILE = "tests/sindy/test_upstream_regressions.py"
+
+
+def regression_map():
+    """BUG id -> 'file::test' (or 'n/a: reason') from the package regression-test module."""
+    import ast
+    tree = ast.parse(open(os.path.join(ROOT, REGRESSION_FILE)).read())
+    out = {}
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef):
+            for d in node.decorator_list:
+                if (isinstance(d, ast.Call) and getattr(d.func, "id", "") == "_tested"):
+                    out[d.args[0].value] = f"{REGRESSION_FILE}::{node.name}"
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "NOT_APPLICABLE":
+            for k, v in zip(node.value.keys, node.value.values):
+                out.setdefault(k.value, f"n/a: {v.value}")
+    return out
+
+
+def verification_map():
+    path = os.path.join(HERE, "verification.jsonl")
+    if not os.path.exists(path):
+        return {}
+    return {r["id"]: r for r in map(json.loads, open(path))}
 
 
 def load():
@@ -28,7 +53,7 @@ def load():
     return metas, res
 
 
-def derive(meta, res):
+def derive(meta, res, reg=None, ver=None):
     av = {v: MAP[res[v]["result"]] if v in res else "untested" for v in VERSIONS}
     reproduced = av["v2.1.0"] == "REPRODUCED" or av["main@c4421fc"] == "REPRODUCED"
     if meta.get("hypothesis"):
@@ -37,9 +62,16 @@ def derive(meta, res):
         status = "confirmed"
     else:
         status = "not-reproduced"
+    v = (ver or {}).get(meta["id"])
+    if v and v["verdict"] == "disputed":
+        status = "disputed"
     rec = dict(meta)
-    rec.update(affected_versions=av, status=status, regression_test="pending",
-               verified_by=["registry-agent"])
+    rec.update(affected_versions=av, status=status,
+               regression_test=(reg or {}).get(meta["id"], "pending"),
+               verified_by=["registry-agent"] + ([v["verifier"]] if v else []),
+               verification=({"verdict": v["verdict"], "corrections": v.get("corrections", ""),
+                              "severity_assessment": v.get("severity_assessment", ""),
+                              "check": "verify/V-" + meta["id"] + ".py"} if v else None))
     rec.pop("hypothesis", None)
     return {k: rec.get(k, "") for k in FIELDS}
 
@@ -50,7 +82,8 @@ def md_escape(s):
 
 def main():
     metas, res = load()
-    recs = [derive(m, res.get(m["id"], {})) for m in metas]
+    reg, ver = regression_map(), verification_map()
+    recs = [derive(m, res.get(m["id"], {}), reg, ver) for m in metas]
     with open(os.path.join(HERE, "registry.jsonl"), "w") as f:
         for r in recs:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
