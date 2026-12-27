@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import json
+import threading
 from typing import Any, Callable
 
 import numpy as np
@@ -349,13 +351,35 @@ def channel_scale(x_train: np.ndarray) -> np.ndarray:
     return np.where(sd > 1e-12, sd, fallback)
 
 
-def generate(name: str, seed: int, overrides: dict | None = None) -> dict[str, Any]:
+_CLEAN_CACHE: dict[str, dict[str, Any]] = {}
+_CLEAN_LOCKS: dict[str, threading.Lock] = {}
+_CACHE_GUARD = threading.Lock()
+
+
+def _clean(sysm: System, p: dict[str, Any], seed: int, cache: bool) -> dict[str, Any]:
+    """Clean latent data. cache=True (opt-in, M4 Q-08) memoizes it in this process keyed by
+    (system, seed, generator parameters other than noise); the arrays are never mutated
+    downstream, and noise is applied afterwards exactly as without the cache."""
+    if not cache:
+        return sysm.generate(p, seed)
+    key = json.dumps([sysm.name, seed, {k: v for k, v in sorted(p.items()) if k != "noise"}],
+                     default=float)
+    with _CACHE_GUARD:
+        lock = _CLEAN_LOCKS.setdefault(key, threading.Lock())
+    with lock:
+        if key not in _CLEAN_CACHE:
+            _CLEAN_CACHE[key] = sysm.generate(p, seed)
+    return dict(_CLEAN_CACHE[key])
+
+
+def generate(name: str, seed: int, overrides: dict | None = None,
+             cache: bool = False) -> dict[str, Any]:
     sysm = REGISTRY[name]
     p = {**sysm.defaults, **(overrides or {})}
     unknown = set(overrides or {}) - set(sysm.defaults) - {"noise", "rtol", "atol"}
     if unknown:
         raise ValueError(f"unknown parameters for {name}: {sorted(unknown)}")
-    data = sysm.generate(p, seed)
+    data = _clean(sysm, p, seed, cache)
     noise = float(p.get("noise", 0.0))
     scale = channel_scale(data["x_train"])
     rng = np.random.default_rng([seed, 99])

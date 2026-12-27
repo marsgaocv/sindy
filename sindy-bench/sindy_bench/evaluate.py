@@ -41,9 +41,21 @@ def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
         method = {**method, "optimizer": {**method["optimizer"], "threshold": 1.0e3}}
     elif cc is not None:
         raise ValueError(f"unknown control_case {cc!r}")
+    # M4 Q-08 (experiments/m4-q08-*): opt-in clean-data cache and data transforms. Both keys
+    # are absent from every earlier protocol, whose cases and data are therefore unchanged.
+    cache = bool(p.pop("generator_cache", False))
+    transform = p.pop("transform", {})
     artifact_dir.mkdir(parents=True, exist_ok=True)
-    data = systems.generate(case["system"], case["seed"], sys_overrides)
     sysm = systems.REGISTRY[case["system"]]
+    if "n_steps_factor" in transform:            # sample size at fixed dt
+        sys_overrides = {**sys_overrides, "n_steps": int(round(
+            sysm.defaults["n_steps"] * float(transform["n_steps_factor"])))}
+    data = systems.generate(case["system"], case["seed"], sys_overrides, cache=cache)
+    truth = sysm.truth
+    if "state_scale_base" in transform:          # feature scaling x_j -> s_j x_j
+        s = float(transform["state_scale_base"]) ** np.arange(sysm.dim)
+        data = scale_states(data, s)
+        truth = scale_truth(truth, s)
     dt_true = float(data["params"]["dt"])
     dt_given = dt_true * float(control.get("dt_factor", 1.0))   # negative control hook
     fit = {"x_train": data["obs_train"], "x_valid": data["obs_valid"],
@@ -94,7 +106,30 @@ def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
             "output_path": str(artifact_dir / "output.npz"),
             "data_hash": systems.data_hash(data), "generator": systems.GENERATOR_VERSION}
     (artifact_dir / "spec.json").write_text(json.dumps(spec, indent=1))
-    return {"spec": spec, "evaluator": ev, "truth": sysm.truth}
+    return {"spec": spec, "evaluator": ev, "truth": truth}
+
+
+def scale_states(data: dict[str, Any], s: np.ndarray) -> dict[str, Any]:
+    """Rescale every state channel j by s_j (z = S x): states, derivatives and the per-channel
+    noise/score scale. Noise is std-proportional per channel, so scaling after observation is
+    identical to observing the scaled system."""
+    out = dict(data)
+    for k, v in data.items():
+        if k == "scale" or (k.split("_")[0] in ("x", "dx", "clean", "obs") and
+                            isinstance(v, np.ndarray) and k != "x_grid"):
+            out[k] = v * s
+    return out
+
+
+def scale_truth(truth: dict, s: np.ndarray) -> dict:
+    """Coefficients of z = S x for a polynomial system: z_i' = s_i f_i(S^-1 z), so the term
+    z^e in output i has coefficient c * s_i / prod_j s_j^e_j."""
+    out = {}
+    for (i, term), c in truth.items():
+        if not (isinstance(term, tuple) and all(isinstance(e, int) for e in term)):
+            raise NotImplementedError(f"state scaling of non-polynomial term {term!r}")
+        out[(i, term)] = c * s[i] / float(np.prod(s ** np.array(term)))
+    return out
 
 
 def score(prep: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
@@ -126,6 +161,8 @@ def score(prep: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
         out.update({k: float(np.mean([bl[k] for bl in blocks])) for k in blocks[0]
                     if all(isinstance(bl[k], (int, float, bool)) for bl in blocks)})
         out["n_blocks"] = len(blocks)
+    if "q08_coefs" in o:                         # M4 Q-08 study adapter (adapters/q08_study.py)
+        out["q08"] = score_q08(o, terms, truth, ev, D)
     if "deriv_pred" in o:
         out.update(metrics.derivative_error(o["deriv_pred"], ev["dx_test"]))
     if "forecast" in o:
@@ -134,3 +171,75 @@ def score(prep: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
         out.update(metrics.forecast_metrics(o["forecast"], true_future, ev["t"], ev["scale"],
                                             weights=weights))
     return out
+
+
+Q08_SUPPORT_KEYS = ("exact_recovery", "support_f1", "support_precision", "support_recall",
+                    "n_active", "false_pos", "false_neg", "coef_rel_error")
+
+
+def score_q08(o, terms, truth, ev, D) -> dict[str, Any]:
+    """Scores every fitted variant of the Q-08 adapter on the same truth (support metrics for
+    the full candidate pool; test derivative and rollout metrics for the headline variants) and
+    the threshold diagnostics (which terms a threshold keeps on the unthresholded ridge and LS
+    coefficients, in each arm's threshold units)."""
+    coefs = o["q08_coefs"]                       # (V, P, D)
+    variants = json.loads(str(o["q08_variants_json"]))
+    per = {k: [] for k in Q08_SUPPORT_KEYS}
+    for v in range(coefs.shape[0]):
+        if not np.all(np.isfinite(coefs[v])):
+            for k in Q08_SUPPORT_KEYS:
+                per[k].append(None)
+            continue
+        est = {}
+        for i, tm in enumerate(terms):
+            for d in range(D):
+                est[(d, tm)] = est.get((d, tm), 0.0) + float(coefs[v, i, d])
+        sm = metrics.support_metrics(est, truth)
+        for k in Q08_SUPPORT_KEYS:
+            per[k].append(sm[k])
+    res: dict[str, Any] = {"n_variants": len(variants), "variants": per}
+    head = [int(i) for i in o["q08_headline"]]
+    hm = []
+    stride = int(o["q08_stride"])
+    for h, vi in enumerate(head):
+        m: dict[str, Any] = {"variant": vi}
+        m.update(metrics.derivative_error(o["q08_deriv_pred"][h], ev["dx_test"][:, ::stride]))
+        if "q08_forecast" in o:
+            tt = ev["t"][::stride]
+            m.update(metrics.forecast_metrics(o["q08_forecast"][h],
+                                              ev["clean_test"][:, ::stride], tt, ev["scale"]))
+        hm.append(m)
+    res["headline"] = hm
+    # threshold diagnostics on the unthresholded coefficients (first STLSQ iterate)
+    raw = o["q08_raw"]                           # (A, P, D), threshold units of each arm/alpha
+    meta = json.loads(str(o["q08_raw_json"]))
+    true_set = {k for k, v in truth.items() if abs(v) > metrics.ACTIVE_TOL}
+    diag = []
+    for a, mt in enumerate(meta):
+        tau = float(mt["tau_default"])
+        keep_true = keep_false = n_false = 0
+        for i, tm in enumerate(terms):
+            for d in range(D):
+                on = abs(raw[a, i, d]) >= tau
+                if (d, tm) in true_set:
+                    keep_true += int(on)
+                else:
+                    n_false += 1
+                    keep_false += int(on)
+        diag.append({"true_kept": keep_true, "n_true": len(true_set), "false_kept": keep_false,
+                     "n_false": n_false})
+    res["first_iterate"] = diag
+    # oracle threshold-unit diagnostic: true terms below the default threshold when measured
+    # in physical units (|c|) and in normalized units (|c| * ||theta_j||_2)
+    norms = o["q08_col_norms"]
+    tau0 = float(o["q08_tau_default"])
+    idx = {tm: i for i, tm in enumerate(terms)}
+    phys = [abs(c) for (d, tm), c in truth.items() if tm in idx]
+    normd = [abs(c) * float(norms[idx[tm]]) for (d, tm), c in truth.items() if tm in idx]
+    res["truth_vs_threshold"] = {
+        "tau_default": tau0,
+        "true_below_tau_physical": int(sum(v < tau0 for v in phys)),
+        "true_below_tau_normalized": int(sum(v < tau0 for v in normd)),
+        "min_true_physical": float(min(phys)), "min_true_normalized": float(min(normd)),
+        "col_norm_min": float(np.min(norms)), "col_norm_max": float(np.max(norms))}
+    return res

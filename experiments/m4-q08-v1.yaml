@@ -1,0 +1,57 @@
+protocol_id: m4-q08-v1
+stage: M4-S2
+description: >
+  Q-08 study (preregistration research/m4/Q08_PROTOCOL.md). STLSQ on identical data in three
+  arms: no column normalization (threshold in physical units); normalize_columns=True with
+  threshold_units="normalized" (upstream PySINDy semantics, current default); normalize_columns=True
+  with threshold_units="physical". Each arm crossed with ridge alpha in {0, 0.05} (alpha acts on
+  normalized coefficients when columns are normalized). Default threshold (the M3 per-system
+  values) and a validation-selected threshold from a matched budget of K = P*D candidates per
+  arm x alpha (first-iterate path rule, arm-symmetric), selected by a one-standard-error rule on
+  10 contiguous validation blocks of the FD-derivative residual (validation split only).
+  Factors: 7 polynomial systems x noise {0, 0.1%, 1%, 5%} x sample size (n_steps x {0.25, 1, 4}
+  at fixed dt) x feature scaling (state channel j multiplied by base^j, base in {1, 10, 0.1};
+  truth transformed by the evaluator) x 8 seeds. One case = one dataset; every arm/alpha/threshold
+  variant is fitted on that case's data (paired by construction).
+purpose: development
+suite: full
+dtype: float64
+splits: by_trajectory (train/valid/test from disjoint IC seeds; test split into disjoint derivative-query and forecast sets)
+selection: validation
+hardware: cpu
+threads: 1
+allow_paid_jobs: false
+sandbox: true
+frozen: true
+timeout_s: 1800
+statistical_unit: dataset (system, seed, noise, n_steps_factor, state_scale_base); inference clusters = (system, seed), stratified by system
+scoring_version: score-v1
+failure_handling: record every case and variant; a failed variant or case counts as no exact recovery for that variant; failed/timeout cases are final (no reruns except harness resume of interrupted cases)
+allowed_adapters: [q08_study]
+systems: [oscillator, lorenz, van_der_pol, duffing, lotka_volterra, hopf, rossler]
+tasks: [discovery]
+seeds: [11, 29, 37, 41, 53, 61, 73, 89]
+max_concurrent_jobs: 16
+params:
+  generator_cache: true
+  method:
+    differentiation: {type: finite_difference, order: 2}
+    optimizer: {type: stlsq, threshold: 0.1, alpha: 0.05, max_iter: 20}
+    q08:
+      arms: [none, norm_normalized, norm_physical]
+      alphas: [0.0, 0.05]
+      validation_blocks: 10
+      eval_points: 1000
+      rollout: {enabled: true, method: LSODA, rtol: 1.0e-8, atol: 1.0e-8, max_steps: 100000}
+case_params:
+  oscillator:     {method: {library: {type: polynomial, degree: 2}, optimizer: {threshold: 0.05}}}
+  lorenz:         {method: {library: {type: polynomial, degree: 2}}}
+  van_der_pol:    {method: {library: {type: polynomial, degree: 3}}}
+  duffing:        {method: {library: {type: polynomial, degree: 3}}}
+  lotka_volterra: {method: {library: {type: polynomial, degree: 2}}}
+  hopf:           {method: {library: {type: polynomial, degree: 3}}}
+  rossler:        {method: {library: {type: polynomial, degree: 2}}}
+grid:
+  system.noise: [0.0, 0.001, 0.01, 0.05]
+  transform.n_steps_factor: [0.25, 1.0, 4.0]
+  transform.state_scale_base: [1.0, 10.0, 0.1]
