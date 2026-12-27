@@ -9,7 +9,7 @@
 | Tag export (read-only) | `/home/mars/sindy_upstream/pysindy-v2.1.0` |
 | Installed package | PyPI `pysindy==2.1.0` in conda env `sindy-ref`; byte-identical to the tag export except the generated `version.py` (checked with `diff -rq`) |
 | Licence | MIT |
-| Reference env lock | `envs/sindy-ref.txt` (numpy 2.4.6, scipy 1.17.1, scikit-learn 1.9.1, derivative 0.6.3, **cvxpy 1.7.5 (pinned, D-0006)**, gurobipy 13.0.0 restricted licence, jax 0.10.2, numpyro 0.23.0) |
+| Reference env lock | `envs/sindy-ref.txt` (numpy 2.4.6, scipy 1.17.1, scikit-learn 1.9.1, derivative 0.6.3, **cvxpy 1.7.5 (pinned, D-0006)**, gurobipy 14.0.0 (corrected 2026-12-26; previously misrecorded as 13.0.0, see F-0009) restricted licence, jax 0.10.2, numpyro 0.23.0) |
 
 Upstream source is never imported by `src/`; it runs only through `sindy-bench/adapters/pysindy_ref.py`
 (provenance of the imported module is recorded in every case result).
