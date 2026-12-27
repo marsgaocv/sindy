@@ -1,0 +1,19 @@
+$ /tmp/tmp3sfg8egx/venv/bin/python -I -c import sys, os, sysconfig, json, sindy
+std = os.path.realpath(sysconfig.get_paths()['stdlib'])
+ok = ('numpy', 'scipy', 'sindy', 'numpy.libs', 'scipy.libs')
+site = os.path.realpath(sysconfig.get_paths()['purelib'])
+dev = os.path.realpath('/home/mars/anaconda3/envs/sindy-dev/lib/python3.11/site-packages')
+bad = []
+for n, m in list(sys.modules.items()):
+    f = getattr(m, '__file__', None)
+    if not f: continue
+    f = os.path.realpath(f)
+    if f.startswith(std): continue
+    rel = [os.path.relpath(f, b) for b in (site, dev) if f.startswith(b)]
+    if not rel or rel[0].split(os.sep)[0] not in ok: bad.append((n, f))
+print(json.dumps({'top': sorted({k.split('.')[0] for k in sys.modules if k.split('.')[0] in ok}), 'outside': bad}))
+--- rc=0
+--- stdout
+{"top": ["numpy", "scipy", "sindy"], "outside": []}
+
+--- stderr

@@ -55,13 +55,28 @@ def main():
             z.extractall(site)
         installed = sorted(os.listdir(site))
         (out / "03_site_packages.txt").write_text("\n".join(installed) + "\n")
-        probe = ("import sys, sindy; std = set(sys.stdlib_module_names); "
-                 "print(sorted({m.split('.')[0] for m in sys.modules} - std - {'sindy'}))")
+        # every loaded module with a file must live in the stdlib or in numpy/scipy/sindy
+        probe = ("import sys, os, sysconfig, json, sindy\n"
+                 "std = os.path.realpath(sysconfig.get_paths()['stdlib'])\n"
+                 "ok = ('numpy', 'scipy', 'sindy', 'numpy.libs', 'scipy.libs')\n"
+                 "site = os.path.realpath(sysconfig.get_paths()['purelib'])\n"
+                 "dev = os.path.realpath(" + repr(str(SITE)) + ")\n"
+                 "bad = []\n"
+                 "for n, m in list(sys.modules.items()):\n"
+                 "    f = getattr(m, '__file__', None)\n"
+                 "    if not f: continue\n"
+                 "    f = os.path.realpath(f)\n"
+                 "    if f.startswith(std): continue\n"
+                 "    rel = [os.path.relpath(f, b) for b in (site, dev) if f.startswith(b)]\n"
+                 "    if not rel or rel[0].split(os.sep)[0] not in ok: bad.append((n, f))\n"
+                 "print(json.dumps({'top': sorted({k.split('.')[0] for k in sys.modules if k.split('.')[0] in ok}), "
+                 "'outside': bad}))")
         p = run([str(py), "-I", "-c", probe], out / "04_import.log", cwd=tmp)
-        mods = p.stdout.strip()
         checks["import_ok"] = p.returncode == 0
-        checks["third_party_loaded"] = mods
-        checks["only_numpy_scipy"] = p.returncode == 0 and set(eval(mods)) <= {"numpy", "scipy"}
+        info = json.loads(p.stdout) if p.returncode == 0 else {"top": [], "outside": ["probe failed"]}
+        checks["packages_loaded"] = info["top"]
+        checks["modules_outside_numpy_scipy_sindy_stdlib"] = info["outside"]
+        checks["only_numpy_scipy"] = p.returncode == 0 and not info["outside"]
         p = run([str(py), "-I", str(ROOT / "examples/quickstart.py")], out / "05_quickstart.log", cwd=tmp)
         checks["quickstart_ok"] = p.returncode == 0 and "QUICKSTART OK" in p.stdout
         p = run([sys.executable, str(ROOT / "sindy-bench/tools/legacy_example.py"), "tutorial_1",
