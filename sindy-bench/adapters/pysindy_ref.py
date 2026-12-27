@@ -52,7 +52,9 @@ def _optimizer(o):
 
 def _differentiation(d):
     if d.get("type", "finite_difference") == "finite_difference":
-        return ps.FiniteDifference(order=d.get("order", 2))
+        # axis=-2 is PySINDy's time axis for both (T, D) and (X, T, D) layouts. The class default
+        # axis=0 silently differentiates along SPACE for PDE data (finding REF-0001, F-0007).
+        return ps.FiniteDifference(order=d.get("order", 2), axis=-2)
     raise NotImplementedError(f"differentiation {d['type']}")
 
 
