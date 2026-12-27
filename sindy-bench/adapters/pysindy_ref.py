@@ -37,6 +37,13 @@ def _library(spec_lib, x_grid=None):
         return (ps.PolynomialLibrary(degree=spec_lib["degree"],
                                      include_bias=spec_lib.get("include_bias", True))
                 + ps.FourierLibrary(n_frequencies=spec_lib.get("n_frequencies", 1)))
+    if t == "polynomial+tensor":                 # M4: matches the candidate's Polynomial + Tensor
+        facs = spec_lib["factors"]
+        ten = ps.TensoredLibrary([ps.PolynomialLibrary(degree=f["degree"], include_bias=False)
+                                  for f in facs],
+                                 inputs_per_library=[list(f["inputs"]) for f in facs])
+        return ps.PolynomialLibrary(degree=spec_lib["degree"],
+                                    include_bias=spec_lib.get("include_bias", True)) + ten
     if t == "pde":
         return ps.PDELibrary(
             function_library=ps.PolynomialLibrary(degree=spec_lib["degree"], include_bias=False),
@@ -123,11 +130,51 @@ def _parse_ode_name(name, d):
 
 def _to_ref(x, kind):
     """canonical (T, D) / (T, X, D) -> PySINDy layout ((T, D) / (X, T, D))."""
-    return x if kind == "ode" else np.ascontiguousarray(np.swapaxes(x, 0, 1))
+    return x if kind in ("ode", "map") else np.ascontiguousarray(np.swapaxes(x, 0, 1))
 
 
 def _from_ref(x, kind):
-    return x if kind == "ode" else np.swapaxes(x, 0, 1)
+    return x if kind in ("ode", "map") else np.swapaxes(x, 0, 1)
+
+
+def _spline(t, u):
+    """the same cubic control interpolant as the candidate adapter."""
+    from scipy.interpolate import make_interp_spline
+    s = make_interp_spline(t, u, k=3)
+    return lambda tt: np.asarray(s(tt), dtype=np.float64)
+
+
+def _fit_ref(m, kind, xs, fit, us, dtype, x_grid, t):
+    """One PySINDy fit; returns a list of fitted models (one per trajectory for the M4
+    independent mode, which PySINDy lacks: matched by separate single-trajectory fits)."""
+    mode = m.get("mode", "shared")
+    names = [f"x{i}" for i in range(xs[0].shape[-1] + (us[0].shape[1] if us is not None else 0))]
+    groups = [[i] for i in range(len(xs))] if mode == "independent" else [list(range(len(xs)))]
+    if mode not in ("shared", "independent"):
+        raise NotImplementedError(f"mode {mode} has no PySINDy counterpart")
+    models = []
+    for g in groups:
+        xg = [xs[i] for i in g]
+        if kind == "map":
+            mdl = ps.DiscreteSINDy(feature_library=_library(m["library"]),
+                                   optimizer=_optimizer(m["optimizer"]))
+            mdl.fit(xg if len(xg) > 1 else xg[0], t=1)   # 2.1.0 requires t (unused for maps)
+        else:
+            mdl = ps.SINDy(feature_library=_library(m["library"], x_grid),
+                           optimizer=_optimizer(m["optimizer"]),
+                           differentiation_method=_differentiation(m.get("differentiation", {})))
+            if "t_train" in fit.files:
+                tt = [fit["t_train"][i] for i in g]
+                tt = tt if len(tt) > 1 else tt[0]
+            else:
+                tt = float(t[1] - t[0])
+            kw = {}
+            if us is not None:
+                ug = [us[i] for i in g]
+                kw = {"u": ug if len(ug) > 1 else ug[0], "feature_names": names}
+            mdl.fit(xg if len(xg) > 1 else xg[0], t=tt, **kw)
+        models.append(mdl)
+    return models
 
 
 def run_case(inp):
@@ -138,12 +185,8 @@ def run_case(inp):
     t = fit["t"]
     dtype = np.float32 if spec["dtype"] == "float32" else np.float64
     xs = [_to_ref(x.astype(dtype), kind) for x in fit["x_train"]]
+    us = [u.astype(dtype) for u in fit["u_train"]] if "u_train" in fit.files else None
     x_grid = fit["x_grid"] if "x_grid" in fit else None
-
-    def build():
-        return ps.SINDy(feature_library=_library(m["library"], x_grid),
-                        optimizer=_optimizer(m["optimizer"]),
-                        differentiation_method=_differentiation(m.get("differentiation", {})))
 
     timing = spec.get("timing") or {}
     warm, reps = int(timing.get("warmups", 0)), int(timing.get("repeats", 1))
@@ -151,43 +194,53 @@ def run_case(inp):
     with warnings.catch_warnings(record=True) as wlist:
         warnings.simplefilter("always")
         for i in range(warm + reps):
-            model = build()
             t0 = time.perf_counter()
-            model.fit(xs if len(xs) > 1 else xs[0], t=float(t[1] - t[0]))
+            models = _fit_ref(m, kind, xs, fit, us, dtype, x_grid, t)
             dt_fit = time.perf_counter() - t0
             if i >= warm:
                 fit_times.append(dt_fit)
-    coef = np.asarray(model.coefficients(), dtype=np.float64).T          # (P, D)
-    terms, names = _terms(model, kind)
+    model = models[0]
+    coef = np.concatenate([np.asarray(md.coefficients(), dtype=np.float64).T for md in models],
+                          axis=1)                                          # (P, B*D)
+    terms, names = _terms(model, "ode" if kind == "map" else kind)
     out = {"coef": coef, "terms_json": np.array(json.dumps(terms)),
            "feature_names_json": np.array(json.dumps(names))}
     timings = {"fit_s_median": float(np.median(fit_times)), "fit_s_all": fit_times,
                "fit_repeats": reps, "fit_warmups": warm}
     t0 = time.perf_counter()
-    preds = [_from_ref(np.asarray(model.predict(_to_ref(xq.astype(dtype), kind))), kind)
-             for xq in query["x_query"]]
+    if us is not None:
+        preds = [np.asarray(model.predict(xq.astype(dtype), u=uq.astype(dtype)))
+                 for xq, uq in zip(query["x_query"], query["u_query"])]
+    else:
+        preds = [_from_ref(np.asarray(model.predict(_to_ref(xq.astype(dtype), kind))), kind)
+                 for xq in query["x_query"]]
     timings["predict_s"] = time.perf_counter() - t0
     out["deriv_pred"] = np.stack(preds).astype(np.float64)
     extra = {"warnings": sorted({f"{w.category.__name__}: {str(w.message)[:160]}"
                                  for w in wlist}),
              "n_features": int(coef.shape[0])}
-    if kind == "ode" and spec["task"] in ("forecasting", "discovery", "timing"):
+    if kind in ("ode", "map") and spec["task"] in ("forecasting", "discovery", "timing"):
         sim = m.get("simulate", {"method": "LSODA", "rtol": 1e-12, "atol": 1e-12})
         tf = query["t_forecast"]
         fc, fails = [], 0
         t0 = time.perf_counter()
-        for x0 in query["x0"]:
+        for j, x0 in enumerate(query["x0"]):
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 try:
-                    y = np.asarray(model.simulate(x0.astype(dtype), tf, integrator="solve_ivp",
-                                                  integrator_kws=dict(sim)))
+                    if kind == "map":
+                        y = np.asarray(model.simulate(x0.astype(dtype), t=len(tf)))
+                    else:
+                        uk = ({"u": _spline(tf, query["u_forecast"][j])} if us is not None
+                              else {})
+                        y = np.asarray(model.simulate(x0.astype(dtype), tf, integrator="solve_ivp",
+                                                      integrator_kws=dict(sim), **uk))
                 except Exception as exc:  # noqa: BLE001 - recorded as a forecast failure
                     extra.setdefault("simulate_errors", []).append(repr(exc)[:200])
-                    y = np.empty((0, coef.shape[1]))
+                    y = np.empty((0, xs[0].shape[-1]))
             if y.shape[0] != len(tf):  # upstream may silently return a truncated trajectory
                 fails += 1
-                pad = np.full((len(tf), coef.shape[1]), np.nan)
+                pad = np.full((len(tf), xs[0].shape[-1]), np.nan)
                 pad[: y.shape[0]] = y
                 y = pad
             fc.append(y)

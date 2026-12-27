@@ -50,6 +50,26 @@ def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
            "t": data["t"] * (dt_given / dt_true)}
     if "x_grid" in data:
         fit["x_grid"] = data["x_grid"]
+    if "u_train" in data:                        # M4: controls sampled with the states
+        fit["u_train"], fit["u_valid"] = data["u_train"], data["u_valid"]
+    samp = method.get("sampling")
+    if samp:                                     # M4: irregular per-trajectory time grids
+        if samp.get("type") != "irregular_subsample":
+            raise ValueError(f"unknown sampling {samp!r}")
+        keep = float(samp["keep"])
+        rows, ts = [], []
+        n = fit["x_train"].shape[1]
+        m_keep = max(int(round(keep * n)), 8)
+        for b in range(fit["x_train"].shape[0]):
+            rng = np.random.default_rng([case["seed"], 7, b])
+            idx = np.sort(np.r_[0, n - 1, 1 + rng.choice(n - 2, m_keep - 2, replace=False)])
+            rows.append(fit["x_train"][b, idx])
+            ts.append(fit["t"][idx])
+            if "u_train" in fit:
+                fit.setdefault("_u", []).append(fit["u_train"][b, idx])
+        fit["x_train"], fit["t_train"] = np.stack(rows), np.stack(ts)
+        if "_u" in fit:
+            fit["u_train"] = np.stack(fit.pop("_u"))
     np.savez(artifact_dir / "fit.npz", **fit)
     # Disjoint test trajectories: derivative queries reveal full states, so they must never be
     # the trajectories whose futures are scored (FAILURES.md F-0004).
@@ -59,6 +79,8 @@ def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
     d_idx, f_idx = np.arange(0, n_test, 2), np.arange(1, n_test, 2)
     query = {"x_query": data["clean_test"][d_idx], "x0": data["clean_test"][f_idx, 0],
              "t_forecast": data["t"] * (dt_given / dt_true)}
+    if "u_test" in data:
+        query["u_query"], query["u_forecast"] = data["u_test"][d_idx], data["u_test"][f_idx]
     np.savez(artifact_dir / "query.npz", **query)
     ev = {"dx_test": data["dx_test"][d_idx], "clean_test": data["clean_test"][f_idx],
           "scale": data["scale"], "t": data["t"]}
@@ -84,14 +106,26 @@ def score(prep: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
     o = np.load(out_path, allow_pickle=False)
     terms = [_canon(tm) for tm in json.loads(str(o["terms_json"]))]
     coef = o["coef"]                                    # (P, D) canonical convention
-    if coef.shape != (len(terms), spec["dim"]):
+    D = spec["dim"]
+    if coef.shape[0] != len(terms) or coef.shape[1] % D or \
+            (coef.shape[1] != D and spec["method"].get("mode") != "independent"):
         out["adapter_contract_error"] = f"coef shape {coef.shape} vs {len(terms)} terms"
         return out
-    est = {}
-    for i, tm in enumerate(terms):
-        for d in range(spec["dim"]):
-            est[(d, tm)] = est.get((d, tm), 0.0) + float(coef[i, d])
-    out.update(metrics.support_metrics(est, truth))
+    # M4 mode="independent": columns are B blocks of D outputs; support metrics are the mean
+    # over blocks (each block is scored against the same truth).
+    blocks = []
+    for blk in range(coef.shape[1] // D):
+        est = {}
+        for i, tm in enumerate(terms):
+            for d in range(D):
+                est[(d, tm)] = est.get((d, tm), 0.0) + float(coef[i, blk * D + d])
+        blocks.append(metrics.support_metrics(est, truth))
+    if len(blocks) == 1:
+        out.update(blocks[0])
+    else:
+        out.update({k: float(np.mean([bl[k] for bl in blocks])) for k in blocks[0]
+                    if all(isinstance(bl[k], (int, float, bool)) for bl in blocks)})
+        out["n_blocks"] = len(blocks)
     if "deriv_pred" in o:
         out.update(metrics.derivative_error(o["deriv_pred"], ev["dx_test"]))
     if "forecast" in o:

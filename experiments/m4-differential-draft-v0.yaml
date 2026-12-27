@@ -1,0 +1,284 @@
+protocol_id: m4-differential-draft-v0
+description: 'DRAFT smoke run for m4-differential-v1 adapter development (not evidence
+  of parity). M4 paired differential comparison of the new paths, candidate (src/sindy)
+  vs pinned PySINDy 2.1.0: multi-trajectory shared fits, independent mode (vs one
+  PySINDy fit per trajectory), irregular per-trajectory time grids, tensored libraries,
+  controlled systems (matched cubic control interpolant on both sides), discrete-time
+  maps. Matched algorithms, libraries, thresholds, differentiation, integrator (LSODA
+  rtol=atol=1e-10) and precision (float64). Strict-parity comparison; accuracy against
+  the registered truth reported for both sides. Differences are triaged as implementation
+  differences vs numerical-method changes (plan S6).'
+purpose: differential
+suite: standard
+dtype: float64
+splits: by_trajectory (train/valid/test from disjoint IC seeds; test split into disjoint
+  derivative-query and forecast sets)
+selection: default
+hardware: cpu
+threads: 1
+allow_paid_jobs: false
+sandbox: true
+frozen: false
+timeout_s: 1800
+statistical_unit: trajectory-seed
+scoring_version: score-v1
+failure_handling: record every case; failed/timeout are final; forecast failure counted
+  per trajectory
+allowed_adapters:
+- reference
+- candidate
+systems:
+- oscillator
+- lorenz
+- van_der_pol
+- duffing
+- lotka_volterra
+- forced_oscillator
+- henon
+tasks:
+- discovery
+seeds:
+- 11
+max_concurrent_jobs: 12
+params:
+  timing:
+    warmups: 0
+    repeats: 1
+  method:
+    differentiation:
+      type: finite_difference
+      order: 2
+    optimizer:
+      type: stlsq
+      threshold: 0.1
+      alpha: 0.05
+      max_iter: 20
+      normalize_columns: false
+    simulate:
+      method: LSODA
+      rtol: 1.0e-10
+      atol: 1.0e-10
+case_params:
+  oscillator:
+    method:
+      library:
+        type: polynomial
+        degree: 2
+      optimizer:
+        threshold: 0.05
+  lorenz:
+    method:
+      library:
+        type: polynomial
+        degree: 2
+  van_der_pol:
+    method:
+      library:
+        type: polynomial
+        degree: 3
+  duffing:
+    method:
+      library:
+        type: polynomial
+        degree: 3
+  lotka_volterra:
+    method:
+      library:
+        type: polynomial
+        degree: 2
+  forced_oscillator:
+    method:
+      library:
+        type: polynomial
+        degree: 2
+      optimizer:
+        threshold: 0.05
+  henon:
+    system:
+      n_steps: 40
+    method:
+      library:
+        type: polynomial
+        degree: 2
+      optimizer:
+        threshold: 0.05
+presets:
+  multi_shared:
+    system:
+      n_train: 4
+  multi_sr3:
+    system:
+      n_train: 4
+    method:
+      optimizer:
+        type: sr3
+        regularizer: L0
+        nu: 1.0
+        max_iter: 100
+  independent:
+    system:
+      n_train: 3
+    method:
+      mode: independent
+  irregular:
+    system:
+      n_train: 2
+    method:
+      sampling:
+        type: irregular_subsample
+        keep: 0.6
+  irregular_fd1:
+    system:
+      n_train: 2
+    method:
+      differentiation:
+        type: finite_difference
+        order: 1
+      sampling:
+        type: irregular_subsample
+        keep: 0.6
+  tensor:
+    system:
+      n_train: 2
+    method:
+      library:
+        type: polynomial+tensor
+        degree: 1
+        factors:
+        - degree: 1
+          inputs:
+          - 1
+        - degree: 2
+          inputs:
+          - 0
+  control: {}
+  control_irregular:
+    method:
+      sampling:
+        type: irregular_subsample
+        keep: 0.6
+  control_independent:
+    method:
+      mode: independent
+  discrete: {}
+  discrete_independent:
+    method:
+      mode: independent
+grid:
+  preset:
+  - multi_shared
+  - multi_sr3
+  - independent
+  - irregular
+  - irregular_fd1
+  - tensor
+  - control
+  - control_irregular
+  - control_independent
+  - discrete
+  - discrete_independent
+  system.noise:
+  - 0.0
+exclude:
+- system: oscillator
+  preset: tensor
+- system: oscillator
+  preset: control
+- system: oscillator
+  preset: control_irregular
+- system: oscillator
+  preset: control_independent
+- system: oscillator
+  preset: discrete
+- system: oscillator
+  preset: discrete_independent
+- system: lorenz
+  preset: tensor
+- system: lorenz
+  preset: control
+- system: lorenz
+  preset: control_irregular
+- system: lorenz
+  preset: control_independent
+- system: lorenz
+  preset: discrete
+- system: lorenz
+  preset: discrete_independent
+- system: van_der_pol
+  preset: multi_sr3
+- system: van_der_pol
+  preset: irregular_fd1
+- system: van_der_pol
+  preset: control
+- system: van_der_pol
+  preset: control_irregular
+- system: van_der_pol
+  preset: control_independent
+- system: van_der_pol
+  preset: discrete
+- system: van_der_pol
+  preset: discrete_independent
+- system: duffing
+  preset: multi_sr3
+- system: duffing
+  preset: irregular_fd1
+- system: duffing
+  preset: tensor
+- system: duffing
+  preset: control
+- system: duffing
+  preset: control_irregular
+- system: duffing
+  preset: control_independent
+- system: duffing
+  preset: discrete
+- system: duffing
+  preset: discrete_independent
+- system: lotka_volterra
+  preset: multi_sr3
+- system: lotka_volterra
+  preset: irregular_fd1
+- system: lotka_volterra
+  preset: control
+- system: lotka_volterra
+  preset: control_irregular
+- system: lotka_volterra
+  preset: control_independent
+- system: lotka_volterra
+  preset: discrete
+- system: lotka_volterra
+  preset: discrete_independent
+- system: forced_oscillator
+  preset: multi_shared
+- system: forced_oscillator
+  preset: multi_sr3
+- system: forced_oscillator
+  preset: independent
+- system: forced_oscillator
+  preset: irregular
+- system: forced_oscillator
+  preset: irregular_fd1
+- system: forced_oscillator
+  preset: tensor
+- system: forced_oscillator
+  preset: discrete
+- system: forced_oscillator
+  preset: discrete_independent
+- system: henon
+  preset: multi_shared
+- system: henon
+  preset: multi_sr3
+- system: henon
+  preset: independent
+- system: henon
+  preset: irregular
+- system: henon
+  preset: irregular_fd1
+- system: henon
+  preset: tensor
+- system: henon
+  preset: control
+- system: henon
+  preset: control_irregular
+- system: henon
+  preset: control_independent

@@ -24,7 +24,7 @@ GENERATOR_VERSION = "gen-v1"
 @dataclasses.dataclass
 class System:
     name: str
-    kind: str                      # "ode" | "pde1d"
+    kind: str                      # "ode" | "pde1d" | "map" (M4)
     dim: int
     state_names: list[str]
     truth: dict[tuple[int, tuple], float]   # (output index, term) -> coefficient
@@ -251,6 +251,85 @@ PENDULUM = System(
 
 REGISTRY.update({s.name: s for s in (CUBIC_OSCILLATOR, VAN_DER_POL, DUFFING, LOTKA_VOLTERRA,
                                      HOPF, ROSSLER, PENDULUM)})
+
+
+# ----------------------------------------------------------------------------- M4 systems
+# Added at M4 (S6 differential for controlled and discrete paths). Existing systems and their
+# data are unchanged (GENERATOR_VERSION stays gen-v1).
+def _forced_u(t, seed, split, k):
+    ph = _ic_rng(seed, split, 100 + k).uniform(0, 2 * np.pi, size=2)
+    return (np.sin(1.3 * t + ph[0]) + 0.5 * np.cos(2.9 * t + ph[1]))[:, None]
+
+
+def _forced_generate(p, seed):
+    """x0' = -0.1 x0 + 2 x1, x1' = -2 x0 - 0.1 x1 + u, u(t) = sin(1.3t+a) + 0.5cos(2.9t+b) with
+    per-trajectory phases. States from DOP853 with the analytic u(t); u sampled with x."""
+    A = np.array([[-0.1, 2.0], [-2.0, -0.1]])
+    t = np.arange(p["n_steps"]) * p["dt"]
+    out: dict[str, Any] = {"t": t}
+    for split in ("train", "valid", "test"):
+        xs, dxs, us = [], [], []
+        for k in range(p[f"n_{split}"]):
+            ph = _ic_rng(seed, split, 100 + k).uniform(0, 2 * np.pi, size=2)
+
+            def rhs(tt, x, ph=ph):
+                return A @ x + np.array([0.0, np.sin(1.3 * tt + ph[0]) + 0.5 * np.cos(2.9 * tt + ph[1])])
+            x0 = _ic_rng(seed, split, k).uniform(-2, 2, size=2)
+            x = _integrate(rhs, x0, t, p["rtol"], p["atol"])
+            u = _forced_u(t, seed, split, k)
+            xs.append(x); us.append(u)
+            dxs.append(x @ A.T + u @ np.array([[0.0, 1.0]]))
+        out[f"x_{split}"], out[f"dx_{split}"], out[f"u_{split}"] = map(np.stack, (xs, dxs, us))
+    return out
+
+
+FORCED_OSCILLATOR = System(
+    name="forced_oscillator", kind="ode", dim=2, state_names=["x", "y"],
+    # terms are exponents over [x0, x1, u0]
+    truth={(0, (1, 0, 0)): -0.1, (0, (0, 1, 0)): 2.0, (1, (1, 0, 0)): -2.0,
+           (1, (0, 1, 0)): -0.1, (1, (0, 0, 1)): 1.0},
+    defaults=dict(dt=0.01, n_steps=1000, n_train=2, n_valid=1, n_test=2, rtol=1e-12, atol=1e-12),
+    generate=_forced_generate, tasks=["discovery", "forecasting"],
+    description="damped oscillator forced through x1 by a known control u(t) (CTL-01..05); "
+                "data arrays u_train/u_valid/u_test (B, T, 1)")
+
+
+def _henon_generate(p, seed):
+    """Hénon map x' = 1 - a x^2 + y, y' = b x (exact polynomial map). ICs: small random states
+    iterated `burn_in` steps onto the attractor."""
+    a, b = p["a"], p["b"]
+
+    def step(z):
+        return np.array([1.0 - a * z[0] ** 2 + z[1], b * z[0]])
+    t = np.arange(p["n_steps"], dtype=float)
+    out: dict[str, Any] = {"t": t}
+    for split in ("train", "valid", "test"):
+        xs = []
+        for k in range(p[f"n_{split}"]):
+            z = _ic_rng(seed, split, k).uniform(-0.1, 0.1, size=2)
+            for _ in range(p["burn_in"]):
+                z = step(z)
+            x = np.empty((p["n_steps"], 2)); x[0] = z
+            for j in range(p["n_steps"] - 1):
+                x[j + 1] = step(x[j])
+            xs.append(x)
+        x = np.stack(xs)
+        out[f"x_{split}"] = x
+        out[f"dx_{split}"] = np.stack([np.array([step(r) for r in xi]) for xi in x])  # next states
+    return out
+
+
+HENON = System(
+    name="henon", kind="map", dim=2, state_names=["x", "y"],
+    truth={(0, (0, 0)): 1.0, (0, (2, 0)): -1.4, (0, (0, 1)): 1.0, (1, (1, 0)): 0.3},
+    defaults=dict(a=1.4, b=0.3, dt=1.0, n_steps=200, burn_in=100, n_train=2, n_valid=1, n_test=2,
+                  rtol=0.0, atol=0.0),
+    generate=_henon_generate, tasks=["discovery", "forecasting"],
+    description="Hénon map (a=1.4, b=0.3), discrete time (DSC-*); 'derivative' targets are next "
+                "states; forecasts are iterated maps",
+    known_limitations="chaotic: iterated forecasts diverge after ~20-30 steps")
+
+REGISTRY.update({s.name: s for s in (FORCED_OSCILLATOR, HENON)})
 
 
 # ----------------------------------------------------------------------------- observation
