@@ -1,4 +1,4 @@
-# First public contracts: CONTRACTS-v0.3 (frozen at M2; C9 frozen under D-0009; C5 clarified by D-0011)
+# First public contracts: CONTRACTS-v0.4 (frozen at M2; C9 frozen under D-0009; C5 clarified by D-0011, amended by D-0016)
 
 Status: frozen at the M2 gate (plan §4 M2: "Freeze first public contracts and dependency policy").
 Changing a frozen item requires a new decision record (D-xxxx) and a version bump here. M3 implements
@@ -59,6 +59,21 @@ eigendecomposition of that block (the SVD of a symmetric positive semidefinite m
 rank (λmin ≥ 1e-8·λmax, `RANK_CERT`) and cond(G_S + αI) ≤ 1e6 (`sindy.optimizers.GRAM_COND_MAX`). Every other block, and every
 rank-deficient or underdetermined one, is solved by the SVD of the design submatrix with an explicit
 rcond. The method used is reported per target (`SolverStatus.solve_method`).
+*v0.4 amendment (D-0016, under the conditions of D-0013):* (1) the two certificate inequalities
+are decided on the computed eigenvalues widened by an error radius
+E = γ_N·tr(G_S) + 8(k+2)·eps·λmax, γ_N = N·eps/(1 − N·eps), of the **unregularized** block G_S:
+Cholesky iff λmin − E > 0, λmin − E ≥ 1e-8·(λmax + E) and λmax + E + α ≤ 1e6·(λmin − E + α);
+any block whose decision is uncertain under ±E goes to the SVD. (2) The Cholesky solution gets one
+step of corrected semi-normal-equation refinement (residual formed from Θ_S). (3) Reported rank
+and cond are those of the unregularized Θ_S. **Acceptance criterion** (written before the
+verification runs; `research/m4/D0011_CRITERION.md`), checked in exact rational arithmetic on the
+stored float64 data: A soundness (no exactly rank-deficient block and no block with exact
+cond(Θ_S) > 1.01e4 takes Cholesky); B accuracy (Cholesky error ≤ max(10·SVD error,
+10(k+√N)·eps·cond(G_S+αI)) and ≤ 1e-8); C diagnostics consistent with the unregularized Θ_S and
+independent of α; D no Cholesky block fails the gate exactly or lies in the undecidable band;
+E STLSQ supports identical to an SVD-only reference. Verified on the original 500 p01(b)
+rank-deficiency blocks and 2094 adversarial blocks (families F1–F12, N up to 1e7) plus 254
+end-to-end fits: 0 violations (`results/reports/m4_d0011_verify.md`, run 4 of record).
 
 ## C6. Precision and determinism
 float64 by default. float32 *fitting* via normal equations is refused, because M2 measured 1.7e-4 to 1.8e-3
@@ -108,4 +123,9 @@ C1–C8 are unchanged by this version.
 - **v0.1 → v0.2 (2026-12-27, D-0010).** C9 frozen under D-0009 (option B). C1–C8 unchanged.
 - **v0.2 → v0.3 (2026-12-27, D-0011).** C5 clarified: certified-well-conditioned Gram/Cholesky
   blocks are admitted (evidence: results/reports/m3_numerics_class2.json, m3_a003_gram_gate.json).
+  C1–C4, C6–C9 unchanged.
+- **v0.3 → v0.4 (2026-12-27, D-0016).** C5 amended under the user's D-0013 conditions: the
+  Gram certificate is decided with an eigenvalue error margin (SVD whenever uncertain), the
+  Cholesky solution is refined once, diagnostics come from the unregularized block, and the
+  acceptance criterion and its verification are recorded. The v0.3 text above is kept unchanged.
   C1–C4, C6–C9 unchanged.

@@ -146,3 +146,20 @@ If adopted, the proposal needs:
 - N = 1e7 has only 4 cases.
 - In the end-to-end checks, exact checks cover only Cholesky blocks with N·k² ≤ 3e6: 349 distinct blocks. The large-N Lorenz blocks with P = 35 were checked only for path and the band U.
 - Timings are single-thread medians of 7 runs.
+
+## Lead's follow-up (after this report): adopted gate, refinement and runs 3–4
+- The proposed margin-aware gate was adopted in `src/sindy/optimizers.py` (`_gram_radius`,
+  `_solve_block`) as D-0016 (CONTRACTS v0.4, C5). Regression tests: the two reproducers above
+  (`tests/sindy/test_m4_fixes.py`) now return `svd`.
+- Independently, the replay reconciliation found CI-5 (Gram path ~1e-12 off on the upstream
+  logistic-map test). One step of corrected semi-normal-equation refinement was added on the
+  Cholesky path.
+- `d0011_verify.py` re-run unchanged on the production code (threshold-free, same families):
+  - run 3 (gate only, commit e168f8d + working-tree gate): 0 violations, 444 Cholesky blocks,
+    worst Cholesky error 5.1e-9, end-to-end max coef diff vs SVD-only 1.4e-11;
+  - **run 4 (gate + refinement, commit 05d2566) — result of record**: 0 violations, 444 Cholesky
+    blocks, worst Cholesky error 1.0e-14 (B1 ratio ≤ 0.32), 254/254 supports identical, max coef
+    diff vs SVD-only 2.8e-14.
+- `m4_d0011_verify.json` = run 4; earlier runs kept as `_run1`, `_run2`, `_run3`.
+- Refinement cost (single thread, Lorenz, median of 7): N=2e3 P=10 2.75 → 3.23 ms; N=2e4
+  P=20 41.9 → 45.4 ms; N=1e5 P=35 618 → 605 ms (noise).
