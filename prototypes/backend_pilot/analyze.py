@@ -43,6 +43,11 @@ def fmt(v, unit=""):
 
 def main(run_ids):
     loaded = [load(r) for r in run_ids]
+    seen = {}
+    for i, (n, lab, rows) in enumerate(loaded):   # disambiguate repeated configs (drift reruns)
+        seen[lab] = seen.get(lab, 0) + 1
+        if seen[lab] > 1:
+            loaded[i] = (n, f"{lab} (rerun {seen[lab]})", rows)
     cells = []
     for _, _, rows in loaded:
         for c in rows:
