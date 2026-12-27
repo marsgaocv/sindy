@@ -307,3 +307,21 @@ def test_params_and_fitted_metadata():
     c = m.coefficients
     c[:] = 99.0
     assert not np.any(m.coefficients == 99.0)                    # returned copies
+
+
+@pytest.mark.cap("PR-19", "OPT-03")
+def test_normalization_exposed_and_equations_in_physical_units():
+    """Column norms are reported on the status; coefficients and equations are in physical units;
+    the time unit is recorded and printed."""
+    rng = np.random.default_rng(3)
+    x = rng.standard_normal((400, 2)) * np.array([100.0, 0.01])
+    xi = np.array([[0.0, 0.0], [0.5, 0.0], [0.0, -300.0]])        # x0' = 0.5 x0, x1' = -300 x1
+    lib = sindy.Polynomial(1)
+    x_dot = lib.transform(x) @ xi
+    m = sindy.SINDy(lib, sindy.STLSQ(threshold=1e-3, alpha=0.0, normalize_columns=True)).fit(
+        x, dt=0.1, x_dot=x_dot, time_unit="s")
+    theta = lib.transform(x)
+    np.testing.assert_allclose(m.status.solver.column_scale, np.linalg.norm(theta, axis=0))
+    np.testing.assert_allclose(m.coefficients, xi, atol=1e-9)
+    assert m.equations() == [" 0.500 x0", "-300.000 x1"]     # upstream sign padding
+    assert m.time_unit == "s" and "dt=0.1 s" in m.summary()

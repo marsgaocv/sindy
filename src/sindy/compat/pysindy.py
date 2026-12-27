@@ -38,6 +38,29 @@ def _nyi(cap, what):
                                f"(FEATURE_MATRIX {cap}).")
 
 
+def _no_verbose(cls, verbose):
+    if verbose:
+        warnings.warn(f"{cls}(verbose=True): per-iteration printing is not provided; the fitted "
+                      "model's status carries the iteration diagnostics (FEATURE_MATRIX OPT-11).")
+
+
+# Upstream v2.1.0 public names this layer does not provide, with their capability rows.
+_UNAVAILABLE = {
+    "AxesArray": "UTL-01", "BaseDifferentiation": "DIF-01", "BaseOptimizer": "OPT-01",
+    "ConstrainedSR3": "OPT-17", "DiscreteSINDy": "DSC-01", "EnsembleOptimizer": "ENS-01",
+    "FROLS": "OPT-24", "MIOSR": "OPT-25", "PDELibrary": "PDE-01", "ParameterizedLibrary": "LIB-17",
+    "SBR": "OPT-26", "SINDyDerivative": "DIF-11", "SINDyPI": "IMP-02", "SINDyPILibrary": "IMP-01",
+    "SSR": "OPT-23", "SpectralDerivative": "DIF-10", "StableLinearSR3": "OPT-19",
+    "TensoredLibrary": "LIB-04", "TrappingSR3": "OPT-20", "WeakPDELibrary": "PDE-08",
+}
+
+
+def __getattr__(name):
+    if name in _UNAVAILABLE:
+        raise _nyi(_UNAVAILABLE[name], f"pysindy.{name}")
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 def _v1(cls, kw, hints):
     bad = [k for k in kw if k in hints]
     if bad:
@@ -76,6 +99,11 @@ class _Lib:
 
     def __add__(self, other):
         return ConcatLibrary([self, other])
+
+    def __mul__(self, other):
+        raise _nyi("LIB-04", "tensored libraries (lib1 * lib2, TensoredLibrary)")
+
+    __rmul__ = __mul__
 
 
 def _first(x):
@@ -164,6 +192,7 @@ class STLSQ(_Opt):
                  normalize_columns=False, copy_X=True, initial_guess=None, verbose=False,
                  sparse_ind=None, unbias=True, **kw):
         _v1("STLSQ", kw, {})
+        _no_verbose("STLSQ", verbose)
         if ridge_kw:
             raise _nyi("OPT-09", "ridge_kw")
         if sparse_ind is not None:
@@ -184,6 +213,7 @@ class SR3(_Opt):
         _v1("SR3", kw, {"threshold": "use reg_weight_lam = threshold**2 / (2 * relax_coeff_nu) "
                         "for L0 (SR3.calculate_l0_weight)", "nu": "renamed relax_coeff_nu",
                         "thresholder": "renamed regularizer"})
+        _no_verbose("SR3", verbose)
         if trimming_fraction:
             raise _nyi("OPT-14", "SR3 trimming")
         if np.ndim(reg_weight_lam) != 0:
@@ -217,8 +247,8 @@ def _native_opt(opt):
         return STLSQ()
     if isinstance(opt, _Opt):
         return opt
-    if type(opt).__name__ == "Lasso":         # raw sklearn Lasso, as upstream accepts
-        return WrappedOptimizer(opt)
+    if type(opt).__name__ == "Lasso":         # raw sklearn Lasso: upstream fits it as-is, no unbias
+        return WrappedOptimizer(opt, unbias=False)
     raise _nyi("MOD-11", f"optimizer of type {type(opt).__name__}")
 
 
@@ -243,6 +273,8 @@ class FiniteDifference:
     def __call__(self, x, t=1):
         x = np.asarray(x, dtype=np.float64)
         return self.native(x, _dt_of(t, x.shape[0]))
+
+    _differentiate = __call__                     # upstream's private hook, used by its examples
 
     def _apply(self, x, t):
         return self.native.apply(x, _dt_of(t, np.asarray(x).shape[0]))

@@ -190,6 +190,11 @@ class SINDy:
         return self._get("dt")
 
     @property
+    def time_unit(self):
+        """Unit of `dt` as given to fit (recorded and printed; never used in arithmetic)."""
+        return self._get("time_unit")
+
+    @property
     def complexity(self) -> int:
         """Number of selected (term, equation) pairs, from the explicit support (MOD-06)."""
         return int(self._get("support").sum())
