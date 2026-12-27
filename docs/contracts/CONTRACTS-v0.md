@@ -1,4 +1,4 @@
-# First public contracts: CONTRACTS-v0.2 (frozen at M2; C9 frozen under D-0009)
+# First public contracts: CONTRACTS-v0.3 (frozen at M2; C9 frozen under D-0009; C5 clarified by D-0011)
 
 Status: frozen at the M2 gate (plan §4 M2: "Freeze first public contracts and dependency policy").
 Changing a frozen item requires a new decision record (D-xxxx) and a version bump here. M3 implements
@@ -54,6 +54,11 @@ between iterations, or `max_iter`. Near-threshold coefficients are reported in d
 Linear solves are rank-revealing (QR, or SVD with an explicit rcond). Numerical rank and condition
 estimates are part of the status (M2_DECISION item 5, H-0003). LU-only solves are not used, because they do not
 flag rank deficiency.
+*v0.3 clarification (D-0011):* a Cholesky solve of a Gram block G_S + αI is admitted only when an
+eigendecomposition of that block (the SVD of a symmetric positive semidefinite matrix) certifies full
+rank and cond(G_S + αI) ≤ 1e6 (`sindy.optimizers.GRAM_COND_MAX`). Every other block, and every
+rank-deficient or underdetermined one, is solved by the SVD of the design submatrix with an explicit
+rcond. The method used is reported per target (`SolverStatus.solve_method`).
 
 ## C6. Precision and determinism
 float64 by default. float32 *fitting* via normal equations is refused, because M2 measured 1.7e-4 to 1.8e-3
@@ -101,3 +106,6 @@ C1–C8 are unchanged by this version.
 
   C1–C4, C7 and C8 are unchanged.
 - **v0.1 → v0.2 (2026-12-27, D-0010).** C9 frozen under D-0009 (option B). C1–C8 unchanged.
+- **v0.2 → v0.3 (2026-12-27, D-0011).** C5 clarified: certified-well-conditioned Gram/Cholesky
+  blocks are admitted (evidence: results/reports/m3_numerics_class2.json, m3_a003_gram_gate.json).
+  C1–C4, C6–C9 unchanged.
