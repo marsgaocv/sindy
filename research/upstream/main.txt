@@ -1,0 +1,353 @@
+===== pysindy/__init__.py
+===== pysindy/_core.py
+C 45 class _BaseSINDy(BaseEstimator, ABC)
+   M 50 __init__(self, feature_library: Optional[BaseFeatureLibrary], optimizer: Optional[BaseOptimizer])
+   M 63 @abstractmethod fit(self, x: TrajectoryType, t: TrajectoryType, *args, **kwargs)
+   M 78 predict(self, x, u=None)
+   M 135 coefficients(self)
+   M 148 equations(self, precision: int=3)
+   M 184 print(self, precision: int=3, **kwargs)
+   M 203 get_feature_names(self)
+C 219 class SINDy(_BaseSINDy)
+   M 319 __init__(self, optimizer: Optional[BaseOptimizer]=None, feature_library: Optional[BaseFeatureLibrary]=None, differentiation_method: Optional[BaseDifferentiation]=None)
+   M 330 fit(self, x, t: float | np.ndarray | Sequence[np.ndarray], x_dot=None, u=None, feature_names: Optional[list[str]]=None, sample_weight: Optional[TrajectoryType]=None)
+   M 434 print(self, lhs=None, precision=3, **kwargs)
+   M 463 score(self, x, t, x_dot=None, u=None, metric=r2_score, sample_weight: Optional[TrajectoryType]=None, **metric_kws)
+   M 600 simulate(self, x0, t, u=None, integrator='solve_ivp', interpolator=None, integrator_kws={'method': 'LSODA', 'rtol': 1e-12, 'atol': 1e-12}, interpolator_kws={})
+   M 710 @property complexity(self)
+C 717 class DiscreteSINDy(_BaseSINDy)
+   M 842 __init__(self, optimizer: Optional[BaseOptimizer]=None, feature_library: Optional[BaseFeatureLibrary]=None)
+   M 854 fit(self, x, x_next=None, u=None, feature_names: Optional[list[str]]=None, sample_weight: Optional=None)
+   M 947 equations(self, precision: int=3)
+   M 984 print(self, precision=3, **kwargs)
+   M 1000 score(self, x, u=None, x_next=None, metric=r2_score, sample_weight: Optional[TrajectoryType]=None, **metric_kws)
+   M 1082 simulate(self, x0, t, u=None, stop_condition=None)
+C 1152 class BINDy(SINDy)
+   M 1271 __init__(self, sigma_x: float, optimizer: Optional[EvidenceGreedy]=None, feature_library: Optional[BaseFeatureLibrary]=None, differentiation_method: Optional[FiniteDifference]=None)
+   M 1303 fit(self, x, t, x_dot=None, u=None, feature_names: Optional[list[str]]=None)
+  _f 1380 _zip_like_sequence
+  _f 1391 _check_multiple_trajectories
+  _f 1451 _adapt_to_multiple_trajectories
+F 1502 def standardize_shape(arr: np.ndarray)
+  _f 1510 _validate_inputs
+===== pysindy/_sindypi.py
+C 38 class ParallelImplicitSINDy(BaseEstimator)
+   M 71 __init__(self, optimizer: Optional[BaseOptimizer]=None, feature_library: Optional[BaseFeatureLibrary]=None, differentiation_method: Optional[BaseDifferentiation]=None)
+   M 85 fit(self, x, t: float | np.ndarray | Sequence[np.ndarray], *, x_dot=None, u=None, feature_names: Optional[list[str]]=None, sample_weight: Optional[TrajectoryType]=None)
+   M 202 print(self, precision: int=3, **kwargs)
+===== pysindy/_typing.py
+===== pysindy/_weak.py
+C 98 class SubdomainSpecs()
+C 158 class TestFunctionPhi(ABC)
+   M 161 @property,abstractmethod max_order(self)
+   M 165 @abstractmethod phi(self, x: Float1D, d: int)
+   M 177 @abstractmethod phi_int(self, x: Float1D, d: int)
+   M 190 @abstractmethod xphi_int(self, x: Float1D, d: int)
+C 206 class UniformEvenBump(TestFunctionPhi)
+   M 216 @property max_order(self)
+   M 219 phi(self, x: float | Float1D, d: int=0)
+   M 241 phi_int(self, x: Float1D, d: int)
+   M 260 xphi_int(self, x: Float1D, d: int)
+C 282 class SemiTerm()
+C 307 class WeakSINDy(SINDy)
+   M 363 __init__(self, optimizer: Optional[BaseOptimizer]=None, feature_library: Optional[BaseFeatureLibrary]=None, differentiation_method: Optional[BaseDifferentiation]=None, n_subdomains: int=100, test_fn: TestFunctionPhi=UniformEvenBump(4), spatial_diff_method: type[BaseDifferentiation]=FiniteDifference, diff_kwargs: Optional[dict]=None)
+   M 412 set_params(self, **kwargs)
+   M 418 fit(self, x: np.ndarray | Sequence[FloatND], st_grids: np.ndarray | Sequence[np.ndarray], x_dot: Optional[np.ndarray | Sequence[FloatND]]=None, *, H_xt: Optional[float | Float1D | Sequence[float | Float1D]]=None, u: Optional[np.ndarray | Sequence[FloatND]]=None, feature_names: Optional[list[str]]=None)
+   M 612 simulate(self, x0, t, u=None, integrator='solve_ivp', interpolator=None, integrator_kws={'method': 'LSODA', 'rtol': 1e-12, 'atol': 1e-12}, interpolator_kws={})
+   M 660 get_feature_names(self)
+   M 673 equations(self, precision: int=3)
+  _f 711 _eval_semiterm
+  _f 764 _plan_weak_form
+  _f 853 _normalize_subdomain_dims
+F 900 def convert_u_dot_integral(u: AxesArray, u_dot: Optional[AxesArray]=None, *, sub_spec: SubdomainSpecs, weight_map: Mapping[tuple[int, ...], list[AxesArray]])
+  _f 943 _get_spatial_endpoints
+  _f 952 _set_up_weights
+  _f 971 _make_domains
+  _f 1098 _derivative_weights
+  _f 1144 _linear_weights
+  _f 1178 _dense_to_open_mesh
+  _f 1190 _integrate_by_parts
+  _f 1205 _integrate_product_by_parts
+  _f 1265 _flatten_libraries
+===== pysindy/deeptime.py
+C 10 class SINDyEstimator(SINDy)
+   M 52 __init__(self, optimizer=None, feature_library=None, differentiation_method=None)
+   M 65 fit(self, x, **kwargs)
+   M 92 fetch_model(self)
+   M 104 @property has_model(self)
+C 113 class SINDyModel(SINDy)
+   M 163 __init__(self, feature_library, optimizer, n_control_features_=0)
+   M 187 copy(self)
+===== pysindy/differentiation/__init__.py
+===== pysindy/differentiation/base.py
+C 18 class BaseDifferentiation(BaseEstimator)
+   M 30 __init__(self)
+   M 38 __call__(self, x: FloatArray, t: FloatND | float=1.0)
+===== pysindy/differentiation/finite_difference.py
+C 13 class FiniteDifference(BaseDifferentiation)
+   M 67 __init__(self, order: int=2, d: int=1, axis: int=0, is_uniform: bool=False, drop_endpoints: bool=False, periodic: bool=False)
+===== pysindy/differentiation/sindy_derivative.py
+C 13 class SINDyDerivative(BaseDifferentiation)
+   M 37 __init__(self, axis=0, save_smooth=True, **kwargs)
+   M 42 set_params(self, **params)
+   M 62 get_params(self, deep=True)
+===== pysindy/differentiation/smoothed_finite_difference.py
+C 6 class SmoothedFiniteDifference(FiniteDifference)
+   M 48 __init__(self, smoother=savgol_filter, smoother_kws={}, save_smooth=True, **kwargs)
+===== pysindy/differentiation/spectral_derivative.py
+C 6 class SpectralDerivative(BaseDifferentiation)
+   M 40 __init__(self, d=1, axis=0)
+===== pysindy/feature_library/__init__.py
+===== pysindy/feature_library/base.py
+C 24 class BaseFeatureLibrary(TransformerMixin, BaseEstimator)
+   M 35 validate_input(self, x, *args, **kwargs)
+   M 38 reshape_samples_to_spatial_grid(self, x: np.ndarray)
+   M 55 calc_trajectory(self, diff_method, x, t)
+   M 60 get_spatial_grid(self)
+   M 65 @abc.abstractmethod fit(self, x, y=None)
+   M 82 @abc.abstractmethod transform(self, x)
+   M 101 @abc.abstractmethod get_feature_names(self, input_features=None)
+   M 116 __add__(self, other)
+   M 119 __mul__(self, other)
+   M 125 __rmul__(self, other)
+   M 129 @property size(self)
+C 134 class EmptyLibrary(BaseFeatureLibrary)
+   M 137 fit(self, x, y=None)
+   M 142 transform(self, x)
+   M 146 get_feature_names(self, input_features=None)
+F 150 def x_sequence_or_item(wrapped_func)
+C 190 class ConcatLibrary(BaseFeatureLibrary)
+   M 223 __init__(self, libraries: list)
+   M 230 @x_sequence_or_item fit(self, x_full, y=None)
+   M 258 @x_sequence_or_item transform(self, x_full)
+   M 285 get_feature_names(self, input_features=None)
+   M 304 calc_trajectory(self, diff_method, x, t)
+C 308 class TensoredLibrary(BaseFeatureLibrary)
+   M 350 __init__(self, libraries: list, inputs_per_library: Optional[Sequence[Sequence[int]]]=None)
+   M 399 @x_sequence_or_item fit(self, x_full, y=None)
+   M 440 @x_sequence_or_item transform(self, x_full)
+   M 471 get_feature_names(self, input_features: list[str] | None=None)
+   M 508 calc_trajectory(self, diff_method, x, t)
+  _f 512 _unique
+===== pysindy/feature_library/custom_library.py
+C 15 class CustomLibrary(BaseFeatureLibrary)
+   M 83 __init__(self, library_functions, function_names=None, interaction_only=True, include_bias=False)
+   M 108 get_feature_names(self, input_features=None)
+   M 139 @x_sequence_or_item fit(self, x_full, y=None)
+   M 172 @x_sequence_or_item transform(self, x_full)
+===== pysindy/feature_library/fourier_library.py
+C 10 class FourierLibrary(BaseFeatureLibrary)
+   M 52 __init__(self, n_frequencies=1, include_sin=True, include_cos=True)
+   M 66 get_feature_names(self, input_features=None)
+   M 94 @x_sequence_or_item fit(self, x_full, y=None)
+   M 116 @x_sequence_or_item transform(self, x_full)
+===== pysindy/feature_library/generalized_library.py
+C 16 class GeneralizedLibrary(BaseFeatureLibrary)
+   M 72 __init__(self, libraries: list, tensor_array=None, inputs_per_library: Optional[Sequence[Sequence[int]]]=None, exclude_libraries=[])
+   M 139 @x_sequence_or_item fit(self, x_full, y=None)
+   M 204 @x_sequence_or_item transform(self, x_full)
+   M 244 get_feature_names(self, input_features=None)
+   M 277 calc_trajectory(self, diff_method, x, t)
+   M 280 get_spatial_grid(self)
+F 287 def has_weak(lib)
+F 297 def has_nonweak(lib)
+===== pysindy/feature_library/parameterized_library.py
+C 8 class ParameterizedLibrary(GeneralizedLibrary)
+   M 49 __init__(self, parameter_library: BaseFeatureLibrary=PolynomialLibrary(degree=1), feature_library: BaseFeatureLibrary=PolynomialLibrary(), num_parameters: int=3, num_features: int=3)
+   M 70 calc_trajectory(self, diff_method, x, t)
+===== pysindy/feature_library/pde_library.py
+C 17 class PDELibrary(BaseFeatureLibrary)
+   M 57 __init__(self, derivative_order=1, spatial_grid=None, multiindices=None, differentiation_method: type[BaseDifferentiation]=FiniteDifference, diff_kwargs={})
+   M 97 get_feature_names(self, input_features: Optional[list[str]]=None)
+   M 121 @x_sequence_or_item fit(self, x_full: Sequence[AxesArray], y=None)
+   M 145 @x_sequence_or_item transform(self, x_full: Sequence[AxesArray])
+   M 197 get_spatial_grid(self)
+F 201 def make_pde_feature_names(input_features: list[str], multiindices: tuple[tuple[int, ...], ...])
+===== pysindy/feature_library/polynomial_library.py
+C 20 class PolynomialLibrary(BaseFeatureLibrary, PolynomialFeatures)
+   M 62 __init__(self, degree=2, include_interaction=True, interaction_only=False, include_bias=True, order='C')
+   M 114 @property powers_(self)
+   M 132 get_feature_names(self, input_features=None)
+   M 166 @x_sequence_or_item fit(self, x_full: list[AxesArray], y=None)
+   M 199 @x_sequence_or_item transform(self, x_full)
+F 261 def n_poly_features(n_in_feat: int, degree: int, include_bias: bool=False, include_interation: bool=True, interaction_only: bool=False)
+F 290 def IdentityLibrary()
+===== pysindy/feature_library/sindy_pi_library.py
+C 17 class SINDyPILibrary(BaseFeatureLibrary)
+   M 132 __init__(self, library_functions=None, t=None, x_dot_library_functions=None, function_names=None, interaction_only=True, differentiation_method=None, include_bias=False)
+   M 183 get_feature_names(self, input_features=None)
+   M 262 @x_sequence_or_item fit(self, x_full, y=None)
+   M 331 @x_sequence_or_item transform(self, x_full)
+===== pysindy/feature_library/weak_pde_library.py
+C 17 class WeakPDELibrary(BaseFeatureLibrary)
+   M 137 __init__(self, function_library: Optional[BaseFeatureLibrary]=None, derivative_order=0, spatiotemporal_grid=None, include_bias=False, include_interaction=True, K=100, H_xt=None, p=4, implicit_terms=False, multiindices=None, differentiation_method=FiniteDifference, diff_kwargs={})
+   M 176 set_params(self, **kwargs)
+   M 614 convert_u_dot_integral(self, u)
+   M 643 get_feature_names(self, input_features=None)
+   M 707 @x_sequence_or_item fit(self, x_full, y=None)
+   M 749 @x_sequence_or_item transform(self, x_full)
+   M 979 calc_trajectory(self, diff_method, x, t)
+===== pysindy/optimizers/__init__.py
+===== pysindy/optimizers/_constrained_sr3.py
+C 21 class ConstrainedSR3(SR3)
+   M 101 __init__(self, reg_weight_lam=0.005, regularizer='l0', relax_coeff_nu=1.0, tol=1e-05, max_iter=30, trimming_fraction=0.0, trimming_step_size=1.0, constraint_lhs=None, constraint_rhs=None, constraint_order='target', normalize_columns=False, copy_X=True, initial_guess=None, equality_constraints=False, inequality_constraints=False, constraint_separation_index: Optional[bool]=None, verbose=False, verbose_cvxpy=False, unbias=False)
+===== pysindy/optimizers/base.py
+  _f 28 _rescale_data
+  _f 41 _preprocess_data
+C 77 class _BaseOptimizer(BaseEstimator, abc.ABC)
+   M 82 @property complexity(self)
+   M 87 @abc.abstractmethod fit(self, x, y)
+C 91 class BaseOptimizer(LinearRegression, _BaseOptimizer)
+   M 147 __init__(self, max_iter=20, normalize_columns=False, initial_guess=None, copy_X=True, unbias: bool=True)
+   M 171 set_params(self, **kwargs)
+   M 186 fit(self, x_, y, sample_weight=None, **reduce_kws)
+C 276 class EnsembleOptimizer(BaseOptimizer)
+   M 341 __init__(self, opt: BaseOptimizer, bagging: bool=False, library_ensemble: bool=False, n_models: int=20, n_subset: int=None, n_candidates_to_drop: int=1, replace: bool=True, ensemble_aggregator: Callable=None)
+  _f 442 _drop_random_samples
+  _f 456 _normalize_features
+===== pysindy/optimizers/evidence_greedy.py
+C 13 class EvidenceGreedy(BaseOptimizer)
+   M 153 __init__(self, alpha: float=1.0, _sigma2: float=np.finfo(float).eps ** 2, max_iter: int | None=None, normalize_columns: bool=True, copy_X: bool=True, initial_guess: np.ndarray | None=None, unbias: bool=False, verbose: bool=False)
+  _f 317 _ridge_map
+  _f 360 _log_evidence_laplace_appx
+  _f 461 _backward_evidence_greedy_single
+===== pysindy/optimizers/frols.py
+C 9 class FROLS(BaseOptimizer)
+   M 80 __init__(self, normalize_columns=False, copy_X=True, kappa=None, max_iter=10, alpha=0.05, ridge_kw=None, verbose=False, unbias=True)
+===== pysindy/optimizers/miosr.py
+C 17 class MIOSR(BaseOptimizer)
+   M 108 __init__(self, target_sparsity=5, group_sparsity=None, alpha=0.01, regression_timeout=10, constraint_lhs=None, constraint_rhs=None, constraint_order='target', normalize_columns=False, copy_X=True, initial_guess=None, verbose=False, unbias=False)
+   M 268 @property complexity(self)
+===== pysindy/optimizers/sbr.py
+C 18 class SBR(BaseOptimizer)
+   M 90 __init__(self, sparsity_coef_tau0: float=0.1, slab_shape_nu: float=4, slab_shape_s: float=2, noise_hyper_lambda: float=1, num_warmup: int=1000, num_samples: int=5000, mcmc_kwargs: Optional[dict]=None, nuts_kwargs: Optional[dict]=None, unbias: bool=False, **kwargs)
+  _f 192 _sample_reg_horseshoe
+===== pysindy/optimizers/sindy_pi.py
+C 10 class SINDyPI(SR3)
+   M 56 __init__(self, reg_weight_lam=0.1, regularizer='l1', tol=1e-05, max_iter=10000, copy_X=True, model_subset=None, normalize_columns=False, verbose_cvxpy=False, unbias=False)
+===== pysindy/optimizers/sr3.py
+C 15 class SR3(BaseOptimizer)
+   M 138 __init__(self, reg_weight_lam=0.005, regularizer='L0', relax_coeff_nu=1.0, tol=1e-05, trimming_fraction=0.0, trimming_step_size=1.0, max_iter=30, copy_X=True, initial_guess=None, normalize_columns=False, verbose=False, unbias=False)
+   M 209 @staticmethod calculate_l0_weight(threshold: Union[float, np.ndarray[np.float64]], relax_coeff_nu: float)
+   M 222 enable_trimming(self, trimming_fraction)
+   M 235 disable_trimming(self)
+===== pysindy/optimizers/ssr.py
+C 19 class SSR(BaseOptimizer)
+   M 99 __init__(self, alpha=0.05, max_iter=20, ridge_kw=None, normalize_columns=False, copy_X=True, criteria='coefficient_value', kappa=None, verbose=False, unbias=True)
+  _f 261 _ind_inflection
+===== pysindy/optimizers/stable_linear_sr3.py
+C 21 class StableLinearSR3(ConstrainedSR3)
+   M 94 __init__(self, reg_weight_lam=0.1, regularizer='l1', relax_coeff_nu=1.0, tol=1e-05, max_iter=30, trimming_fraction=0.0, trimming_step_size=1.0, constraint_lhs=None, constraint_rhs=None, constraint_order='target', normalize_columns=False, copy_X=True, initial_guess=None, equality_constraints=False, inequality_constraints=False, constraint_separation_index=0, verbose=False, verbose_cvxpy=False, gamma=-1e-08, unbias=False)
+===== pysindy/optimizers/stlsq.py
+C 14 class STLSQ(BaseOptimizer)
+   M 102 __init__(self, threshold=0.1, alpha=0.05, max_iter=20, ridge_kw=None, normalize_columns=False, copy_X=True, initial_guess=None, verbose=False, sparse_ind=None, unbias=True)
+   M 284 @property complexity(self)
+  _f 310 _remove_and_decrement
+===== pysindy/optimizers/trapping_sr3.py
+C 32 class EnstrophyMat()
+   M 43 __init__(self, P)
+C 50 class TrappingSR3(ConstrainedSR3)
+   M 202 __init__(self, *, _n_tgts: int=None, _include_bias: bool=False, _interaction_only: bool=False, method: str='global', eta: Union[float, None]=None, eps_solver: float=1e-07, alpha: Optional[float]=None, beta: Optional[float]=None, mod_matrix: Optional[NDArray]=None, alpha_A: Union[float, None]=None, alpha_m: Union[float, None]=None, gamma: float=-0.1, tol_m: float=1e-05, regularizer: str='l1', m0: Union[NDArray, None]=None, A0: Union[NDArray, None]=None, **kwargs)
+   M 347 set_params(self, **kwargs)
+  _f 779 _make_constraints
+  _f 821 _pure_constraints
+  _f 829 _antisymm_double_constraint
+  _f 847 _antisymm_triple_constraints
+  _f 863 _build_lib_info
+  _f 897 _equality_constrained_linlsq
+  _f 929 _create_A_symm
+  _f 963 _permutation_asymmetry
+  _f 980 _convert_quad_terms_to_ens_basis
+===== pysindy/optimizers/wrapped_optimizer.py
+C 9 class WrappedOptimizer(BaseOptimizer)
+   M 30 __init__(self, optimizer, *args, **kwargs)
+   M 48 predict(self, x)
+   M 52 @property complexity(self)
+===== pysindy/utils/__init__.py
+===== pysindy/utils/_axes.py
+C 88 class _Sentinels(Enum)
+C 93 class _AxisMapping()
+   M 99 __init__(self, axes: dict[str, Union[int, Sequence[int]]], in_ndim: int)
+   M 143 @property compat_axes(self)
+   M 146 remove_axis(self, axis: Union[Collection[int], int, None]=None)
+   M 176 insert_axis(self, axis: Union[Collection[int], int], new_name: str)
+   M 204 @property ndim(self)
+C 208 class AxesArray(np.lib.mixins.NDArrayOperatorsMixin, np.ndarray)
+   M 266 @property axes(self)
+   M 274 @property shape(self)
+   M 278 insert_axis(self, axis: Union[Collection[int], int], new_name: str)
+   M 284 remove_axis(self, axis: Union[Collection[int], int])
+  _f 423 _implements
+F 434 def ravel(a, order='C')
+F 444 def ix_(*args: AxesArray)
+F 452 def concatenate(arrays, axis=0, out=None, dtype=None, casting='same_kind')
+F 465 def reshape(a: AxesArray, newshape: int | tuple[int], order='C')
+F 531 def transpose(a: AxesArray, axes: Optional[Union[Tuple[int], List[int]]]=None)
+F 550 def einsum(subscripts: str, *operands: AxesArray, out: Optional[NDArray]=None, **kwargs)
+  _f 599 _join_unique_names
+  _f 606 _label_einsum_scripts
+F 639 def linalg_solve(a: AxesArray, b: AxesArray)
+F 668 def tensordot(a: AxesArray, b: AxesArray, axes: Union[int, Sequence[Sequence[int]]]=2)
+  _f 675 _tensordot_to_einsum
+  _f 692 _standardize_indexer
+  _f 733 _expand_indexer_ellipsis
+  _f 744 _determine_adv_broadcasting
+  _f 755 _rename_broadcast_axes
+  _f 781 _replace_adv_indexers
+  _f 796 _apply_indexing
+F 829 def comprehend_axes(x)
+F 839 def concat_sample_axis(x_list: None)
+F 844 def concat_sample_axis(x_list: Sequence[AxesArray])
+F 848 def concat_sample_axis(x_list)
+F 868 def wrap_axes(axes: dict, obj)
+F 879 def compat_dict_append(compat_dict: CompatDict[T], key: str, item_or_list: ItemOrList[T])
+F 897 def fwd_from_names(names: List[str])
+===== pysindy/utils/_axis_conventions.py
+===== pysindy/utils/base.py
+F 26 def flatten_2d_tall(x)
+F 30 def validate_input(x, t=T_DEFAULT)
+F 68 def validate_no_reshape(x: FloatND, st_grid: Union[float, np.ndarray])
+F 127 def validate_control_variables(x: Sequence[AxesArray], u: Sequence[AxesArray])
+F 179 def drop_nan_samples(x: AxesArray, y: AxesArray, w: Optional[AxesArray]=None)
+F 193 def reorder_constraints(arr, n_features, output_order='feature')
+  _f 206 _validate_prox_and_reg_inputs
+F 228 def get_prox(regularization: str)
+  _f 259 _prox_l0
+  _f 268 _prox_l1
+  _f 276 _prox_l2
+  _f 284 _regularization_l0
+  _f 292 _regularization_l1
+  _f 300 _regularization_l2
+F 307 def get_regularization(regularization: str)
+F 335 def capped_simplex_projection(trimming_array, trimming_fraction)
+F 351 def supports_multiple_targets(estimator)
+===== pysindy/utils/bindy.py
+F 8 def TemporalNoisePropagation(differentiator: FiniteDifference, t: Float1D | Float2D, sigma_x: float)
+===== pysindy/utils/odes.py
+F 5 def linear_damped_SHO(t, x)
+F 10 def cubic_damped_SHO(t, x)
+F 18 def linear_3D(t, x)
+F 23 def van_der_pol(t, x, p=[0.5])
+F 28 def duffing(t, x, p=[0.2, 0.05, 1])
+F 33 def lotka(t, x, p=[1, 10])
+F 38 def cubic_oscillator(t, x, p=[-0.1, 2, -2, -0.1])
+F 43 def rossler(t, x, p=[0.2, 0.2, 5.7])
+F 48 def hopf(t, x, mu=-0.05, omega=1, A=1)
+F 56 def logistic_map(x, mu)
+F 61 def logistic_map_control(x, mu, u)
+F 66 def logistic_map_multicontrol(x, mu, u)
+F 71 def lorenz(t, x, sigma=10, beta=2.66667, rho=28)
+F 80 def lorenz_u(t)
+F 85 def lorenz_control(t, x, u_fun, sigma=10, beta=2.66667, rho=28)
+F 97 def meanfield(t, x, mu=0.01)
+F 106 def oscillator(t, x, mu1=0.05, mu2=-0.01, omega=3.0, alpha=-2.0, beta=-5.0, sigma=1.1)
+F 115 def mhd(t, x, nu=0.0, mu=0.0, sigma=0.0)
+F 127 def burgers_galerkin(sigma=0.1, nu=0.025, U=1.0)
+F 339 def enzyme(t, x, jx=0.6, Vmax=1.5, Km=0.3)
+F 344 def bacterial(t, x, a1=0.004, a2=0.07, a3=0.04, b1=0.82, b2=1854.5)
+F 352 def yeast(t, x, c1=2.5, c2=-100, c3=13.6769, d1=200, d2=13.6769, d3=-6, d4=-6, e1=6, e2=-64, e3=6, e4=16, f1=64, f2=-13, f3=13, f4=-16, f5=-100, g1=1.3, g2=-3.1, h1=-200, h2=13.6769, h3=128, h4=-1.28, h5=-32, j1=6, j2=-18, j3=-100)
+F 397 def pendulum_on_cart(t, x, m=1, M=1, L=1, F=0, g=9.81)
+F 413 def f_steer(x, u, min_sangle=-0.91, max_sangle=0.91, min_svel=-0.4, max_svel=0.4, min_vel=-13.9, max_vel=45.8, switch_vel=4.755, amax=11.5)
+F 428 def f_acc(y, u, min_sangle=-0.91, max_sangle=0.91, min_svel=-0.4, max_svel=0.4, min_vel=-13.9, max_vel=45.8, switch_vel=4.755, amax=11.5)
+F 444 def kinematic_commonroad(t, x, u_fun, amax=11.5, lwb=2.391)
+F 456 def double_pendulum(t, x, m1=0.2704, m2=0.2056, a1=0.191, a2=0.1621, L1=0.2667, L2=0.2667, I1=0.003, I2=0.0011, g=9.81, k1=0, k2=0)
