@@ -96,3 +96,21 @@ def test_missing_output_class():
     coef = D.compare_coefs(A, dict(A), 0.1)
     res = D.classify_case(coef, {"forecast": {"class": "missing_output", "present_in": "base"}})
     assert res["class"] == "missing_output"
+
+
+def test_nan_coefficients_do_not_hide_finite_mismatch():  # review R-4
+    a = dict(A)
+    a[(0, (0, 1))] = float("nan")
+    b = dict(a)
+    b[(1, (1, 0))] = -2.0 * (1 + 1e-12)          # tiny difference: still agree
+    assert D.compare_coefs(a, b, 0.1)["class"] == "agree"
+    c = dict(a)
+    c[(1, (1, 0))] = -2.5                        # real difference: reported, not masked
+    assert D.compare_coefs(a, c, 0.1)["class"] == "coef_mismatch"
+    d = dict(a)
+    d[(5, (2, 0))] = 0.0                         # explicit zero == missing term
+    assert D.compare_coefs(a, d, 0.1)["class"] == "agree"
+    e = dict(A)
+    e[(1, (1, 0))] = float("nan")
+    r = D.compare_coefs(a, e, 0.1)
+    assert r["class"] == "nan_mismatch" and "finite_class" in r

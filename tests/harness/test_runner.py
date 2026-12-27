@@ -273,9 +273,11 @@ def test_quarantine_is_recorded_and_honoured(h):  # M1 review m-5
     ev = [e for e in read_jsonl(h.log) if e["type"] == "case_quarantined"]
     assert ev and ev[-1]["case_ids"] == [cid] and ev[-1]["reason"] == "test defect"
     assert (d / "manifest.json").read_bytes() == manifest_before, "run files must not change"
+    report_before = (d / "report.md").read_bytes()
     rep = h("report", "--run", d.name)
-    assert rep.returncode == 0
-    assert "QUARANTINED" in (d / "report.md").read_text()
+    assert rep.returncode == 0 and "QUARANTINED" in rep.stdout
+    assert (d / "report.md").read_bytes() == report_before, "finalized run files are immutable"
+    assert "QUARANTINED" in (h.runs.parent / "reports" / f"{d.name}.md").read_text()
     bad = h("quarantine", "--run", d.name, "--cases", "no-such-case*", "--reason", "x")
     assert bad.returncode != 0
 

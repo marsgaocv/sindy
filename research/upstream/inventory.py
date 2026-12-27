@@ -2378,7 +2378,7 @@ def build_lock(git, upstream, ref, ref_python, env, secondaries, scratch, envloc
                       for t, why in secondaries],
         "reference_env": {"python_executable": ref_python, **env, **envlock,
                           "install_command": f"conda create -n sindy-ref python={env.get('python')} && pip install "
-                                             f"-r {envlock['lock_file']}  (lock sha256 {envlock['lock_sha256'][:16]}; "
+                                             f"-r {str(envlock['lock_file']).replace('.txt', '.install.txt')}  (installable name==version pins, review R-1; identity lock {envlock['lock_file']} sha256 {envlock['lock_sha256'][:16]}; "
                                              + ", ".join(f"{k}=={v}" for k, v in envlock["lock_pins"].items()) +
                                              "; see docs/reference/PINNED_REFERENCE.md and D-0006)",
                           "install_source": "PyPI wheel pysindy==" + str(envlock["lock_pins"].get("pysindy")),

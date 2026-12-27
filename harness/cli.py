@@ -40,7 +40,12 @@ def cmd_doctor(args) -> int:
                 rep["problems"].append(f"env {name}: pip freeze differs from envs/{name}.txt")
         if args.write_locks:
             lockdir.mkdir(exist_ok=True)
-            lock.write_text(ident["freeze"])
+            lock.write_text(ident["freeze"])          # identity record (exact pip freeze)
+            # Installable lock (review R-1): `pip freeze` can emit `pkg @ file:///conda-build/...`
+            # URLs that do not exist on other machines; `pip list --format=freeze` gives name==ver.
+            inst = subprocess.run([config.env_python(name), "-m", "pip", "list",
+                                   "--format=freeze"], capture_output=True, text=True).stdout
+            (lockdir / f"{name}.install.txt").write_text(inst)
             drift = False
         rep["envs"][name] = {"python": ident["python"], "freeze_sha256": ident["freeze_sha256"],
                              "modules": mods, "lock_drift": drift}
@@ -245,7 +250,7 @@ def _flat_metrics(r: dict) -> dict:
     return out
 
 
-def write_report(rdir: Path) -> Path:
+def write_report(rdir: Path, dest: Path | None = None) -> Path:
     cfg = runs.load_config(rdir)
     res = runs.results(rdir)
     lines = [f"# Run report {cfg['run_id']}", "",
@@ -259,7 +264,8 @@ def write_report(rdir: Path) -> Path:
         st = r["status"] + (" **QUARANTINED**" if r.get("quarantine") else "")
         why = r.get("quarantine") or r.get("failure_reason") or ""
         lines.append(f"| {r['case']['case_id']} | {st} | {m} | {why[:120]} |")
-    path = rdir / "report.md"
+    path = dest or rdir / "report.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n")
     return path
 
@@ -270,7 +276,11 @@ def _fmt(v) -> str:
 
 def cmd_report(args) -> int:
     rdir = runs.find_run(args.run)
-    print(write_report(rdir).read_text())
+    # A finalized run's files are immutable evidence (review R-3): regenerated reports, e.g. after
+    # a quarantine, go to <runs>/../reports/<run>.md instead of overwriting rdir/report.md.
+    final = runs.read_status(rdir)["state"] in ("completed", "completed_with_failures", "abandoned")
+    dest = config.RUNS.parent / "reports" / f"{rdir.name}.md" if final else None
+    print(write_report(rdir, dest).read_text())
     return 0
 
 

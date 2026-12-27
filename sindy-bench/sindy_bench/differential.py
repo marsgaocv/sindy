@@ -46,6 +46,10 @@ def input_fingerprint(artifacts: Path) -> str:
     h = hashlib.sha256()
     spec = json.loads((artifacts / "spec.json").read_text())
     h.update(str(spec.get("data_hash")).encode())
+    # Review R-5: the fitter's configuration is part of its input (method/solver settings, dtype,
+    # task, system kind), not only the data.
+    h.update(json.dumps({k: spec.get(k) for k in ("system", "kind", "dim", "method", "task", "dtype")},
+                        sort_keys=True, default=str).encode())
     for name in ("fit.npz", "query.npz"):
         f = artifacts / name
         if not f.exists():
@@ -65,12 +69,18 @@ def compare_coefs(a: dict, b: dict, threshold: float | None, rtol=1e-6, atol=1e-
     nan_a = {k for k in keys if math.isnan(a.get(k, 0.0))}
     nan_b = {k for k in keys if math.isnan(b.get(k, 0.0))}
     if nan_a or nan_b:
-        cls = "agree_nan" if nan_a == nan_b and all(
-            a.get(k) == b.get(k) for k in keys if k not in nan_a) else "nan_mismatch"
-        return {"class": "agree" if cls == "agree_nan" else cls, "max_abs_coef_diff": float("nan"),
-                "nan_terms_a": [str(k) for k in sorted(nan_a, key=str)],
-                "nan_terms_b": [str(k) for k in sorted(nan_b, key=str)],
-                "support_diff_terms": [], "note": "non-finite coefficients"}
+        # Review R-4: NaN positions must coincide; the finite remainder is compared with the
+        # ordinary tolerance/support rules (missing == explicit zero), never by exact equality.
+        rest = compare_coefs({k: v for k, v in a.items() if k not in nan_a | nan_b},
+                             {k: v for k, v in b.items() if k not in nan_a | nan_b},
+                             threshold, rtol=rtol, atol=atol, margin=margin)
+        rest["nan_terms_a"] = [str(k) for k in sorted(nan_a, key=str)]
+        rest["nan_terms_b"] = [str(k) for k in sorted(nan_b, key=str)]
+        rest["note"] = "non-finite coefficients"
+        if nan_a != nan_b:
+            rest["finite_class"] = rest["class"]
+            rest["class"] = "nan_mismatch"
+        return rest
     sa = {k for k in keys if abs(a.get(k, 0.0)) > ACTIVE_TOL}
     sb = {k for k in keys if abs(b.get(k, 0.0)) > ACTIVE_TOL}
     diff_support = sorted(sa ^ sb, key=str)
