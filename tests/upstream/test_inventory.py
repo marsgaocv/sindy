@@ -173,13 +173,24 @@ def test_replay_strategy_feasibility(inv):
 def test_link_overrides_applied(inv):
     overrides = [json.loads(l) for l in open(UP / "test_link_overrides.jsonl")]
     by_id = {t["nodeid"]: t for t in inv["tests"]}
+    def matches(o, n):
+        return n == o["match"] or ("[" not in o["match"] and n.split("[")[0] == o["match"]) or \
+            bool(o.get("match_regex") and re.fullmatch(o["match_regex"], n))
+
+    def effective(n):                       # inventory._override_for: an exact match wins
+        hits = [o for o in overrides if matches(o, n)]
+        exact = [o for o in hits if o["match"] == n]
+        return (exact or hits)[0] if hits else None
+
     for o in overrides:
-        hits = [t for n, t in by_id.items() if n == o["match"] or ("[" not in o["match"] and n.split("[")[0] ==
-                o["match"]) or (o.get("match_regex") and re.fullmatch(o["match_regex"], n))]
+        hits = [t for n, t in by_id.items() if matches(o, n)]
         assert hits, f"override matches no test: {o['match']}"
         for t in hits:
-            assert t["primary_capability"] == o["primary"], t["id"]
-            assert t["link_method"][o["primary"]] == "manual-override", t["id"]
+            if effective(t["nodeid"]) is not o:
+                continue                    # superseded for this test by a more specific line
+            if o["primary"] is not None:
+                assert t["primary_capability"] == o["primary"], t["id"]
+                assert t["link_method"][o["primary"]] == "manual-override", t["id"]
             assert not set(o.get("remove", [])) & set(t["capability_ids"]), t["id"]
             assert t["link_override_reason"] == o["reason"], t["id"]
     # review m-1 named mislinks
