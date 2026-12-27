@@ -16,6 +16,7 @@ Controls u: (T, n_u) per trajectory; the library acts on the columns [x, u].
 from __future__ import annotations
 
 import sys
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -696,6 +697,8 @@ class SINDy(_Model):
             ufs = None if not self._get("n_control") else \
                 [self._control(ui, t, control) for ui in us]
             hold = bool(ufs) and any(getattr(f, "kind", None) == "zoh" for f in ufs)
+            if hold:
+                _warn_off_grid(ufs, t)
             out = rk4_batch(self._batch_rhs(coefs, ufs), x0m, t, max_abs, left_end=hold)
         else:
             fs = [self._one(x0m[i], coefs[i], t, us[i], True, **kw) for i in range(m)]
@@ -718,6 +721,8 @@ class SINDy(_Model):
             out = self._held(x0, coef, t, uf, method=method, rtol=rtol, atol=atol,
                              max_abs=max_abs, solver_options=solver_options)
         else:
+            if zoh:
+                _warn_off_grid([uf], t)
             out = simulate(self._rhs_for(coef, uf), x0, t, method=method, rtol=rtol, atol=atol,
                            max_abs=max_abs, left_end=zoh, **solver_options)
         if include_initial:
@@ -728,22 +733,27 @@ class SINDy(_Model):
                                       st.nfev))
 
     def _held(self, x0, coef, t, uf, *, method, rtol, atol, max_abs, solver_options):
-        """Adaptive integration with zero-order-hold controls: one solver restart per sample
-        interval, the control held at u(t_k) on [t_k, t_k+1), so no step straddles a jump
-        (review M4 M-2: an adaptive step across the jumps lost O(1) accuracy)."""
-        x = np.full((t.size, x0.size), np.nan)
-        x[0] = x0
-        nfev, msg, n_valid = 0, "", t.size
-        for k in range(t.size - 1):
-            uk = uf(t[k])
-            seg = simulate(self._rhs_for(coef, lambda _t, uk=uk: uk), x[k], t[k:k + 2],
+        """Adaptive integration with zero-order-hold controls: one solver restart per interval
+        between consecutive forecast times and control sample times, the control held at its
+        left-end value, so no step straddles a jump (review M4 M-2; control sample times off the
+        forecast grid, N-R1)."""
+        grid = np.union1d(t, _ctl.jumps_inside(uf, t))
+        rows = np.searchsorted(grid, t)
+        xg = np.full((grid.size, x0.size), np.nan)
+        xg[0] = x0
+        nfev, msg, n_ok = 0, "", grid.size
+        for k in range(grid.size - 1):
+            uk = uf(grid[k])
+            seg = simulate(self._rhs_for(coef, lambda _t, uk=uk: uk), xg[k], grid[k:k + 2],
                            method=method, rtol=rtol, atol=atol, max_abs=max_abs,
                            **solver_options)
             nfev += seg.status.nfev
             if not seg.status.ok:
-                msg, n_valid = seg.status.message, k + 1
+                msg, n_ok = seg.status.message, k + 1
                 break
-            x[k + 1] = seg.states[1]
+            xg[k + 1] = seg.states[1]
+        x = xg[rows]
+        n_valid = int(np.searchsorted(rows, n_ok - 1, side="right"))
         return Forecast(t, x, RolloutStatus(ok=not msg, message=msg or "success",
                                             t_last_valid=float(t[n_valid - 1]),
                                             n_valid=n_valid, nfev=nfev))
@@ -932,3 +942,13 @@ def fit(x, dt=None, t=None, *, library=None, optimizer=None, differentiation=Non
         **fit_kw) -> SINDy:
     """One-call fit with default components (PR-20): `sindy.fit(X, dt=0.01)`."""
     return SINDy(library, optimizer, differentiation).fit(x, dt=dt, t=t, **fit_kw)
+
+
+def _warn_off_grid(ufs, t):
+    """rk4 steps on the forecast grid; a held control that jumps inside a step is integrated
+    as given (first-order local error), so say so (review M4 N-R1)."""
+    n = max(_ctl.jumps_inside(f, t).size for f in ufs)
+    if n:
+        warnings.warn(f"{n} zero-order-hold control sample time(s) fall between forecast "
+                      "times; rk4 cannot respect those jumps (first-order error). Put them on "
+                      "the forecast grid or use an adaptive method.", RuntimeWarning, stacklevel=3)

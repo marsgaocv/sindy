@@ -250,3 +250,81 @@ def test_m1_trajectory_weights_with_sample_weights_equal_totals():
     eq = [w * (n_tot / 2) / w.sum() for w in sw]
     b = sindy.SINDy(sindy.Polynomial(1), opt).fit(xs, t=ts, x_dot=xds, sample_weight=eq)
     np.testing.assert_allclose(np.asarray(a.coefficients), np.asarray(b.coefficients), atol=1e-12)
+
+
+# --- re-review findings (research/upstream/reviews/M4.md, "Re-review") -----------------------
+
+def _integrator_model():
+    t = np.linspace(0, 2, 201)
+    u = np.sin(3 * t)[:, None]
+    return sindy.SINDy(sindy.Polynomial(1, include_bias=False),
+                       sindy.STLSQ(threshold=1e-6, alpha=0)).fit(np.cos(t)[:, None], t=t,
+                                                                 x_dot=u, u=u)
+
+
+@pytest.mark.cap("CTL-05")
+@pytest.mark.parametrize("method", ["rk4", "LSODA", "DOP853"])
+def test_nr1_zoh_callable_on_grid_keeps_hold(method):
+    """N-R1: an interpolate_control(..., "zoh") callable is held like sampled zoh."""
+    m = _integrator_model()
+    tf = np.linspace(0, 2, 41)
+    uv = np.sign(np.sin(5 * tf))[:, None] + 0.3
+    exact = np.r_[0.0, np.cumsum(uv[:-1, 0] * np.diff(tf))] + 1.0
+    uc = sindy.interpolate_control(tf, uv, "zoh")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")            # knots on the grid: no warning
+        f = m.forecast(np.array([1.0]), t=tf, u=uc, method=method, include_initial=True)
+        b = m.forecast(np.array([[1.0], [1.0]]), t=tf, u=uc, method=method,
+                       include_initial=True)
+    np.testing.assert_allclose(f.states[:, 0], exact, atol=1e-10)
+    np.testing.assert_allclose(b.states[:, :, 0], np.vstack([exact, exact]), atol=1e-10)
+
+
+@pytest.mark.cap("CTL-05")
+@pytest.mark.parametrize("method", ["LSODA", "RK45", "DOP853"])
+def test_nr1_zoh_callable_off_grid_adaptive_exact(method):
+    """N-R1: control sample times between forecast times; adaptive methods restart there."""
+    m = _integrator_model()
+    tk = np.linspace(0, 2, 23)                    # knots not on the forecast grid
+    uv = np.cos(7 * tk)[:, None]
+    tf = np.linspace(0, 2, 9)
+    integral = np.r_[0.0, np.cumsum(uv[:-1, 0] * np.diff(tk))]   # exact at the knots
+    exact = 1.0 + np.array([np.interp(s, tk, integral) for s in tf])  # piecewise linear
+    f = m.forecast(np.array([1.0]), t=tf, u=sindy.interpolate_control(tk, uv, "zoh"),
+                   method=method, include_initial=True)
+    assert f.status.ok and f.status.n_valid == tf.size
+    np.testing.assert_allclose(f.states[:, 0], exact, atol=1e-9)
+
+
+@pytest.mark.cap("CTL-05")
+def test_nr1_zoh_callable_off_grid_rk4_warns():
+    m = _integrator_model()
+    tk = np.linspace(0, 2, 23)
+    uc = sindy.interpolate_control(tk, np.cos(7 * tk), "zoh")
+    with pytest.warns(RuntimeWarning, match="zero-order-hold"):
+        m.forecast(np.array([1.0]), t=np.linspace(0, 2, 9), u=uc, method="rk4")
+    with pytest.warns(RuntimeWarning, match="zero-order-hold"):
+        m.forecast(np.array([[1.0], [2.0]]), t=np.linspace(0, 2, 9), u=uc, method="rk4")
+
+
+def test_nr2_m2_compat_lasso_sample_weight_matches_upstream():
+    """m-2 regression: values from PySINDy 2.1.0 (sindy-ref env) on the same data."""
+    sklearn = pytest.importorskip("sklearn.linear_model")
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(200, 4))
+    Y = X @ np.array([[1.0], [0.3], [0], [0.05]]) + 0.01 * rng.normal(size=(200, 1))
+    o = ps.WrappedOptimizer(sklearn.Lasso(alpha=0.05, fit_intercept=False), unbias=False)
+    o.fit(X, Y, sample_weight=np.full(200, 3.0))
+    np.testing.assert_allclose(o.coef_, [[0.98219968, 0.28226755, 0.0, 0.03518487]],
+                               atol=1e-7)
+    s = ps.STLSQ(threshold=0.1)
+    s.fit(X, Y, sample_weight=2.0)                # scalar weight accepted, as upstream
+    np.testing.assert_allclose(s.coef_, [[1.00015639, 0.30151814, 0.0, 0.0]], atol=1e-7)
+
+
+def test_nr2_n3_iterate_counts_evaluations_per_member():
+    from sindy.simulate import iterate
+    states, st = iterate(lambda k, x: x * np.array([[2.0], [0.5]]), np.array([[1.0], [1.0]]),
+                         10, max_abs=100.0)
+    assert st[0].n_valid == 7 and not st[0].ok     # 2^7 = 128 > 100 at step 7
+    assert st[0].nfev == 7 and st[1].nfev == 10 and st[1].ok

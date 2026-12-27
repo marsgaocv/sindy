@@ -68,7 +68,21 @@ def interpolate(tu, u, kind: str = "linear"):
 
     f.n_inputs = u.shape[1]
     f.kind = kind
+    f.knots = tu
     return f
+
+
+def jumps_inside(f, t):
+    """Zero-order-hold sample times strictly inside the forecast span that are not forecast
+    times (where a fixed-step method cannot respect the jump; review M4 N-R1)."""
+    knots = getattr(f, "knots", None)
+    if getattr(f, "kind", None) != "zoh" or knots is None:
+        return np.empty(0)
+    tol = 1e-12 * max(abs(t[0]), abs(t[-1]), t[-1] - t[0])
+    k = knots[(knots > t[0] + tol) & (knots < t[-1] - tol)]
+    near = np.abs(t[np.clip(np.searchsorted(t, k), 0, t.size - 1)] - k)
+    near = np.minimum(near, np.abs(t[np.clip(np.searchsorted(t, k) - 1, 0, t.size - 1)] - k))
+    return k[near > tol]
 
 
 def as_function(u, n_u: int, t=None, kind: str = "linear"):
@@ -81,6 +95,8 @@ def as_function(u, n_u: int, t=None, kind: str = "linear"):
     if callable(u):
         def f(tt):
             return _check_u(u(tt), n_u, f"t={tt:.6g}")
+        # keep the hold semantics of an interpolate_control callable (review M4 N-R1)
+        f.kind, f.knots = getattr(u, "kind", None), getattr(u, "knots", None)
         return f
     a = np.asarray(u, dtype=np.float64)
     if a.ndim == 1:
