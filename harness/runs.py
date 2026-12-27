@@ -109,6 +109,11 @@ def expand_cases(p: dict[str, Any]) -> list[dict[str, Any]]:
         params = _deep_merge(p.get("params", {}), p.get("case_params", {}).get(system, {}))
         g = dict(zip(names, gvals))
         for n, v in g.items():  # grid values override params via dotted keys, e.g. method.threshold
+            if n == "preset":   # named parameter bundle from the protocol's `presets` table
+                if v not in p.get("presets", {}):
+                    raise InvalidProtocol(f"unknown preset {v!r}")
+                params = _deep_merge(params, p["presets"][v])
+                continue
             _set_dotted(params, n, v)
         flat = {"system": system, "task": task, "mode": mode, "seed": seed, **g}
         if any(all(flat.get(k, object()) == v for k, v in ex.items())

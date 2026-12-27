@@ -31,6 +31,12 @@ def _library(spec_lib, x_grid=None):
     if t == "polynomial":
         return ps.PolynomialLibrary(degree=spec_lib["degree"],
                                     include_bias=spec_lib.get("include_bias", True))
+    if t == "fourier":
+        return ps.FourierLibrary(n_frequencies=spec_lib.get("n_frequencies", 1))
+    if t == "polynomial+fourier":
+        return (ps.PolynomialLibrary(degree=spec_lib["degree"],
+                                     include_bias=spec_lib.get("include_bias", True))
+                + ps.FourierLibrary(n_frequencies=spec_lib.get("n_frequencies", 1)))
     if t == "pde":
         return ps.PDELibrary(
             function_library=ps.PolynomialLibrary(degree=spec_lib["degree"], include_bias=False),
@@ -46,7 +52,14 @@ def _optimizer(o):
                         normalize_columns=o.get("normalize_columns", False))
     if o["type"] == "sr3":
         return ps.SR3(reg_weight_lam=o["threshold"], regularizer=o.get("regularizer", "L0"),
-                      relax_coeff_nu=o.get("nu", 1.0), max_iter=o.get("max_iter", 30))
+                      relax_coeff_nu=o.get("nu", 1.0), max_iter=o.get("max_iter", 30),
+                      tol=o.get("tol", 1e-5))
+    if o["type"] == "lasso":
+        from sklearn.linear_model import Lasso
+        return ps.WrappedOptimizer(Lasso(alpha=o["alpha"], fit_intercept=False,
+                                         max_iter=o.get("max_iter", 1000), tol=o.get("tol", 1e-4)),
+                                   unbias=o.get("unbias", False),
+                                   normalize_columns=o.get("normalize_columns", False))
     raise NotImplementedError(f"optimizer {o['type']}")
 
 
@@ -54,12 +67,20 @@ def _differentiation(d):
     if d.get("type", "finite_difference") == "finite_difference":
         # axis=-2 is PySINDy's time axis for both (T, D) and (X, T, D) layouts. The class default
         # axis=0 silently differentiates along SPACE for PDE data (finding REF-0001, F-0007).
-        return ps.FiniteDifference(order=d.get("order", 2), axis=-2)
+        return ps.FiniteDifference(order=d.get("order", 2), axis=-2,
+                                   drop_endpoints=d.get("boundary", "one_sided") == "drop")
+    if d["type"] == "smoothed_finite_difference":
+        return ps.SmoothedFiniteDifference(
+            order=d.get("order", 2), axis=-2,
+            smoother_kws={"window_length": d.get("window_length", 11),
+                          "polyorder": d.get("polyorder", 3)})
     raise NotImplementedError(f"differentiation {d['type']}")
 
 
 def _terms(model, kind):
     names = model.get_feature_names()
+    if kind == "ode" and not hasattr(model.feature_library, "powers_"):
+        return [_parse_ode_name(n, model.n_features_in_) for n in names], names
     if kind == "ode":
         powers = model.feature_library.powers_
         terms = [list(map(int, row)) for row in powers]
@@ -79,6 +100,25 @@ def _terms(model, kind):
         k = len(m.group(2)) if m.group(2) else 0
         out.append(["pde", a, k])
     return out, names
+
+
+_TRIG = re.compile(r"^(sin|cos)\((\d+) x(\d+)\)$")
+_MONO = re.compile(r"^x(\d+)(?:\^(\d+))?$")
+
+
+def _parse_ode_name(name, d):
+    """PySINDy default names -> canonical term: "x0^2 x1" -> [2, 1]; "sin(1 x0)" -> ["sin", 1, 0]."""
+    m = _TRIG.match(name)
+    if m:
+        return [m.group(1), int(m.group(2)), int(m.group(3))]
+    e = [0] * d
+    if name != "1":
+        for tok in name.split(" "):
+            mm = _MONO.match(tok)
+            if not mm:
+                raise RuntimeError(f"cannot parse ODE feature name {name!r}")
+            e[int(mm.group(1))] += int(mm.group(2) or 1)
+    return e
 
 
 def _to_ref(x, kind):

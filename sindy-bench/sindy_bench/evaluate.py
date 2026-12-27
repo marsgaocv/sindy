@@ -21,6 +21,8 @@ from . import metrics, systems
 def _canon(term) -> tuple:
     if isinstance(term, (list, tuple)) and term and term[0] == "pde":
         return ("pde", int(term[1]), int(term[2]))
+    if isinstance(term, (list, tuple)) and term and term[0] in ("sin", "cos"):
+        return (str(term[0]), int(term[1]), int(term[2]))   # sin(k x_i): ("sin", k, i)
     return tuple(int(v) for v in term)
 
 

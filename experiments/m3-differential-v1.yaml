@@ -1,0 +1,52 @@
+protocol_id: m3-differential-v1
+description: >
+  M3 paired differential comparison, candidate (src/sindy) vs pinned PySINDy 2.1.0, with matched
+  algorithms, libraries, thresholds, differentiation, integrator (LSODA rtol=atol=1e-10) and
+  precision (float64). Nine ODE systems, seven method presets, clean and 1% noise, two seeds.
+  Strict-parity comparison; accuracy against the registered truth is reported for both sides.
+purpose: differential
+suite: standard
+dtype: float64
+splits: by_trajectory (train/valid/test from disjoint IC seeds; test split into disjoint derivative-query and forecast sets)
+selection: default
+hardware: cpu
+threads: 1
+allow_paid_jobs: false
+sandbox: true
+frozen: true
+timeout_s: 1800
+statistical_unit: trajectory-seed
+scoring_version: score-v1
+failure_handling: record every case; failed/timeout are final; forecast failure counted per trajectory
+allowed_adapters: [reference, candidate]
+systems: [oscillator, lorenz, cubic_oscillator, van_der_pol, duffing, lotka_volterra, hopf, rossler, pendulum]
+tasks: [discovery]
+seeds: [11, 29]
+max_concurrent_jobs: 12
+params:
+  timing: {warmups: 1, repeats: 5}
+  method:
+    differentiation: {type: finite_difference, order: 2}
+    optimizer: {type: stlsq, threshold: 0.1, alpha: 0.05, max_iter: 20, normalize_columns: false}
+    simulate: {method: LSODA, rtol: 1.0e-10, atol: 1.0e-10}
+case_params:
+  oscillator:       {method: {library: {type: polynomial, degree: 2}, optimizer: {threshold: 0.05}}}
+  lorenz:           {method: {library: {type: polynomial, degree: 2}}}
+  cubic_oscillator: {method: {library: {type: polynomial, degree: 3}, optimizer: {threshold: 0.05}}}
+  van_der_pol:      {method: {library: {type: polynomial, degree: 3}}}
+  duffing:          {method: {library: {type: polynomial, degree: 3}}}
+  lotka_volterra:   {method: {library: {type: polynomial, degree: 2}}}
+  hopf:             {method: {library: {type: polynomial, degree: 3}}}
+  rossler:          {method: {library: {type: polynomial, degree: 2}}}
+  pendulum:         {method: {library: {type: polynomial+fourier, degree: 1, n_frequencies: 1}, optimizer: {threshold: 0.05}}}
+presets:
+  stlsq_fd2: {}
+  stlsq_fd4: {method: {differentiation: {type: finite_difference, order: 4}}}
+  stlsq_drop: {method: {differentiation: {type: finite_difference, order: 2, boundary: drop}}}
+  stlsq_norm: {method: {optimizer: {normalize_columns: true}}}
+  stlsq_sfd: {method: {differentiation: {type: smoothed_finite_difference, order: 2, window_length: 11, polyorder: 3}}}
+  sr3_l0: {method: {optimizer: {type: sr3, regularizer: L0, nu: 1.0, max_iter: 100}}}
+  lasso: {method: {optimizer: {type: lasso, alpha: 0.01, max_iter: 1000, tol: 1.0e-4, unbias: false}}}
+grid:
+  preset: [stlsq_fd2, stlsq_fd4, stlsq_drop, stlsq_norm, stlsq_sfd, sr3_l0, lasso]
+  system.noise: [0.0, 0.01]

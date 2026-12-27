@@ -48,7 +48,7 @@ PROTOCOL = {
     "properties": {
         "protocol_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*-v[0-9]+$"},
         "purpose": {"enum": ["development", "harness-selftest", "reference-baseline",
-                             "backend-pilot", "validation", "test"]},
+                             "backend-pilot", "validation", "test", "differential"]},
         "stage": {"type": "string"},
         "suite": {"enum": ["quick", "standard", "full", "sealed"]},
         "frozen": {"type": "boolean"},
@@ -72,6 +72,9 @@ PROTOCOL = {
                         "description": "per-system parameter overrides: {system: {k: v}}"},
         "grid": {"type": "object",
                  "description": "extra Cartesian axes: {name: [values]}"},
+        "presets": {"type": "object", "additionalProperties": {"type": "object"},
+                    "description": "named parameter bundles selected by a `preset` grid axis "
+                                   "(deep-merged into the case params)"},
         "exclude": {"type": "array", "items": {"type": "object", "minProperties": 1},
                     "description": "cells removed from the product: each entry matches a case when "
                                    "all its keys (system/task/mode/seed or grid axis) are equal"},

@@ -177,6 +177,82 @@ BURGERS_SMALL = System(
 REGISTRY = {s.name: s for s in (OSCILLATOR, LORENZ, BURGERS_SMALL)}
 
 
+# ----------------------------------------------------------------------------- more ODEs (M3)
+def _poly_system(name, dim, names, terms, ic_low, ic_high, defaults, description, limits=""):
+    """A polynomial ODE x_i' = sum_terms c * prod_j x_j^e_j, integrated with DOP853."""
+    def gen(p, seed):
+        def rhs(_t, x):
+            out = np.zeros(dim)
+            for (i, e), c in terms.items():
+                out[i] += c * np.prod(np.power(x, e))
+            return out
+
+        def ic(rng):
+            return rng.uniform(ic_low, ic_high)
+        return _ode_splits(rhs, ic, p, seed)
+    base = dict(n_train=1, n_valid=1, n_test=2, rtol=1e-12, atol=1e-12)
+    return System(name=name, kind="ode", dim=dim, state_names=names,
+                  truth={k: v for k, v in terms.items()}, defaults={**base, **defaults},
+                  generate=gen, tasks=["discovery", "forecasting", "timing"],
+                  description=description, known_limitations=limits)
+
+
+CUBIC_OSCILLATOR = _poly_system(
+    "cubic_oscillator", 2, ["x", "y"],
+    {(0, (3, 0)): -0.1, (0, (0, 3)): 2.0, (1, (3, 0)): -2.0, (1, (0, 3)): -0.1},
+    np.array([-2.0, -2.0]), np.array([2.0, 2.0]), dict(dt=0.01, n_steps=2500),
+    "cubic damped oscillator x'=-0.1x^3+2y^3, y'=-2x^3-0.1y^3 (Brunton et al. 2016)")
+VAN_DER_POL = _poly_system(
+    "van_der_pol", 2, ["x", "y"],
+    {(0, (0, 1)): 1.0, (1, (1, 0)): -1.0, (1, (0, 1)): 0.5, (1, (2, 1)): -0.5},
+    np.array([-2.0, -2.0]), np.array([2.0, 2.0]), dict(dt=0.01, n_steps=2000),
+    "Van der Pol mu=0.5: x'=y, y'=-x+0.5y-0.5x^2y")
+DUFFING = _poly_system(
+    "duffing", 2, ["x", "y"],
+    {(0, (0, 1)): 1.0, (1, (0, 1)): -0.2, (1, (1, 0)): -1.0, (1, (3, 0)): -1.0},
+    np.array([-1.5, -1.5]), np.array([1.5, 1.5]), dict(dt=0.01, n_steps=2000),
+    "unforced Duffing x'=y, y'=-0.2y-x-x^3")
+LOTKA_VOLTERRA = _poly_system(
+    "lotka_volterra", 2, ["x", "y"],
+    {(0, (1, 0)): 1.0, (0, (1, 1)): -0.5, (1, (1, 1)): 0.5, (1, (0, 1)): -1.0},
+    np.array([0.5, 0.5]), np.array([3.0, 3.0]), dict(dt=0.01, n_steps=2000),
+    "Lotka-Volterra x'=x-0.5xy, y'=0.5xy-y (positive ICs)")
+HOPF = _poly_system(
+    "hopf", 2, ["x", "y"],
+    {(0, (1, 0)): 0.5, (0, (0, 1)): -1.0, (0, (3, 0)): -1.0, (0, (1, 2)): -1.0,
+     (1, (1, 0)): 1.0, (1, (0, 1)): 0.5, (1, (2, 1)): -1.0, (1, (0, 3)): -1.0},
+    np.array([-1.5, -1.5]), np.array([1.5, 1.5]), dict(dt=0.01, n_steps=2000),
+    "Hopf normal form mu=0.5, omega=1: x'=0.5x-y-x(x^2+y^2), y'=x+0.5y-y(x^2+y^2)")
+ROSSLER = _poly_system(
+    "rossler", 3, ["x", "y", "z"],
+    {(0, (0, 1, 0)): -1.0, (0, (0, 0, 1)): -1.0, (1, (1, 0, 0)): 1.0, (1, (0, 1, 0)): 0.2,
+     (2, (0, 0, 0)): 0.2, (2, (1, 0, 1)): 1.0, (2, (0, 0, 1)): -5.7},
+    np.array([-5.0, -5.0, 0.0]), np.array([5.0, 5.0, 1.0]), dict(dt=0.01, n_steps=5000),
+    "Rossler (0.2, 0.2, 5.7): x'=-y-z, y'=x+0.2y, z'=0.2+z(x-5.7)",
+    "chaotic: long-horizon pointwise forecasts are not meaningful; use VPT")
+
+
+def _pendulum_generate(p, seed):
+    def rhs(_t, x):
+        return np.array([x[1], -np.sin(x[0]) - 0.1 * x[1]])
+
+    def ic(rng):
+        return np.array([rng.uniform(-2.0, 2.0), rng.uniform(-1.0, 1.0)])
+    return _ode_splits(rhs, ic, p, seed)
+
+
+PENDULUM = System(
+    name="pendulum", kind="ode", dim=2, state_names=["theta", "omega"],
+    # Fourier term ("sin", k, i) = sin(k * x_i); polynomial terms are exponent tuples.
+    truth={(0, (0, 1)): 1.0, (1, ("sin", 1, 0)): -1.0, (1, (0, 1)): -0.1},
+    defaults=dict(dt=0.01, n_steps=2000, n_train=1, n_valid=1, n_test=2, rtol=1e-12, atol=1e-12),
+    generate=_pendulum_generate, tasks=["discovery", "forecasting", "timing"],
+    description="damped pendulum theta'=omega, omega'=-sin(theta)-0.1 omega (needs a Fourier term)")
+
+REGISTRY.update({s.name: s for s in (CUBIC_OSCILLATOR, VAN_DER_POL, DUFFING, LOTKA_VOLTERRA,
+                                     HOPF, ROSSLER, PENDULUM)})
+
+
 # ----------------------------------------------------------------------------- observation
 def observe(clean: np.ndarray, noise_frac: float, rng: np.random.Generator,
             scale: np.ndarray) -> np.ndarray:
