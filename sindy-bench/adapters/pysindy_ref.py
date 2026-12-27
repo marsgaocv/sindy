@@ -1,0 +1,163 @@
+"""Reference adapter: pinned upstream PySINDy, used ONLY as an external comparison point.
+
+Contract (sindy-bench adapter v1): read spec.json paths -> fit on fit.npz -> write output.npz with
+  coef       (P, D) canonical convention (features x outputs), original physical units
+  terms_json JSON list of canonical term descriptors (exponent lists, or ["pde", a, k])
+  deriv_pred (B, T, [X,] D) predicted time derivative on query states (if task needs it)
+  forecast   (B, T, [X,] D) state forecast from x0 on t_forecast, including t0 (if supported)
+and report timings and diagnostics. Runs in the `sindy-ref` environment only.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+import time
+import warnings
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from harness.worker_io import main  # noqa: E402
+
+import pysindy as ps  # noqa: E402
+
+_PDE_NAME = re.compile(r"^(?:x0(?:\^(\d+))?)?(?:x0_(1+))?$")
+
+
+def _library(spec_lib, x_grid=None):
+    t = spec_lib["type"]
+    if t == "polynomial":
+        return ps.PolynomialLibrary(degree=spec_lib["degree"],
+                                    include_bias=spec_lib.get("include_bias", True))
+    if t == "pde":
+        return ps.PDELibrary(
+            function_library=ps.PolynomialLibrary(degree=spec_lib["degree"], include_bias=False),
+            derivative_order=spec_lib["derivative_order"], spatial_grid=x_grid,
+            include_bias=spec_lib.get("include_bias", True), is_uniform=True)
+    raise NotImplementedError(f"library {t}")
+
+
+def _optimizer(o):
+    if o["type"] == "stlsq":
+        return ps.STLSQ(threshold=o["threshold"], alpha=o.get("alpha", 0.05),
+                        max_iter=o.get("max_iter", 20),
+                        normalize_columns=o.get("normalize_columns", False))
+    if o["type"] == "sr3":
+        return ps.SR3(reg_weight_lam=o["threshold"], regularizer=o.get("regularizer", "L0"),
+                      relax_coeff_nu=o.get("nu", 1.0), max_iter=o.get("max_iter", 30))
+    raise NotImplementedError(f"optimizer {o['type']}")
+
+
+def _differentiation(d):
+    if d.get("type", "finite_difference") == "finite_difference":
+        return ps.FiniteDifference(order=d.get("order", 2))
+    raise NotImplementedError(f"differentiation {d['type']}")
+
+
+def _terms(model, kind):
+    names = model.get_feature_names()
+    if kind == "ode":
+        powers = model.feature_library.powers_
+        terms = [list(map(int, row)) for row in powers]
+        if len(terms) != len(names):
+            raise RuntimeError("powers_/feature names length mismatch")
+        return terms, names
+    out = []
+    for n in names:
+        if n == "1":
+            out.append(["pde", 0, 0])
+            continue
+        m = _PDE_NAME.match(n)
+        if not m or not n:
+            raise RuntimeError(f"cannot parse PDE feature name {n!r}")
+        has_poly = n.startswith("x0") and not n.startswith("x0_")
+        a = (int(m.group(1)) if m.group(1) else 1) if has_poly else 0
+        k = len(m.group(2)) if m.group(2) else 0
+        out.append(["pde", a, k])
+    return out, names
+
+
+def _to_ref(x, kind):
+    """canonical (T, D) / (T, X, D) -> PySINDy layout ((T, D) / (X, T, D))."""
+    return x if kind == "ode" else np.ascontiguousarray(np.swapaxes(x, 0, 1))
+
+
+def _from_ref(x, kind):
+    return x if kind == "ode" else np.swapaxes(x, 0, 1)
+
+
+def run_case(inp):
+    spec = inp["spec"]
+    kind, m = spec["kind"], spec["method"]
+    fit = np.load(spec["fit_path"])
+    query = np.load(spec["query_path"])
+    t = fit["t"]
+    dtype = np.float32 if spec["dtype"] == "float32" else np.float64
+    xs = [_to_ref(x.astype(dtype), kind) for x in fit["x_train"]]
+    x_grid = fit["x_grid"] if "x_grid" in fit else None
+
+    def build():
+        return ps.SINDy(feature_library=_library(m["library"], x_grid),
+                        optimizer=_optimizer(m["optimizer"]),
+                        differentiation_method=_differentiation(m.get("differentiation", {})))
+
+    timing = spec.get("timing") or {}
+    warm, reps = int(timing.get("warmups", 0)), int(timing.get("repeats", 1))
+    fit_times = []
+    with warnings.catch_warnings(record=True) as wlist:
+        warnings.simplefilter("always")
+        for i in range(warm + reps):
+            model = build()
+            t0 = time.perf_counter()
+            model.fit(xs if len(xs) > 1 else xs[0], t=float(t[1] - t[0]))
+            dt_fit = time.perf_counter() - t0
+            if i >= warm:
+                fit_times.append(dt_fit)
+    coef = np.asarray(model.coefficients(), dtype=np.float64).T          # (P, D)
+    terms, names = _terms(model, kind)
+    out = {"coef": coef, "terms_json": np.array(json.dumps(terms)),
+           "feature_names_json": np.array(json.dumps(names))}
+    timings = {"fit_s_median": float(np.median(fit_times)), "fit_s_all": fit_times,
+               "fit_repeats": reps, "fit_warmups": warm}
+    t0 = time.perf_counter()
+    preds = [_from_ref(np.asarray(model.predict(_to_ref(xq.astype(dtype), kind))), kind)
+             for xq in query["x_query"]]
+    timings["predict_s"] = time.perf_counter() - t0
+    out["deriv_pred"] = np.stack(preds).astype(np.float64)
+    extra = {"warnings": sorted({f"{w.category.__name__}: {str(w.message)[:160]}"
+                                 for w in wlist}),
+             "n_features": int(coef.shape[0])}
+    if kind == "ode" and spec["task"] in ("forecasting", "discovery", "timing"):
+        sim = m.get("simulate", {"method": "LSODA", "rtol": 1e-12, "atol": 1e-12})
+        tf = query["t_forecast"]
+        fc, fails = [], 0
+        t0 = time.perf_counter()
+        for x0 in query["x0"]:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                try:
+                    y = np.asarray(model.simulate(x0.astype(dtype), tf, integrator="solve_ivp",
+                                                  integrator_kws=dict(sim)))
+                except Exception as exc:  # noqa: BLE001 - recorded as a forecast failure
+                    extra.setdefault("simulate_errors", []).append(repr(exc)[:200])
+                    y = np.empty((0, coef.shape[1]))
+            if y.shape[0] != len(tf):  # upstream may silently return a truncated trajectory
+                fails += 1
+                pad = np.full((len(tf), coef.shape[1]), np.nan)
+                pad[: y.shape[0]] = y
+                y = pad
+            fc.append(y)
+        timings["simulate_s"] = time.perf_counter() - t0
+        out["forecast"] = np.stack(fc).astype(np.float64)
+        extra["simulate_truncated"] = fails
+    elif kind != "ode":
+        extra["forecast"] = "unsupported: PySINDy 2.1.0 SINDy.simulate has no PDE path"
+    np.savez(spec["output_path"], **out)
+    return {"metrics": {}, "timings": timings, "extra": extra,
+            "artifacts": {"output": spec["output_path"]}}
+
+
+if __name__ == "__main__":
+    main(run_case, modules=["pysindy", "numpy", "scipy", "sklearn"])

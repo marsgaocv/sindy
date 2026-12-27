@@ -1,0 +1,782 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="8" skipped="1" tests="12" time="39.700" timestamp="2026-12-26T16:32:35.852230" hostname="rackjesh"><testcase classname="test.test_notebooks" name="test_notebook_script[tutorial_1]" time="0.035" /><testcase classname="test.test_notebooks" name="test_notebook_script[tutorial_2]" time="2.096" /><testcase classname="test.test_notebooks" name="test_notebook_script[5_differentiation]" time="0.002"><skipped type="pytest.skip" message="Notebook runs too slowly.  Test manually">/tmp/tmp.ex36AdlhnP/test/test_notebooks.py:72: Notebook runs too slowly.  Test manually</skipped></testcase><testcase classname="test.test_notebooks" name="test_notebook_script[1_feature_overview]" time="2.363" /><testcase classname="test.test_notebooks" name="test_notebook[10_PDEFIND_examples.ipynb]" time="5.089"><failure message="nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:&#10;------------------&#10;u = u.reshape(len(x), len(t), 1)&#10;&#10;# Define PDE library that is quadratic in u, and &#10;# third-order in spatial derivatives of u.&#10;# library_functions = [lambda x: x, lambda x: x * x]&#10;# library_function_names = [lambda x: x, lambda x: x + x]&#10;pde_lib = ps.PDELibrary(function_library=ps.PolynomialLibrary(degree=2,include_bias=False), &#10;                        derivative_order=3, spatial_grid=x, &#10;                        include_bias=True, is_uniform=True)&#10;&#10;# Fit the model with different optimizers.&#10;# Using normalize_columns = True to improve performance.&#10;print('STLSQ model: ')&#10;optimizer = ps.STLSQ(threshold=5, alpha=1e-5, normalize_columns=True)&#10;model = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)&#10;model.fit(u, t=dt)&#10;model.print()&#10;&#10;print('SR3 model, L0 norm: ')&#10;optimizer = ps.SR3(threshold=7, max_iter=10000, tol=1e-15, nu=1e2,&#10;                   thresholder='l0', normalize_columns=True)&#10;model = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)&#10;model.fit(u, t=dt)&#10;model.print()&#10;&#10;print('SR3 model, L1 norm: ')&#10;optimizer = ps.SR3(threshold=0.05, max_iter=10000, tol=1e-15, &#10;                   thresholder='l1', normalize_columns=True)&#10;model = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)&#10;model.fit(u, t=dt)&#10;model.print()&#10;&#10;print('SSR model: ')&#10;optimizer = ps.SSR(normalize_columns=True, kappa=5e-3)&#10;model = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)&#10;model.fit(u, t=dt)&#10;model.print()&#10;&#10;print('SSR (metric = model residual) model: ')&#10;optimizer = ps.SSR(criteria='model_residual', normalize_columns=True, kappa=5e-3)&#10;model = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)&#10;model.fit(u, t=dt)&#10;model.print()&#10;&#10;print('FROLs model: ')&#10;optimizer = ps.FROLS(normalize_columns=True, kappa=1e-5)&#10;model = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)&#10;model.fit(u, t=dt)&#10;model.print()&#10;------------------&#10;&#10;----- stdout -----&#10;STLSQ model: &#10;(x0)' = -0.992 x0_111 + -5.967 x0x0_1&#10;SR3 model, L0 norm:&#10;------------------&#10;&#10;#x1B[31m---------------------------------------------------------------------------#x1B[39m&#10;#x1B[31mTypeError#x1B[39m                                 Traceback (most recent call last)&#10;#x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[6]#x1B[39m#x1B[32m, line 20#x1B[39m&#10;#x1B[32m     16#x1B[39m model.fit(u, t=dt)&#10;#x1B[32m     17#x1B[39m model.print()&#10;#x1B[32m     18#x1B[39m &#10;#x1B[32m     19#x1B[39m print(#x1B[33m'SR3 model, L0 norm: '#x1B[39m)&#10;#x1B[32m---&gt; #x1B[39m#x1B[32m20#x1B[39m optimizer = ps.SR3(threshold=7, max_iter=10000, tol=1e-15, nu=1e2,&#10;#x1B[32m     21#x1B[39m                    thresholder='l0', normalize_columns=True)&#10;#x1B[32m     22#x1B[39m model = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)&#10;#x1B[32m     23#x1B[39m model.fit(u, t=dt)&#10;&#10;#x1B[31mTypeError#x1B[39m: SR3.__init__() got an unexpected keyword argument 'threshold'">filename = '10_PDEFIND_examples.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+&gt;           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.ex36AdlhnP/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f3212b249d0&gt;
+cell = {'cell_type': 'code', 'execution_count': 6, 'metadata': {'scrolled': True, 'execution': {'iopub.status.busy': '2026-12...=True, kappa=1e-5)\nmodel = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)\nmodel.fit(u, t=dt)\nmodel.print()"}
+cell_index = 11
+exec_reply = {'buffers': [], 'content': {'ename': 'TypeError', 'engine_info': {'engine_id': -1, 'engine_uuid': 'e278379d-4041-4601-...e, 'engine': 'e278379d-4041-4601-b65c-b013fcbee22a', 'started': '2026-12-27T00:32:45.267670Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -&gt; None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+&gt;           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           u = u.reshape(len(x), len(t), 1)
+E           
+E           # Define PDE library that is quadratic in u, and 
+E           # third-order in spatial derivatives of u.
+E           # library_functions = [lambda x: x, lambda x: x * x]
+E           # library_function_names = [lambda x: x, lambda x: x + x]
+E           pde_lib = ps.PDELibrary(function_library=ps.PolynomialLibrary(degree=2,include_bias=False), 
+E                                   derivative_order=3, spatial_grid=x, 
+E                                   include_bias=True, is_uniform=True)
+E           
+E           # Fit the model with different optimizers.
+E           # Using normalize_columns = True to improve performance.
+E           print('STLSQ model: ')
+E           optimizer = ps.STLSQ(threshold=5, alpha=1e-5, normalize_columns=True)
+E           model = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)
+E           model.fit(u, t=dt)
+E           model.print()
+E           
+E           print('SR3 model, L0 norm: ')
+E           optimizer = ps.SR3(threshold=7, max_iter=10000, tol=1e-15, nu=1e2,
+E                              thresholder='l0', normalize_columns=True)
+E           model = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)
+E           model.fit(u, t=dt)
+E           model.print()
+E           
+E           print('SR3 model, L1 norm: ')
+E           optimizer = ps.SR3(threshold=0.05, max_iter=10000, tol=1e-15, 
+E                              thresholder='l1', normalize_columns=True)
+E           model = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)
+E           model.fit(u, t=dt)
+E           model.print()
+E           
+E           print('SSR model: ')
+E           optimizer = ps.SSR(normalize_columns=True, kappa=5e-3)
+E           model = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)
+E           model.fit(u, t=dt)
+E           model.print()
+E           
+E           print('SSR (metric = model residual) model: ')
+E           optimizer = ps.SSR(criteria='model_residual', normalize_columns=True, kappa=5e-3)
+E           model = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)
+E           model.fit(u, t=dt)
+E           model.print()
+E           
+E           print('FROLs model: ')
+E           optimizer = ps.FROLS(normalize_columns=True, kappa=1e-5)
+E           model = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)
+E           model.fit(u, t=dt)
+E           model.print()
+E           ------------------
+E           
+E           ----- stdout -----
+E           STLSQ model: 
+E           (x0)' = -0.992 x0_111 + -5.967 x0x0_1
+E           SR3 model, L0 norm:
+E           ------------------
+E           
+E           #x1B[31m---------------------------------------------------------------------------#x1B[39m
+E           #x1B[31mTypeError#x1B[39m                                 Traceback (most recent call last)
+E           #x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[6]#x1B[39m#x1B[32m, line 20#x1B[39m
+E           #x1B[32m     16#x1B[39m model.fit(u, t=dt)
+E           #x1B[32m     17#x1B[39m model.print()
+E           #x1B[32m     18#x1B[39m 
+E           #x1B[32m     19#x1B[39m print(#x1B[33m'SR3 model, L0 norm: '#x1B[39m)
+E           #x1B[32m---&gt; #x1B[39m#x1B[32m20#x1B[39m optimizer = ps.SR3(threshold=7, max_iter=10000, tol=1e-15, nu=1e2,
+E           #x1B[32m     21#x1B[39m                    thresholder='l0', normalize_columns=True)
+E           #x1B[32m     22#x1B[39m model = ps.SINDy(feature_library=pde_lib, optimizer=optimizer)
+E           #x1B[32m     23#x1B[39m model.fit(u, t=dt)
+E           
+E           #x1B[31mTypeError#x1B[39m: SR3.__init__() got an unexpected keyword argument 'threshold'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError</failure></testcase><testcase classname="test.test_notebooks" name="test_notebook[11_SSR_FROLS_examples.ipynb]" time="4.102"><failure message="nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:&#10;------------------&#10;# Generate some training data with added gaussian noise&#10;dt = .002&#10;t_train = np.arange(0, 10, dt)&#10;t_train_span = (t_train[0], t_train[-1])&#10;x0_train = [-8, 8, 27]&#10;x_train = solve_ivp(lorenz, t_train_span, x0_train, &#10;                    t_eval=t_train, **integrator_keywords).y.T&#10;rmse = mean_squared_error(x_train, np.zeros((x_train).shape), squared=False)&#10;x_train = x_train + np.random.normal(0, rmse / 10.0, x_train.shape)&#10;feature_names = ['x', 'y', 'z']&#10;                    &#10;ssr_optimizer = ps.SSR()&#10;&#10;model = ps.SINDy(optimizer=ssr_optimizer)&#10;model.fit(x_train, t=dt)&#10;&#10;for i in range(3):&#10;    plt.plot(t_train, x_train[:, i], label=feature_names[i])&#10;    &#10;plt.xlabel('t', fontsize=16)&#10;plt.legend(fontsize=14)&#10;plt.title('Lorenz training data with 10% noise')&#10;plt.show()&#10;------------------&#10;&#10;&#10;#x1B[31m---------------------------------------------------------------------------#x1B[39m&#10;#x1B[31mTypeError#x1B[39m                                 Traceback (most recent call last)&#10;#x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[2]#x1B[39m#x1B[32m, line 8#x1B[39m&#10;#x1B[32m      4#x1B[39m t_train_span = (t_train[#x1B[32m0#x1B[39m], t_train[-#x1B[32m1#x1B[39m])&#10;#x1B[32m      5#x1B[39m x0_train = [-#x1B[32m8#x1B[39m, #x1B[32m8#x1B[39m, #x1B[32m27#x1B[39m]&#10;#x1B[32m      6#x1B[39m x_train = solve_ivp(lorenz, t_train_span, x0_train, &#10;#x1B[32m      7#x1B[39m                     t_eval=t_train, **integrator_keywords).y.T&#10;#x1B[32m----&gt; #x1B[39m#x1B[32m8#x1B[39m rmse = mean_squared_error(x_train, np.zeros((x_train).shape), squared=#x1B[38;5;28;01mFalse#x1B[39;00m)&#10;#x1B[32m      9#x1B[39m x_train = x_train + np.random.normal(#x1B[32m0#x1B[39m, rmse / #x1B[32m10.0#x1B[39m, x_train.shape)&#10;#x1B[32m     10#x1B[39m feature_names = [#x1B[33m'x'#x1B[39m, #x1B[33m'y'#x1B[39m, #x1B[33m'z'#x1B[39m]&#10;#x1B[32m     11#x1B[39m &#10;&#10;#x1B[36mFile #x1B[39m#x1B[32m~/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/sklearn/utils/_param_validation.py:196#x1B[39m, in #x1B[36mvalidate_params.&lt;locals&gt;.decorator.&lt;locals&gt;.wrapper#x1B[39m#x1B[34m(*args, **kwargs)#x1B[39m&#10;#x1B[32m    193#x1B[39m func_sig = signature(func)&#10;#x1B[32m    195#x1B[39m #x1B[38;5;66;03m# Map *args/**kwargs to the function signature#x1B[39;00m&#10;#x1B[32m--&gt; #x1B[39m#x1B[32m196#x1B[39m params = #x1B[30;43mfunc_sig#x1B[39;49m#x1B[30;43m.#x1B[39;49m#x1B[30;43mbind#x1B[39;49m#x1B[30;43m(#x1B[39;49m#x1B[30;43m*#x1B[39;49m#x1B[30;43margs#x1B[39;49m#x1B[30;43m,#x1B[39;49m#x1B[30;43m #x1B[39;49m#x1B[30;43m*#x1B[39;49m#x1B[30;43m*#x1B[39;49m#x1B[30;43mkwargs#x1B[39;49m#x1B[30;43m)#x1B[39;49m&#10;#x1B[32m    197#x1B[39m params.apply_defaults()&#10;#x1B[32m    199#x1B[39m #x1B[38;5;66;03m# ignore self/cls and positional/keyword markers#x1B[39;00m&#10;&#10;#x1B[36mFile #x1B[39m#x1B[32m~/anaconda3/envs/sindy-ref/lib/python3.11/inspect.py:3195#x1B[39m, in #x1B[36mSignature.bind#x1B[39m#x1B[34m(self, *args, **kwargs)#x1B[39m&#10;#x1B[32m   3190#x1B[39m #x1B[38;5;28;01mdef#x1B[39;00m#x1B[38;5;250m #x1B[39m#x1B[34mbind#x1B[39m(#x1B[38;5;28mself#x1B[39m, /, *args, **kwargs):&#10;#x1B[32m   3191#x1B[39m #x1B[38;5;250m    #x1B[39m#x1B[33;03m&quot;&quot;&quot;Get a BoundArguments object, that maps the passed `args`#x1B[39;00m&#10;#x1B[32m   3192#x1B[39m #x1B[33;03m    and `kwargs` to the function's signature.  Raises `TypeError`#x1B[39;00m&#10;#x1B[32m   3193#x1B[39m #x1B[33;03m    if the passed arguments can not be bound.#x1B[39;00m&#10;#x1B[32m   3194#x1B[39m #x1B[33;03m    &quot;&quot;&quot;#x1B[39;00m&#10;#x1B[32m-&gt; #x1B[39m#x1B[32m3195#x1B[39m     #x1B[38;5;28;01mreturn#x1B[39;00m #x1B[30;43mself#x1B[39;49m#x1B[30;43m.#x1B[39;49m#x1B[30;43m_bind#x1B[39;49m#x1B[30;43m(#x1B[39;49m#x1B[30;43margs#x1B[39;49m#x1B[30;43m,#x1B[39;49m#x1B[30;43m #x1B[39;49m#x1B[30;43mkwargs#x1B[39;49m#x1B[30;43m)#x1B[39;49m&#10;&#10;#x1B[36mFile #x1B[39m#x1B[32m~/anaconda3/envs/sindy-ref/lib/python3.11/inspect.py:3184#x1B[39m, in #x1B[36mSignature._bind#x1B[39m#x1B[34m(self, args, kwargs, partial)#x1B[39m&#10;#x1B[32m   3182#x1B[39m         arguments[kwargs_param.name] = kwargs&#10;#x1B[32m   3183#x1B[39m     #x1B[38;5;28;01melse#x1B[39;00m:&#10;#x1B[32m-&gt; #x1B[39m#x1B[32m3184#x1B[39m         #x1B[38;5;28;01mraise#x1B[39;00m #x1B[38;5;167;01mTypeError#x1B[39;00m(&#10;#x1B[32m   3185#x1B[39m             #x1B[33m'#x1B[39m#x1B[33mgot an unexpected keyword argument #x1B[39m#x1B[38;5;132;01m{arg!r}#x1B[39;00m#x1B[33m'#x1B[39m.format(&#10;#x1B[32m   3186#x1B[39m                 arg=#x1B[38;5;28mnext#x1B[39m(#x1B[38;5;28miter#x1B[39m(kwargs))))&#10;#x1B[32m   3188#x1B[39m #x1B[38;5;28;01mreturn#x1B[39;00m #x1B[38;5;28mself#x1B[39m._bound_arguments_cls(#x1B[38;5;28mself#x1B[39m, arguments)&#10;&#10;#x1B[31mTypeError#x1B[39m: got an unexpected keyword argument 'squared'">filename = '11_SSR_FROLS_examples.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+&gt;           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.ex36AdlhnP/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f32128d0dd0&gt;
+cell = {'cell_type': 'code', 'execution_count': 2, 'metadata': {'execution': {'iopub.status.busy': '2026-12-27T00:32:49.33774...fontsize=16)\nplt.legend(fontsize=14)\nplt.title('Lorenz training data with 10% noise')\nplt.show()", 'id': 'eba99cfc'}
+cell_index = 3
+exec_reply = {'buffers': [], 'content': {'ename': 'TypeError', 'engine_info': {'engine_id': -1, 'engine_uuid': 'ff62f5f6-cd84-45a3-...e, 'engine': 'ff62f5f6-cd84-45a3-8d30-bb4577b988c4', 'started': '2026-12-27T00:32:49.338220Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -&gt; None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+&gt;           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           # Generate some training data with added gaussian noise
+E           dt = .002
+E           t_train = np.arange(0, 10, dt)
+E           t_train_span = (t_train[0], t_train[-1])
+E           x0_train = [-8, 8, 27]
+E           x_train = solve_ivp(lorenz, t_train_span, x0_train, 
+E                               t_eval=t_train, **integrator_keywords).y.T
+E           rmse = mean_squared_error(x_train, np.zeros((x_train).shape), squared=False)
+E           x_train = x_train + np.random.normal(0, rmse / 10.0, x_train.shape)
+E           feature_names = ['x', 'y', 'z']
+E                               
+E           ssr_optimizer = ps.SSR()
+E           
+E           model = ps.SINDy(optimizer=ssr_optimizer)
+E           model.fit(x_train, t=dt)
+E           
+E           for i in range(3):
+E               plt.plot(t_train, x_train[:, i], label=feature_names[i])
+E               
+E           plt.xlabel('t', fontsize=16)
+E           plt.legend(fontsize=14)
+E           plt.title('Lorenz training data with 10% noise')
+E           plt.show()
+E           ------------------
+E           
+E           
+E           #x1B[31m---------------------------------------------------------------------------#x1B[39m
+E           #x1B[31mTypeError#x1B[39m                                 Traceback (most recent call last)
+E           #x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[2]#x1B[39m#x1B[32m, line 8#x1B[39m
+E           #x1B[32m      4#x1B[39m t_train_span = (t_train[#x1B[32m0#x1B[39m], t_train[-#x1B[32m1#x1B[39m])
+E           #x1B[32m      5#x1B[39m x0_train = [-#x1B[32m8#x1B[39m, #x1B[32m8#x1B[39m, #x1B[32m27#x1B[39m]
+E           #x1B[32m      6#x1B[39m x_train = solve_ivp(lorenz, t_train_span, x0_train, 
+E           #x1B[32m      7#x1B[39m                     t_eval=t_train, **integrator_keywords).y.T
+E           #x1B[32m----&gt; #x1B[39m#x1B[32m8#x1B[39m rmse = mean_squared_error(x_train, np.zeros((x_train).shape), squared=#x1B[38;5;28;01mFalse#x1B[39;00m)
+E           #x1B[32m      9#x1B[39m x_train = x_train + np.random.normal(#x1B[32m0#x1B[39m, rmse / #x1B[32m10.0#x1B[39m, x_train.shape)
+E           #x1B[32m     10#x1B[39m feature_names = [#x1B[33m'x'#x1B[39m, #x1B[33m'y'#x1B[39m, #x1B[33m'z'#x1B[39m]
+E           #x1B[32m     11#x1B[39m 
+E           
+E           #x1B[36mFile #x1B[39m#x1B[32m~/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/sklearn/utils/_param_validation.py:196#x1B[39m, in #x1B[36mvalidate_params.&lt;locals&gt;.decorator.&lt;locals&gt;.wrapper#x1B[39m#x1B[34m(*args, **kwargs)#x1B[39m
+E           #x1B[32m    193#x1B[39m func_sig = signature(func)
+E           #x1B[32m    195#x1B[39m #x1B[38;5;66;03m# Map *args/**kwargs to the function signature#x1B[39;00m
+E           #x1B[32m--&gt; #x1B[39m#x1B[32m196#x1B[39m params = #x1B[30;43mfunc_sig#x1B[39;49m#x1B[30;43m.#x1B[39;49m#x1B[30;43mbind#x1B[39;49m#x1B[30;43m(#x1B[39;49m#x1B[30;43m*#x1B[39;49m#x1B[30;43margs#x1B[39;49m#x1B[30;43m,#x1B[39;49m#x1B[30;43m #x1B[39;49m#x1B[30;43m*#x1B[39;49m#x1B[30;43m*#x1B[39;49m#x1B[30;43mkwargs#x1B[39;49m#x1B[30;43m)#x1B[39;49m
+E           #x1B[32m    197#x1B[39m params.apply_defaults()
+E           #x1B[32m    199#x1B[39m #x1B[38;5;66;03m# ignore self/cls and positional/keyword markers#x1B[39;00m
+E           
+E           #x1B[36mFile #x1B[39m#x1B[32m~/anaconda3/envs/sindy-ref/lib/python3.11/inspect.py:3195#x1B[39m, in #x1B[36mSignature.bind#x1B[39m#x1B[34m(self, *args, **kwargs)#x1B[39m
+E           #x1B[32m   3190#x1B[39m #x1B[38;5;28;01mdef#x1B[39;00m#x1B[38;5;250m #x1B[39m#x1B[34mbind#x1B[39m(#x1B[38;5;28mself#x1B[39m, /, *args, **kwargs):
+E           #x1B[32m   3191#x1B[39m #x1B[38;5;250m    #x1B[39m#x1B[33;03m"""Get a BoundArguments object, that maps the passed `args`#x1B[39;00m
+E           #x1B[32m   3192#x1B[39m #x1B[33;03m    and `kwargs` to the function's signature.  Raises `TypeError`#x1B[39;00m
+E           #x1B[32m   3193#x1B[39m #x1B[33;03m    if the passed arguments can not be bound.#x1B[39;00m
+E           #x1B[32m   3194#x1B[39m #x1B[33;03m    """#x1B[39;00m
+E           #x1B[32m-&gt; #x1B[39m#x1B[32m3195#x1B[39m     #x1B[38;5;28;01mreturn#x1B[39;00m #x1B[30;43mself#x1B[39;49m#x1B[30;43m.#x1B[39;49m#x1B[30;43m_bind#x1B[39;49m#x1B[30;43m(#x1B[39;49m#x1B[30;43margs#x1B[39;49m#x1B[30;43m,#x1B[39;49m#x1B[30;43m #x1B[39;49m#x1B[30;43mkwargs#x1B[39;49m#x1B[30;43m)#x1B[39;49m
+E           
+E           #x1B[36mFile #x1B[39m#x1B[32m~/anaconda3/envs/sindy-ref/lib/python3.11/inspect.py:3184#x1B[39m, in #x1B[36mSignature._bind#x1B[39m#x1B[34m(self, args, kwargs, partial)#x1B[39m
+E           #x1B[32m   3182#x1B[39m         arguments[kwargs_param.name] = kwargs
+E           #x1B[32m   3183#x1B[39m     #x1B[38;5;28;01melse#x1B[39;00m:
+E           #x1B[32m-&gt; #x1B[39m#x1B[32m3184#x1B[39m         #x1B[38;5;28;01mraise#x1B[39;00m #x1B[38;5;167;01mTypeError#x1B[39;00m(
+E           #x1B[32m   3185#x1B[39m             #x1B[33m'#x1B[39m#x1B[33mgot an unexpected keyword argument #x1B[39m#x1B[38;5;132;01m{arg!r}#x1B[39;00m#x1B[33m'#x1B[39m.format(
+E           #x1B[32m   3186#x1B[39m                 arg=#x1B[38;5;28mnext#x1B[39m(#x1B[38;5;28miter#x1B[39m(kwargs))))
+E           #x1B[32m   3188#x1B[39m #x1B[38;5;28;01mreturn#x1B[39;00m #x1B[38;5;28mself#x1B[39m._bound_arguments_cls(#x1B[38;5;28mself#x1B[39m, arguments)
+E           
+E           #x1B[31mTypeError#x1B[39m: got an unexpected keyword argument 'squared'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError</failure></testcase><testcase classname="test.test_notebooks" name="test_notebook[12_weakform_SINDy_examples.ipynb]" time="4.041"><failure message="nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:&#10;------------------&#10;# Generate measurement data&#10;dt = 0.002&#10;t_train = np.arange(0, 10, dt)&#10;t_train_span = (t_train[0], t_train[-1])&#10;u0_train = [-8, 8, 27]&#10;u_train = solve_ivp(&#10;    lorenz, t_train_span, u0_train, t_eval=t_train, **integrator_keywords&#10;).y.T&#10;&#10;# Instantiate and fit the SINDy model with u_dot&#10;u_dot = ps.FiniteDifference()._differentiate(u_train, t=dt)&#10;model = ps.SINDy()&#10;model.fit(u_train, x_dot=u_dot, t=dt)&#10;model.print()&#10;&#10;# Define weak form ODE library&#10;# defaults to derivative_order = 0 if not specified,&#10;# and if spatial_grid is not specified, defaults to None,&#10;# which allows weak form ODEs.&#10;# library_functions = [lambda x: x, lambda x: x * x, lambda x, y: x * y]&#10;# library_function_names = [lambda x: x, lambda x: x + x, lambda x, y: x + y]&#10;&#10;ode_lib = ps.WeakPDELibrary(&#10;#     library_functions=library_functions,&#10;#     function_names=library_function_names,&#10;    function_library=ps.PolynomialLibrary(degree=2,include_bias=False),&#10;    spatiotemporal_grid=t_train,&#10;    is_uniform=True,&#10;    K=100,&#10;)&#10;&#10;&#10;# Instantiate and fit the SINDy model with the integral of u_dot&#10;optimizer = ps.SR3(&#10;    threshold=0.05, thresholder=&quot;l1&quot;, max_iter=1000, normalize_columns=False, tol=1e-1&#10;)&#10;model = ps.SINDy(feature_library=ode_lib, optimizer=optimizer)&#10;model.fit(u_train)&#10;model.print()&#10;------------------&#10;&#10;----- stdout -----&#10;(x0)' = -9.999 x0 +  9.999 x1&#10;(x1)' =  27.992 x0 + -0.999 x1 + -1.000 x0 x2&#10;(x2)' = -2.666 x2 +  1.000 x0 x1&#10;------------------&#10;&#10;#x1B[31m---------------------------------------------------------------------------#x1B[39m&#10;#x1B[31mTypeError#x1B[39m                                 Traceback (most recent call last)&#10;#x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[2]#x1B[39m#x1B[32m, line 34#x1B[39m&#10;#x1B[32m     30#x1B[39m )&#10;#x1B[32m     31#x1B[39m &#10;#x1B[32m     32#x1B[39m &#10;#x1B[32m     33#x1B[39m #x1B[38;5;66;03m# Instantiate and fit the SINDy model with the integral of u_dot#x1B[39;00m&#10;#x1B[32m---&gt; #x1B[39m#x1B[32m34#x1B[39m optimizer = ps.SR3(&#10;#x1B[32m     35#x1B[39m     threshold=#x1B[32m0.05#x1B[39m, thresholder=#x1B[33m&quot;l1&quot;#x1B[39m, max_iter=#x1B[32m1000#x1B[39m, normalize_columns=#x1B[38;5;28;01mFalse#x1B[39;00m, tol=#x1B[32m1e-1#x1B[39m&#10;#x1B[32m     36#x1B[39m )&#10;#x1B[32m     37#x1B[39m model = ps.SINDy(feature_library=ode_lib, optimizer=optimizer)&#10;&#10;#x1B[31mTypeError#x1B[39m: SR3.__init__() got an unexpected keyword argument 'threshold'">filename = '12_weakform_SINDy_examples.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+&gt;           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.ex36AdlhnP/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f3212bc9310&gt;
+cell = {'cell_type': 'code', 'execution_count': 2, 'metadata': {'execution': {'iopub.status.busy': '2026-12-27T00:32:53.60227...False, tol=1e-1\n)\nmodel = ps.SINDy(feature_library=ode_lib, optimizer=optimizer)\nmodel.fit(u_train)\nmodel.print()'}
+cell_index = 3
+exec_reply = {'buffers': [], 'content': {'ename': 'TypeError', 'engine_info': {'engine_id': -1, 'engine_uuid': 'b9479c8e-736a-4489-...e, 'engine': 'b9479c8e-736a-4489-b640-096fba8c32df', 'started': '2026-12-27T00:32:53.602530Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -&gt; None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+&gt;           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           # Generate measurement data
+E           dt = 0.002
+E           t_train = np.arange(0, 10, dt)
+E           t_train_span = (t_train[0], t_train[-1])
+E           u0_train = [-8, 8, 27]
+E           u_train = solve_ivp(
+E               lorenz, t_train_span, u0_train, t_eval=t_train, **integrator_keywords
+E           ).y.T
+E           
+E           # Instantiate and fit the SINDy model with u_dot
+E           u_dot = ps.FiniteDifference()._differentiate(u_train, t=dt)
+E           model = ps.SINDy()
+E           model.fit(u_train, x_dot=u_dot, t=dt)
+E           model.print()
+E           
+E           # Define weak form ODE library
+E           # defaults to derivative_order = 0 if not specified,
+E           # and if spatial_grid is not specified, defaults to None,
+E           # which allows weak form ODEs.
+E           # library_functions = [lambda x: x, lambda x: x * x, lambda x, y: x * y]
+E           # library_function_names = [lambda x: x, lambda x: x + x, lambda x, y: x + y]
+E           
+E           ode_lib = ps.WeakPDELibrary(
+E           #     library_functions=library_functions,
+E           #     function_names=library_function_names,
+E               function_library=ps.PolynomialLibrary(degree=2,include_bias=False),
+E               spatiotemporal_grid=t_train,
+E               is_uniform=True,
+E               K=100,
+E           )
+E           
+E           
+E           # Instantiate and fit the SINDy model with the integral of u_dot
+E           optimizer = ps.SR3(
+E               threshold=0.05, thresholder="l1", max_iter=1000, normalize_columns=False, tol=1e-1
+E           )
+E           model = ps.SINDy(feature_library=ode_lib, optimizer=optimizer)
+E           model.fit(u_train)
+E           model.print()
+E           ------------------
+E           
+E           ----- stdout -----
+E           (x0)' = -9.999 x0 +  9.999 x1
+E           (x1)' =  27.992 x0 + -0.999 x1 + -1.000 x0 x2
+E           (x2)' = -2.666 x2 +  1.000 x0 x1
+E           ------------------
+E           
+E           #x1B[31m---------------------------------------------------------------------------#x1B[39m
+E           #x1B[31mTypeError#x1B[39m                                 Traceback (most recent call last)
+E           #x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[2]#x1B[39m#x1B[32m, line 34#x1B[39m
+E           #x1B[32m     30#x1B[39m )
+E           #x1B[32m     31#x1B[39m 
+E           #x1B[32m     32#x1B[39m 
+E           #x1B[32m     33#x1B[39m #x1B[38;5;66;03m# Instantiate and fit the SINDy model with the integral of u_dot#x1B[39;00m
+E           #x1B[32m---&gt; #x1B[39m#x1B[32m34#x1B[39m optimizer = ps.SR3(
+E           #x1B[32m     35#x1B[39m     threshold=#x1B[32m0.05#x1B[39m, thresholder=#x1B[33m"l1"#x1B[39m, max_iter=#x1B[32m1000#x1B[39m, normalize_columns=#x1B[38;5;28;01mFalse#x1B[39;00m, tol=#x1B[32m1e-1#x1B[39m
+E           #x1B[32m     36#x1B[39m )
+E           #x1B[32m     37#x1B[39m model = ps.SINDy(feature_library=ode_lib, optimizer=optimizer)
+E           
+E           #x1B[31mTypeError#x1B[39m: SR3.__init__() got an unexpected keyword argument 'threshold'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError</failure></testcase><testcase classname="test.test_notebooks" name="test_notebook[6_deeptime_compatibility.ipynb]" time="3.998"><failure message="nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:&#10;------------------&#10;# Fit an estimator&#10;estimator = ps.deeptime.SINDyEstimator(t_default=dt)&#10;estimator.fit(x_train);&#10;------------------&#10;&#10;&#10;#x1B[31m---------------------------------------------------------------------------#x1B[39m&#10;#x1B[31mTypeError#x1B[39m                                 Traceback (most recent call last)&#10;#x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[3]#x1B[39m#x1B[32m, line 2#x1B[39m&#10;#x1B[32m      1#x1B[39m #x1B[38;5;66;03m# Fit an estimator#x1B[39;00m&#10;#x1B[32m----&gt; #x1B[39m#x1B[32m2#x1B[39m estimator = ps.deeptime.SINDyEstimator(t_default=dt)&#10;#x1B[32m      3#x1B[39m estimator.fit(x_train);&#10;&#10;#x1B[31mTypeError#x1B[39m: SINDyEstimator.__init__() got an unexpected keyword argument 't_default'">filename = '6_deeptime_compatibility.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+&gt;           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.ex36AdlhnP/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f3211f2eb50&gt;
+cell = {'cell_type': 'code', 'execution_count': 3, 'metadata': {'ExecuteTime': {'end_time': '2020-10-28T01:40:55.633728Z', 's...lt'"]}], 'source': '# Fit an estimator\nestimator = ps.deeptime.SINDyEstimator(t_default=dt)\nestimator.fit(x_train);'}
+cell_index = 4
+exec_reply = {'buffers': [], 'content': {'ename': 'TypeError', 'engine_info': {'engine_id': -1, 'engine_uuid': '47e45d67-54b3-4a92-...e, 'engine': '47e45d67-54b3-4a92-997b-2ca691758a65', 'started': '2026-12-27T00:32:57.922240Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -&gt; None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+&gt;           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           # Fit an estimator
+E           estimator = ps.deeptime.SINDyEstimator(t_default=dt)
+E           estimator.fit(x_train);
+E           ------------------
+E           
+E           
+E           #x1B[31m---------------------------------------------------------------------------#x1B[39m
+E           #x1B[31mTypeError#x1B[39m                                 Traceback (most recent call last)
+E           #x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[3]#x1B[39m#x1B[32m, line 2#x1B[39m
+E           #x1B[32m      1#x1B[39m #x1B[38;5;66;03m# Fit an estimator#x1B[39;00m
+E           #x1B[32m----&gt; #x1B[39m#x1B[32m2#x1B[39m estimator = ps.deeptime.SINDyEstimator(t_default=dt)
+E           #x1B[32m      3#x1B[39m estimator.fit(x_train);
+E           
+E           #x1B[31mTypeError#x1B[39m: SINDyEstimator.__init__() got an unexpected keyword argument 't_default'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError</failure></testcase><testcase classname="test.test_notebooks" name="test_notebook[4_scikit_learn_compatibility.ipynb]" time="3.555"><failure message="nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:&#10;------------------&#10;from sklearn.model_selection import GridSearchCV&#10;from sklearn.model_selection import TimeSeriesSplit&#10;&#10;model = ps.SINDy(t_default=dt)&#10;&#10;param_grid = {&#10;    &quot;optimizer__threshold&quot;: [0.001, 0.01, 0.1],&#10;    &quot;optimizer__alpha&quot;: [0.01, 0.05, 0.1],&#10;    &quot;feature_library&quot;: [ps.PolynomialLibrary(), ps.FourierLibrary()],&#10;    &quot;differentiation_method__order&quot;: [1, 2]&#10;}&#10;&#10;search = GridSearchCV(&#10;    model,&#10;    param_grid,&#10;    cv=TimeSeriesSplit(n_splits=5)&#10;)&#10;search.fit(x_train)&#10;&#10;print(&quot;Best parameters:&quot;, search.best_params_)&#10;search.best_estimator_.print()&#10;------------------&#10;&#10;&#10;#x1B[31m---------------------------------------------------------------------------#x1B[39m&#10;#x1B[31mTypeError#x1B[39m                                 Traceback (most recent call last)&#10;#x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[3]#x1B[39m#x1B[32m, line 4#x1B[39m&#10;#x1B[32m      1#x1B[39m #x1B[38;5;28;01mfrom#x1B[39;00m sklearn.model_selection #x1B[38;5;28;01mimport#x1B[39;00m GridSearchCV&#10;#x1B[32m      2#x1B[39m #x1B[38;5;28;01mfrom#x1B[39;00m sklearn.model_selection #x1B[38;5;28;01mimport#x1B[39;00m TimeSeriesSplit&#10;#x1B[32m      3#x1B[39m &#10;#x1B[32m----&gt; #x1B[39m#x1B[32m4#x1B[39m model = ps.SINDy(t_default=dt)&#10;#x1B[32m      5#x1B[39m &#10;#x1B[32m      6#x1B[39m param_grid = {&#10;#x1B[32m      7#x1B[39m     #x1B[33m&quot;optimizer__threshold&quot;#x1B[39m: [#x1B[32m0.001#x1B[39m, #x1B[32m0.01#x1B[39m, #x1B[32m0.1#x1B[39m],&#10;&#10;#x1B[31mTypeError#x1B[39m: SINDy.__init__() got an unexpected keyword argument 't_default'">filename = '4_scikit_learn_compatibility.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+&gt;           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.ex36AdlhnP/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f3212844450&gt;
+cell = {'cell_type': 'code', 'execution_count': 3, 'metadata': {'ExecuteTime': {'end_time': '2020-08-22T22:50:47.967603Z', 's...n_splits=5)\n)\nsearch.fit(x_train)\n\nprint("Best parameters:", search.best_params_)\nsearch.best_estimator_.print()'}
+cell_index = 8
+exec_reply = {'buffers': [], 'content': {'ename': 'TypeError', 'engine_info': {'engine_id': -1, 'engine_uuid': 'b9f666df-40b2-4acb-...e, 'engine': 'b9f666df-40b2-4acb-8c22-f90fe4495865', 'started': '2026-12-27T00:33:01.926411Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -&gt; None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+&gt;           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           from sklearn.model_selection import GridSearchCV
+E           from sklearn.model_selection import TimeSeriesSplit
+E           
+E           model = ps.SINDy(t_default=dt)
+E           
+E           param_grid = {
+E               "optimizer__threshold": [0.001, 0.01, 0.1],
+E               "optimizer__alpha": [0.01, 0.05, 0.1],
+E               "feature_library": [ps.PolynomialLibrary(), ps.FourierLibrary()],
+E               "differentiation_method__order": [1, 2]
+E           }
+E           
+E           search = GridSearchCV(
+E               model,
+E               param_grid,
+E               cv=TimeSeriesSplit(n_splits=5)
+E           )
+E           search.fit(x_train)
+E           
+E           print("Best parameters:", search.best_params_)
+E           search.best_estimator_.print()
+E           ------------------
+E           
+E           
+E           #x1B[31m---------------------------------------------------------------------------#x1B[39m
+E           #x1B[31mTypeError#x1B[39m                                 Traceback (most recent call last)
+E           #x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[3]#x1B[39m#x1B[32m, line 4#x1B[39m
+E           #x1B[32m      1#x1B[39m #x1B[38;5;28;01mfrom#x1B[39;00m sklearn.model_selection #x1B[38;5;28;01mimport#x1B[39;00m GridSearchCV
+E           #x1B[32m      2#x1B[39m #x1B[38;5;28;01mfrom#x1B[39;00m sklearn.model_selection #x1B[38;5;28;01mimport#x1B[39;00m TimeSeriesSplit
+E           #x1B[32m      3#x1B[39m 
+E           #x1B[32m----&gt; #x1B[39m#x1B[32m4#x1B[39m model = ps.SINDy(t_default=dt)
+E           #x1B[32m      5#x1B[39m 
+E           #x1B[32m      6#x1B[39m param_grid = {
+E           #x1B[32m      7#x1B[39m     #x1B[33m"optimizer__threshold"#x1B[39m: [#x1B[32m0.001#x1B[39m, #x1B[32m0.01#x1B[39m, #x1B[32m0.1#x1B[39m],
+E           
+E           #x1B[31mTypeError#x1B[39m: SINDy.__init__() got an unexpected keyword argument 't_default'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError</failure></testcase><testcase classname="test.test_notebooks" name="test_notebook[15_pysindy_lectures.ipynb]" time="4.357"><failure message="nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:&#10;------------------&#10;# Instantiate and fit the SINDy model&#10;feature_names = ['x', 'y', 'z']&#10;sparse_regression_optimizer = ps.STLSQ(threshold=0)  # default is lambda = 0.1&#10;model = ps.SINDy(feature_names=feature_names, optimizer=sparse_regression_optimizer)&#10;model.fit(x_train, t=dt)&#10;model.print()&#10;------------------&#10;&#10;&#10;#x1B[31m---------------------------------------------------------------------------#x1B[39m&#10;#x1B[31mTypeError#x1B[39m                                 Traceback (most recent call last)&#10;#x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[5]#x1B[39m#x1B[32m, line 4#x1B[39m&#10;#x1B[32m      1#x1B[39m #x1B[38;5;66;03m# Instantiate and fit the SINDy model#x1B[39;00m&#10;#x1B[32m      2#x1B[39m feature_names = [#x1B[33m'x'#x1B[39m, #x1B[33m'y'#x1B[39m, #x1B[33m'z'#x1B[39m]&#10;#x1B[32m      3#x1B[39m sparse_regression_optimizer = ps.STLSQ(threshold=#x1B[32m0#x1B[39m)  #x1B[38;5;66;03m# default is lambda = 0.1#x1B[39;00m&#10;#x1B[32m----&gt; #x1B[39m#x1B[32m4#x1B[39m model = ps.SINDy(feature_names=feature_names, optimizer=sparse_regression_optimizer)&#10;#x1B[32m      5#x1B[39m model.fit(x_train, t=dt)&#10;#x1B[32m      6#x1B[39m model.print()&#10;&#10;#x1B[31mTypeError#x1B[39m: SINDy.__init__() got an unexpected keyword argument 'feature_names'">filename = '15_pysindy_lectures.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+&gt;           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.ex36AdlhnP/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f3212e8be90&gt;
+cell = {'cell_type': 'code', 'execution_count': 5, 'metadata': {'ExecuteTime': {'end_time': '2020-10-22T22:20:41.306516Z', 's...ps.SINDy(feature_names=feature_names, optimizer=sparse_regression_optimizer)\nmodel.fit(x_train, t=dt)\nmodel.print()"}
+cell_index = 8
+exec_reply = {'buffers': [], 'content': {'ename': 'TypeError', 'engine_info': {'engine_id': -1, 'engine_uuid': '4cc78d85-8cb9-46a9-...e, 'engine': '4cc78d85-8cb9-46a9-a170-7036f46e0df8', 'started': '2026-12-27T00:33:06.252142Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -&gt; None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+&gt;           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           # Instantiate and fit the SINDy model
+E           feature_names = ['x', 'y', 'z']
+E           sparse_regression_optimizer = ps.STLSQ(threshold=0)  # default is lambda = 0.1
+E           model = ps.SINDy(feature_names=feature_names, optimizer=sparse_regression_optimizer)
+E           model.fit(x_train, t=dt)
+E           model.print()
+E           ------------------
+E           
+E           
+E           #x1B[31m---------------------------------------------------------------------------#x1B[39m
+E           #x1B[31mTypeError#x1B[39m                                 Traceback (most recent call last)
+E           #x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[5]#x1B[39m#x1B[32m, line 4#x1B[39m
+E           #x1B[32m      1#x1B[39m #x1B[38;5;66;03m# Instantiate and fit the SINDy model#x1B[39;00m
+E           #x1B[32m      2#x1B[39m feature_names = [#x1B[33m'x'#x1B[39m, #x1B[33m'y'#x1B[39m, #x1B[33m'z'#x1B[39m]
+E           #x1B[32m      3#x1B[39m sparse_regression_optimizer = ps.STLSQ(threshold=#x1B[32m0#x1B[39m)  #x1B[38;5;66;03m# default is lambda = 0.1#x1B[39;00m
+E           #x1B[32m----&gt; #x1B[39m#x1B[32m4#x1B[39m model = ps.SINDy(feature_names=feature_names, optimizer=sparse_regression_optimizer)
+E           #x1B[32m      5#x1B[39m model.fit(x_train, t=dt)
+E           #x1B[32m      6#x1B[39m model.print()
+E           
+E           #x1B[31mTypeError#x1B[39m: SINDy.__init__() got an unexpected keyword argument 'feature_names'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError</failure></testcase><testcase classname="test.test_notebooks" name="test_notebook[9_sindypi_with_sympy.ipynb]" time="4.024"><failure message="nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:&#10;------------------&#10;# Import libraries.&#10;import numpy as np&#10;from matplotlib import pyplot as plt&#10;import pysindy as ps &#10;from pysindy.differentiation import FiniteDifference&#10;from pysindy.utils import enzyme, bacterial&#10;import sympy as sp&#10;from scipy.integrate import solve_ivp&#10;from sklearn.metrics import r2_score&#10;&#10;# For reproducibility&#10;np.random.seed(100)&#10;&#10;integrator_keywords = {}&#10;integrator_keywords['rtol'] = 1e-12&#10;integrator_keywords['method'] = 'LSODA'&#10;integrator_keywords['atol'] = 1e-12&#10;------------------&#10;&#10;----- stderr -----&#10;/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/tqdm/auto.py:21: TqdmWarning: IProgress not found. Please update jupyter and ipywidgets. See https://ipywidgets.readthedocs.io/en/stable/user_install.html&#10;  from .autonotebook import tqdm as notebook_tqdm&#10;------------------&#10;&#10;#x1B[31m---------------------------------------------------------------------------#x1B[39m&#10;#x1B[31mModuleNotFoundError#x1B[39m                       Traceback (most recent call last)&#10;#x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[1]#x1B[39m#x1B[32m, line 7#x1B[39m&#10;#x1B[32m      3#x1B[39m #x1B[38;5;28;01mfrom#x1B[39;00m matplotlib #x1B[38;5;28;01mimport#x1B[39;00m pyplot #x1B[38;5;28;01mas#x1B[39;00m plt&#10;#x1B[32m      4#x1B[39m #x1B[38;5;28;01mimport#x1B[39;00m pysindy #x1B[38;5;28;01mas#x1B[39;00m ps&#10;#x1B[32m      5#x1B[39m #x1B[38;5;28;01mfrom#x1B[39;00m pysindy.differentiation #x1B[38;5;28;01mimport#x1B[39;00m FiniteDifference&#10;#x1B[32m      6#x1B[39m #x1B[38;5;28;01mfrom#x1B[39;00m pysindy.utils #x1B[38;5;28;01mimport#x1B[39;00m enzyme, bacterial&#10;#x1B[32m----&gt; #x1B[39m#x1B[32m7#x1B[39m #x1B[38;5;28;01mimport#x1B[39;00m sympy #x1B[38;5;28;01mas#x1B[39;00m sp&#10;#x1B[32m      8#x1B[39m #x1B[38;5;28;01mfrom#x1B[39;00m scipy.integrate #x1B[38;5;28;01mimport#x1B[39;00m solve_ivp&#10;#x1B[32m      9#x1B[39m #x1B[38;5;28;01mfrom#x1B[39;00m sklearn.metrics #x1B[38;5;28;01mimport#x1B[39;00m r2_score&#10;#x1B[32m     10#x1B[39m &#10;&#10;#x1B[31mModuleNotFoundError#x1B[39m: No module named 'sympy'">filename = '9_sindypi_with_sympy.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+&gt;           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.ex36AdlhnP/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f3211f238d0&gt;
+cell = {'cell_type': 'code', 'execution_count': 1, 'metadata': {'execution': {'iopub.status.busy': '2026-12-27T00:33:07.71927...{}\nintegrator_keywords['rtol'] = 1e-12\nintegrator_keywords['method'] = 'LSODA'\nintegrator_keywords['atol'] = 1e-12"}
+cell_index = 1
+exec_reply = {'buffers': [], 'content': {'ename': 'ModuleNotFoundError', 'engine_info': {'engine_id': -1, 'engine_uuid': '2bd2db79-...e, 'engine': '2bd2db79-5565-408d-a471-7bbe3e01d481', 'started': '2026-12-27T00:33:07.719779Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -&gt; None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+&gt;           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           # Import libraries.
+E           import numpy as np
+E           from matplotlib import pyplot as plt
+E           import pysindy as ps 
+E           from pysindy.differentiation import FiniteDifference
+E           from pysindy.utils import enzyme, bacterial
+E           import sympy as sp
+E           from scipy.integrate import solve_ivp
+E           from sklearn.metrics import r2_score
+E           
+E           # For reproducibility
+E           np.random.seed(100)
+E           
+E           integrator_keywords = {}
+E           integrator_keywords['rtol'] = 1e-12
+E           integrator_keywords['method'] = 'LSODA'
+E           integrator_keywords['atol'] = 1e-12
+E           ------------------
+E           
+E           ----- stderr -----
+E           /home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/tqdm/auto.py:21: TqdmWarning: IProgress not found. Please update jupyter and ipywidgets. See https://ipywidgets.readthedocs.io/en/stable/user_install.html
+E             from .autonotebook import tqdm as notebook_tqdm
+E           ------------------
+E           
+E           #x1B[31m---------------------------------------------------------------------------#x1B[39m
+E           #x1B[31mModuleNotFoundError#x1B[39m                       Traceback (most recent call last)
+E           #x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[1]#x1B[39m#x1B[32m, line 7#x1B[39m
+E           #x1B[32m      3#x1B[39m #x1B[38;5;28;01mfrom#x1B[39;00m matplotlib #x1B[38;5;28;01mimport#x1B[39;00m pyplot #x1B[38;5;28;01mas#x1B[39;00m plt
+E           #x1B[32m      4#x1B[39m #x1B[38;5;28;01mimport#x1B[39;00m pysindy #x1B[38;5;28;01mas#x1B[39;00m ps
+E           #x1B[32m      5#x1B[39m #x1B[38;5;28;01mfrom#x1B[39;00m pysindy.differentiation #x1B[38;5;28;01mimport#x1B[39;00m FiniteDifference
+E           #x1B[32m      6#x1B[39m #x1B[38;5;28;01mfrom#x1B[39;00m pysindy.utils #x1B[38;5;28;01mimport#x1B[39;00m enzyme, bacterial
+E           #x1B[32m----&gt; #x1B[39m#x1B[32m7#x1B[39m #x1B[38;5;28;01mimport#x1B[39;00m sympy #x1B[38;5;28;01mas#x1B[39;00m sp
+E           #x1B[32m      8#x1B[39m #x1B[38;5;28;01mfrom#x1B[39;00m scipy.integrate #x1B[38;5;28;01mimport#x1B[39;00m solve_ivp
+E           #x1B[32m      9#x1B[39m #x1B[38;5;28;01mfrom#x1B[39;00m sklearn.metrics #x1B[38;5;28;01mimport#x1B[39;00m r2_score
+E           #x1B[32m     10#x1B[39m 
+E           
+E           #x1B[31mModuleNotFoundError#x1B[39m: No module named 'sympy'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError</failure></testcase><testcase classname="test.test_notebooks" name="test_notebook[13_ensembling.ipynb]" time="4.191"><failure message="nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:&#10;------------------&#10;dt = .002&#10;t_train = np.arange(0, 10, dt)&#10;t_train_span = (t_train[0], t_train[-1])&#10;x0_train = [-8, 8, 27]&#10;x_train = solve_ivp(lorenz, t_train_span, x0_train, &#10;                    t_eval=t_train, **integrator_keywords).y.T&#10;&#10;# add 1% noise to add a little complexity &#10;# (otherwise all the models are basically correct)&#10;rmse = mean_squared_error(x_train, np.zeros(x_train.shape), squared=False)&#10;x_train = x_train + np.random.normal(0, rmse / 100.0, x_train.shape)&#10;&#10;# Evolve the Lorenz equations in time using a different initial condition&#10;t_test = np.arange(0, 15, dt)&#10;t_test_span = (t_test[0], t_test[-1])&#10;x0_test = np.array([8, 7, 15])&#10;x_test = solve_ivp(lorenz, t_test_span, x0_test, &#10;                   t_eval=t_test, **integrator_keywords).y.T&#10;&#10;# Instantiate and fit the SINDy model &#10;feature_names = ['x', 'y', 'z']&#10;ensemble_optimizer = ps.STLSQ()&#10;model = ps.SINDy(feature_names=feature_names, optimizer=ensemble_optimizer)&#10;# Ensemble with replacement (V1)&#10;model.fit(x_train, t=dt, ensemble=True, quiet=True)&#10;model.print()&#10;ensemble_coefs = model.coef_list&#10;------------------&#10;&#10;&#10;#x1B[31m---------------------------------------------------------------------------#x1B[39m&#10;#x1B[31mTypeError#x1B[39m                                 Traceback (most recent call last)&#10;#x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[2]#x1B[39m#x1B[32m, line 10#x1B[39m&#10;#x1B[32m      6#x1B[39m                     t_eval=t_train, **integrator_keywords).y.T&#10;#x1B[32m      7#x1B[39m &#10;#x1B[32m      8#x1B[39m #x1B[38;5;66;03m# add 1% noise to add a little complexity#x1B[39;00m&#10;#x1B[32m      9#x1B[39m #x1B[38;5;66;03m# (otherwise all the models are basically correct)#x1B[39;00m&#10;#x1B[32m---&gt; #x1B[39m#x1B[32m10#x1B[39m rmse = mean_squared_error(x_train, np.zeros(x_train.shape), squared=#x1B[38;5;28;01mFalse#x1B[39;00m)&#10;#x1B[32m     11#x1B[39m x_train = x_train + np.random.normal(#x1B[32m0#x1B[39m, rmse / #x1B[32m100.0#x1B[39m, x_train.shape)&#10;#x1B[32m     12#x1B[39m &#10;#x1B[32m     13#x1B[39m #x1B[38;5;66;03m# Evolve the Lorenz equations in time using a different initial condition#x1B[39;00m&#10;&#10;#x1B[36mFile #x1B[39m#x1B[32m~/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/sklearn/utils/_param_validation.py:196#x1B[39m, in #x1B[36mvalidate_params.&lt;locals&gt;.decorator.&lt;locals&gt;.wrapper#x1B[39m#x1B[34m(*args, **kwargs)#x1B[39m&#10;#x1B[32m    193#x1B[39m func_sig = signature(func)&#10;#x1B[32m    195#x1B[39m #x1B[38;5;66;03m# Map *args/**kwargs to the function signature#x1B[39;00m&#10;#x1B[32m--&gt; #x1B[39m#x1B[32m196#x1B[39m params = #x1B[30;43mfunc_sig#x1B[39;49m#x1B[30;43m.#x1B[39;49m#x1B[30;43mbind#x1B[39;49m#x1B[30;43m(#x1B[39;49m#x1B[30;43m*#x1B[39;49m#x1B[30;43margs#x1B[39;49m#x1B[30;43m,#x1B[39;49m#x1B[30;43m #x1B[39;49m#x1B[30;43m*#x1B[39;49m#x1B[30;43m*#x1B[39;49m#x1B[30;43mkwargs#x1B[39;49m#x1B[30;43m)#x1B[39;49m&#10;#x1B[32m    197#x1B[39m params.apply_defaults()&#10;#x1B[32m    199#x1B[39m #x1B[38;5;66;03m# ignore self/cls and positional/keyword markers#x1B[39;00m&#10;&#10;#x1B[36mFile #x1B[39m#x1B[32m~/anaconda3/envs/sindy-ref/lib/python3.11/inspect.py:3195#x1B[39m, in #x1B[36mSignature.bind#x1B[39m#x1B[34m(self, *args, **kwargs)#x1B[39m&#10;#x1B[32m   3190#x1B[39m #x1B[38;5;28;01mdef#x1B[39;00m#x1B[38;5;250m #x1B[39m#x1B[34mbind#x1B[39m(#x1B[38;5;28mself#x1B[39m, /, *args, **kwargs):&#10;#x1B[32m   3191#x1B[39m #x1B[38;5;250m    #x1B[39m#x1B[33;03m&quot;&quot;&quot;Get a BoundArguments object, that maps the passed `args`#x1B[39;00m&#10;#x1B[32m   3192#x1B[39m #x1B[33;03m    and `kwargs` to the function's signature.  Raises `TypeError`#x1B[39;00m&#10;#x1B[32m   3193#x1B[39m #x1B[33;03m    if the passed arguments can not be bound.#x1B[39;00m&#10;#x1B[32m   3194#x1B[39m #x1B[33;03m    &quot;&quot;&quot;#x1B[39;00m&#10;#x1B[32m-&gt; #x1B[39m#x1B[32m3195#x1B[39m     #x1B[38;5;28;01mreturn#x1B[39;00m #x1B[30;43mself#x1B[39;49m#x1B[30;43m.#x1B[39;49m#x1B[30;43m_bind#x1B[39;49m#x1B[30;43m(#x1B[39;49m#x1B[30;43margs#x1B[39;49m#x1B[30;43m,#x1B[39;49m#x1B[30;43m #x1B[39;49m#x1B[30;43mkwargs#x1B[39;49m#x1B[30;43m)#x1B[39;49m&#10;&#10;#x1B[36mFile #x1B[39m#x1B[32m~/anaconda3/envs/sindy-ref/lib/python3.11/inspect.py:3184#x1B[39m, in #x1B[36mSignature._bind#x1B[39m#x1B[34m(self, args, kwargs, partial)#x1B[39m&#10;#x1B[32m   3182#x1B[39m         arguments[kwargs_param.name] = kwargs&#10;#x1B[32m   3183#x1B[39m     #x1B[38;5;28;01melse#x1B[39;00m:&#10;#x1B[32m-&gt; #x1B[39m#x1B[32m3184#x1B[39m         #x1B[38;5;28;01mraise#x1B[39;00m #x1B[38;5;167;01mTypeError#x1B[39;00m(&#10;#x1B[32m   3185#x1B[39m             #x1B[33m'#x1B[39m#x1B[33mgot an unexpected keyword argument #x1B[39m#x1B[38;5;132;01m{arg!r}#x1B[39;00m#x1B[33m'#x1B[39m.format(&#10;#x1B[32m   3186#x1B[39m                 arg=#x1B[38;5;28mnext#x1B[39m(#x1B[38;5;28miter#x1B[39m(kwargs))))&#10;#x1B[32m   3188#x1B[39m #x1B[38;5;28;01mreturn#x1B[39;00m #x1B[38;5;28mself#x1B[39m._bound_arguments_cls(#x1B[38;5;28mself#x1B[39m, arguments)&#10;&#10;#x1B[31mTypeError#x1B[39m: got an unexpected keyword argument 'squared'">filename = '13_ensembling.ipynb'
+
+    @pytest.mark.parametrize("filename", notebooks)
+    @pytest.mark.slow
+    def test_notebook(filename):
+        nb = _load_notebook(notebook_dir / filename)
+        # Run in native directory to find data via relative path
+        with _cwd(notebook_dir):
+&gt;           ExecutePreprocessor(timeout=-1, kernel=_create_kernel).preprocess(nb)
+
+/tmp/tmp.ex36AdlhnP/test/test_notebooks.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:111: in preprocess
+    self.preprocess_cell(cell, resources, index)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbconvert/preprocessors/execute.py:132: in preprocess_cell
+    cell = self.execute_cell(cell, index, store_history=True)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/jupyter_core/utils/__init__.py:165: in wrapped
+    return loop.run_until_complete(inner)
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:1062: in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;nbconvert.preprocessors.execute.ExecutePreprocessor object at 0x7f3213168d10&gt;
+cell = {'cell_type': 'code', 'execution_count': 2, 'metadata': {'execution': {'iopub.status.busy': '2026-12-27T00:33:14.14783...eplacement (V1)\nmodel.fit(x_train, t=dt, ensemble=True, quiet=True)\nmodel.print()\nensemble_coefs = model.coef_list"}
+cell_index = 3
+exec_reply = {'buffers': [], 'content': {'ename': 'TypeError', 'engine_info': {'engine_id': -1, 'engine_uuid': '1136e706-0ae1-4aef-...e, 'engine': '1136e706-0ae1-4aef-b9cc-201c56f6d029', 'started': '2026-12-27T00:33:14.148208Z', 'status': 'error'}, ...}
+
+    async def _check_raise_for_error(
+        self, cell: NotebookNode, cell_index: int, exec_reply: dict[str, t.Any] | None
+    ) -&gt; None:
+        if exec_reply is None:
+            return None
+    
+        exec_reply_content = exec_reply["content"]
+        if exec_reply_content["status"] != "error":
+            return None
+    
+        cell_allows_errors = (not self.force_raise_errors) and (
+            self.allow_errors
+            or exec_reply_content.get("ename") in self.allow_error_names
+            or "raises-exception" in cell.metadata.get("tags", [])
+        )
+        await run_hook(
+            self.on_cell_error, cell=cell, cell_index=cell_index, execute_reply=exec_reply
+        )
+        if not cell_allows_errors:
+&gt;           raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+E           nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+E           ------------------
+E           dt = .002
+E           t_train = np.arange(0, 10, dt)
+E           t_train_span = (t_train[0], t_train[-1])
+E           x0_train = [-8, 8, 27]
+E           x_train = solve_ivp(lorenz, t_train_span, x0_train, 
+E                               t_eval=t_train, **integrator_keywords).y.T
+E           
+E           # add 1% noise to add a little complexity 
+E           # (otherwise all the models are basically correct)
+E           rmse = mean_squared_error(x_train, np.zeros(x_train.shape), squared=False)
+E           x_train = x_train + np.random.normal(0, rmse / 100.0, x_train.shape)
+E           
+E           # Evolve the Lorenz equations in time using a different initial condition
+E           t_test = np.arange(0, 15, dt)
+E           t_test_span = (t_test[0], t_test[-1])
+E           x0_test = np.array([8, 7, 15])
+E           x_test = solve_ivp(lorenz, t_test_span, x0_test, 
+E                              t_eval=t_test, **integrator_keywords).y.T
+E           
+E           # Instantiate and fit the SINDy model 
+E           feature_names = ['x', 'y', 'z']
+E           ensemble_optimizer = ps.STLSQ()
+E           model = ps.SINDy(feature_names=feature_names, optimizer=ensemble_optimizer)
+E           # Ensemble with replacement (V1)
+E           model.fit(x_train, t=dt, ensemble=True, quiet=True)
+E           model.print()
+E           ensemble_coefs = model.coef_list
+E           ------------------
+E           
+E           
+E           #x1B[31m---------------------------------------------------------------------------#x1B[39m
+E           #x1B[31mTypeError#x1B[39m                                 Traceback (most recent call last)
+E           #x1B[36mCell#x1B[39m#x1B[36m #x1B[39m#x1B[32mIn[2]#x1B[39m#x1B[32m, line 10#x1B[39m
+E           #x1B[32m      6#x1B[39m                     t_eval=t_train, **integrator_keywords).y.T
+E           #x1B[32m      7#x1B[39m 
+E           #x1B[32m      8#x1B[39m #x1B[38;5;66;03m# add 1% noise to add a little complexity#x1B[39;00m
+E           #x1B[32m      9#x1B[39m #x1B[38;5;66;03m# (otherwise all the models are basically correct)#x1B[39;00m
+E           #x1B[32m---&gt; #x1B[39m#x1B[32m10#x1B[39m rmse = mean_squared_error(x_train, np.zeros(x_train.shape), squared=#x1B[38;5;28;01mFalse#x1B[39;00m)
+E           #x1B[32m     11#x1B[39m x_train = x_train + np.random.normal(#x1B[32m0#x1B[39m, rmse / #x1B[32m100.0#x1B[39m, x_train.shape)
+E           #x1B[32m     12#x1B[39m 
+E           #x1B[32m     13#x1B[39m #x1B[38;5;66;03m# Evolve the Lorenz equations in time using a different initial condition#x1B[39;00m
+E           
+E           #x1B[36mFile #x1B[39m#x1B[32m~/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/sklearn/utils/_param_validation.py:196#x1B[39m, in #x1B[36mvalidate_params.&lt;locals&gt;.decorator.&lt;locals&gt;.wrapper#x1B[39m#x1B[34m(*args, **kwargs)#x1B[39m
+E           #x1B[32m    193#x1B[39m func_sig = signature(func)
+E           #x1B[32m    195#x1B[39m #x1B[38;5;66;03m# Map *args/**kwargs to the function signature#x1B[39;00m
+E           #x1B[32m--&gt; #x1B[39m#x1B[32m196#x1B[39m params = #x1B[30;43mfunc_sig#x1B[39;49m#x1B[30;43m.#x1B[39;49m#x1B[30;43mbind#x1B[39;49m#x1B[30;43m(#x1B[39;49m#x1B[30;43m*#x1B[39;49m#x1B[30;43margs#x1B[39;49m#x1B[30;43m,#x1B[39;49m#x1B[30;43m #x1B[39;49m#x1B[30;43m*#x1B[39;49m#x1B[30;43m*#x1B[39;49m#x1B[30;43mkwargs#x1B[39;49m#x1B[30;43m)#x1B[39;49m
+E           #x1B[32m    197#x1B[39m params.apply_defaults()
+E           #x1B[32m    199#x1B[39m #x1B[38;5;66;03m# ignore self/cls and positional/keyword markers#x1B[39;00m
+E           
+E           #x1B[36mFile #x1B[39m#x1B[32m~/anaconda3/envs/sindy-ref/lib/python3.11/inspect.py:3195#x1B[39m, in #x1B[36mSignature.bind#x1B[39m#x1B[34m(self, *args, **kwargs)#x1B[39m
+E           #x1B[32m   3190#x1B[39m #x1B[38;5;28;01mdef#x1B[39;00m#x1B[38;5;250m #x1B[39m#x1B[34mbind#x1B[39m(#x1B[38;5;28mself#x1B[39m, /, *args, **kwargs):
+E           #x1B[32m   3191#x1B[39m #x1B[38;5;250m    #x1B[39m#x1B[33;03m"""Get a BoundArguments object, that maps the passed `args`#x1B[39;00m
+E           #x1B[32m   3192#x1B[39m #x1B[33;03m    and `kwargs` to the function's signature.  Raises `TypeError`#x1B[39;00m
+E           #x1B[32m   3193#x1B[39m #x1B[33;03m    if the passed arguments can not be bound.#x1B[39;00m
+E           #x1B[32m   3194#x1B[39m #x1B[33;03m    """#x1B[39;00m
+E           #x1B[32m-&gt; #x1B[39m#x1B[32m3195#x1B[39m     #x1B[38;5;28;01mreturn#x1B[39;00m #x1B[30;43mself#x1B[39;49m#x1B[30;43m.#x1B[39;49m#x1B[30;43m_bind#x1B[39;49m#x1B[30;43m(#x1B[39;49m#x1B[30;43margs#x1B[39;49m#x1B[30;43m,#x1B[39;49m#x1B[30;43m #x1B[39;49m#x1B[30;43mkwargs#x1B[39;49m#x1B[30;43m)#x1B[39;49m
+E           
+E           #x1B[36mFile #x1B[39m#x1B[32m~/anaconda3/envs/sindy-ref/lib/python3.11/inspect.py:3184#x1B[39m, in #x1B[36mSignature._bind#x1B[39m#x1B[34m(self, args, kwargs, partial)#x1B[39m
+E           #x1B[32m   3182#x1B[39m         arguments[kwargs_param.name] = kwargs
+E           #x1B[32m   3183#x1B[39m     #x1B[38;5;28;01melse#x1B[39;00m:
+E           #x1B[32m-&gt; #x1B[39m#x1B[32m3184#x1B[39m         #x1B[38;5;28;01mraise#x1B[39;00m #x1B[38;5;167;01mTypeError#x1B[39;00m(
+E           #x1B[32m   3185#x1B[39m             #x1B[33m'#x1B[39m#x1B[33mgot an unexpected keyword argument #x1B[39m#x1B[38;5;132;01m{arg!r}#x1B[39;00m#x1B[33m'#x1B[39m.format(
+E           #x1B[32m   3186#x1B[39m                 arg=#x1B[38;5;28mnext#x1B[39m(#x1B[38;5;28miter#x1B[39m(kwargs))))
+E           #x1B[32m   3188#x1B[39m #x1B[38;5;28;01mreturn#x1B[39;00m #x1B[38;5;28mself#x1B[39m._bound_arguments_cls(#x1B[38;5;28mself#x1B[39m, arguments)
+E           
+E           #x1B[31mTypeError#x1B[39m: got an unexpected keyword argument 'squared'
+
+/home/mars/anaconda3/envs/sindy-ref/lib/python3.11/site-packages/nbclient/client.py:918: CellExecutionError</failure></testcase></testsuite></testsuites>

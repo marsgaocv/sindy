@@ -1,0 +1,26 @@
+protocol_id: m1-scorer-selftest-v1
+description: toy adapter returns known coefficients; scorer must report exact expected metrics
+dtype: float64
+splits: by_trajectory (train/valid/test from disjoint IC seeds; test split into disjoint derivative-query and forecast sets)
+selection: default
+hardware: cpu
+threads: 1
+allow_paid_jobs: false
+sandbox: true
+frozen: true
+timeout_s: 1800
+statistical_unit: trajectory-seed
+scoring_version: score-v1
+failure_handling: record every case; failed/timeout are final; simulate truncation counted as forecast failure
+purpose: harness-selftest
+suite: quick
+allowed_adapters: [toy_known]
+systems: [oscillator, lorenz]
+tasks: [discovery]
+seeds: [11]
+max_concurrent_jobs: 8
+params:
+  system: {n_steps: 500}
+  method: {toy: truth}
+grid:
+  method.toy: [truth, drop_term, add_term, scale_1pct, permute_order]

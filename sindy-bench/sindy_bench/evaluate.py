@@ -29,6 +29,16 @@ def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
     sys_overrides = p.pop("system", {})
     method = p.pop("method", {})
     control = p.pop("control", {})
+    # Named negative controls (m1-negative-controls-v1): each must be detected as a failure.
+    cc = p.pop("control_case", None)
+    if cc == "missing_terms":
+        method = {**method, "library": {**method["library"], "degree": 1}}
+    elif cc == "dt_scaled":
+        control = {**control, "dt_factor": 10.0}
+    elif cc == "threshold_kills_all":
+        method = {**method, "optimizer": {**method["optimizer"], "threshold": 1.0e3}}
+    elif cc is not None:
+        raise ValueError(f"unknown control_case {cc!r}")
     artifact_dir.mkdir(parents=True, exist_ok=True)
     data = systems.generate(case["system"], case["seed"], sys_overrides)
     sysm = systems.REGISTRY[case["system"]]
