@@ -31,7 +31,7 @@ def test_public_namespace_matches_all():
     for name in sindy.__all__:
         assert hasattr(sindy, name), name
     public = {n for n in dir(sindy) if not n.startswith("_") and n not in
-              {"differentiation", "libraries", "optimizers", "model", "simulate", "io"}}
+              {"differentiation", "libraries", "optimizers", "model", "simulate", "io", "compat"}}
     assert public <= set(sindy.__all__) | {"simulate"}, public - set(sindy.__all__)
 
 

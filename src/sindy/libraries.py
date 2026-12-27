@@ -232,6 +232,14 @@ class Custom(Library):
         object.__setattr__(self, "include_bias", bool(include_bias))
         object.__setattr__(self, "arities", ar)
 
+    def replace(self, **changes) -> "Custom":
+        kw = dict(functions=self.functions, names=self.names_, interaction_only=self.interaction_only,
+                  include_bias=self.include_bias, arities=self.arities)
+        if "functions" in changes and "arities" not in changes:
+            kw["arities"] = None
+        kw.update(changes)
+        return Custom(**kw)
+
     def terms(self, d: int) -> list:
         it = combinations if self.interaction_only else combinations_with_replacement
         out = [(0,) * d] if self.include_bias else []

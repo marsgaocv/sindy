@@ -59,7 +59,14 @@ def rmse(a, b) -> float:
 
 
 def _is_multi(x) -> bool:
-    return isinstance(x, (list, tuple))
+    """A list/tuple of arrays is a list of trajectories. A nested list of numbers is ambiguous
+    (one trajectory, or many tiny ones?) and is refused (PySINDy fails obscurely, BUG-0043)."""
+    if not isinstance(x, (list, tuple)):
+        return False
+    if not all(isinstance(xi, np.ndarray) for xi in x):
+        raise TypeError("a list/tuple is read as a list of trajectories and must contain arrays; "
+                        "for one trajectory pass np.asarray(x) with shape (T, D)")
+    return True
 
 
 class SINDy:

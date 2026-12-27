@@ -128,14 +128,16 @@ def _unbias(theta, y, support):
     return coef, rank, ncol, cond
 
 
-def _initial(theta, y, initial_guess):
+def _initial(theta, y, initial_guess, norms=None):
+    """Initial coefficients in the units of `theta` (normalized if norms is given). A user
+    initial_guess is always in physical units (PySINDy reads it in normalized units, BUG-0023)."""
     if initial_guess is None:
         return lstsq_svd(theta, y)[0]
     g = np.asarray(initial_guess, dtype=np.float64)
     if g.shape != (theta.shape[1], y.shape[1]):
         raise ValueError(f"initial_guess must have shape (P, D) = {(theta.shape[1], y.shape[1])}"
                          f", got {g.shape}")
-    return g
+    return g if norms is None else g * norms[:, None]
 
 
 class _Config:
@@ -177,7 +179,7 @@ class STLSQ(_Config):
         p, d = theta.shape[1], y.shape[1]
         xs, norms = _normalize(theta, self.normalize_columns)
         # The initial guess only seeds the first support comparison (as upstream, OP-B-6).
-        prev = _initial(xs, y, self.initial_guess) != 0
+        prev = _initial(xs, y, self.initial_guess, norms) != 0
         support = np.ones((p, d), dtype=bool)
         coef = np.zeros((p, d))
         state, msg, it = "max_iter", f"support still changing after max_iter={self.max_iter}", 0
@@ -275,7 +277,7 @@ class SR3(_Config):
         theta, y = _check_inputs(theta, y)
         xs, norms = _normalize(theta, self.normalize_columns)
         n, p = xs.shape
-        w = _initial(xs, y, self.initial_guess)
+        w = _initial(xs, y, self.initial_guess, norms)
         u, s, vt = np.linalg.svd(xs, full_matrices=False)
         inv = 1.0 / (s * s + 1.0 / self.nu)
         v = vt.T
@@ -339,7 +341,7 @@ class Lasso(_Config):
         xs, norms = _normalize(theta, self.normalize_columns)
         n, p = xs.shape
         coef = np.zeros((p, y.shape[1])) if self.initial_guess is None else \
-            _initial(xs, y, self.initial_guess).copy()
+            _initial(xs, y, self.initial_guess, norms).copy()
         iters, states, gaps = [], [], []
         for i in range(y.shape[1]):
             w, k, conv, gap = _lasso_cd(xs, y[:, i], self.alpha * n, coef[:, i], self.max_iter,
