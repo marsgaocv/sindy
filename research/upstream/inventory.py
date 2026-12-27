@@ -1613,7 +1613,8 @@ def load_link_overrides(path: Path):
 def _override_for(nid, overrides):
     hits = [o for o in overrides if nid == o["match"] or ("[" not in o["match"] and nid.split("[")[0] == o["match"])
             or (o.get("match_regex") and re.fullmatch(o["match_regex"], nid))]
-    return hits[0] if hits else None
+    exact = [o for o in hits if o["match"] == nid]          # an exact (parametrized) match wins
+    return (exact or hits)[0] if hits else None
 
 
 def build_tests(git, ref, ref_python, scratch, results_dir, rows, row_index, caps_by_id, api_names, examples_by_test,
@@ -1689,13 +1690,13 @@ def build_tests(git, ref, ref_python, scratch, results_dir, rows, row_index, cap
             used_overrides.add(ov["match"])
             for k in ov.get("remove", []):
                 links.pop(k, None)
-            for k in [ov["primary"]] + ov.get("add", []):
+            for k in ([ov["primary"]] if ov["primary"] else []) + ov.get("add", []):
                 links[k] = "manual-override"
             if links and all(v == "module-default" for k, v in links.items() if k != ov["primary"]):
                 links = {k: v for k, v in links.items() if v != "module-default" or k == ov["primary"]}
         if links and path != "test/test_notebooks.py":
             sc = score_rows(idents, row_index, api_names, MODULE_AREA.get(path, ()), prefer=prefer) if f else {}
-            primary = ov["primary"] if ov else sorted(
+            primary = ov["primary"] if ov and ov["primary"] else sorted(
                 links, key=lambda k: (k in INCIDENTAL and path not in INCIDENTAL[k], order[links[k]],
                                       -sc.get(k, 0), k))[0]
         else:
