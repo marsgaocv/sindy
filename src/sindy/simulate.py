@@ -43,19 +43,12 @@ def _times(t) -> np.ndarray:
     return t
 
 
-class _NonFinite(Exception):
-    pass
-
-
-def _guard(rhs):
-    """rhs that raises _NonFinite on a non-finite derivative. SciPy's explicit RK solvers loop
-    forever on a NaN error estimate (the step size becomes NaN), so this must stop them."""
-    def f(tt, xx):
-        v = np.asarray(rhs(tt, xx), dtype=np.float64)
-        if not np.all(np.isfinite(v)):
-            raise _NonFinite(f"non-finite derivative at t={tt:.6g}")
-        return v
-    return f
+def _nan_factorization(e: Exception) -> bool:
+    """Radau/BDF factorize the iteration matrix; with a non-finite state SciPy raises from
+    lu_factor. Only that case is a rollout failure; any other error (e.g. a bug in the user's
+    rhs) propagates (review M3-m-9)."""
+    return isinstance(e, np.linalg.LinAlgError) or (
+        isinstance(e, ValueError) and "infs or NaNs" in str(e))
 
 
 def rk4(rhs, x0, t):
@@ -66,14 +59,10 @@ def rk4(rhs, x0, t):
     for k in range(t.size - 1):
         h = t[k + 1] - t[k]
         tk, xk = t[k], x[k]
-        try:
-            k1 = rhs(tk, xk)
-            k2 = rhs(tk + h / 2, xk + h / 2 * k1)
-            k3 = rhs(tk + h / 2, xk + h / 2 * k2)
-            k4 = rhs(tk + h, xk + h * k3)
-        except _NonFinite as e:
-            x[k + 1:] = np.nan
-            return x, nfev, str(e)
+        k1 = rhs(tk, xk)
+        k2 = rhs(tk + h / 2, xk + h / 2 * k1)
+        k3 = rhs(tk + h / 2, xk + h / 2 * k2)
+        k4 = rhs(tk + h, xk + h * k3)
         nfev += 4
         x[k + 1] = xk + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
         if not np.all(np.isfinite(x[k + 1])):
@@ -84,24 +73,29 @@ def rk4(rhs, x0, t):
 
 def _adaptive(rhs, x0, t, method, rtol, atol, max_abs, max_steps, options):
     """The solve_ivp stepping loop (same steps and t_eval interpolation as solve_ivp), plus
-    guards: stop when |x|_inf exceeds max_abs, when the derivative or state is non-finite, when
-    the solver raises (e.g. Radau/BDF factorizing a NaN Jacobian), or after max_steps steps.
+    guards: stop when the derivative at x0 is non-finite, when the state is non-finite or
+    |x|_inf exceeds max_abs, when Radau/BDF cannot factorize a non-finite iteration matrix, or
+    after max_steps steps.
     Without such guards an adaptive solver approaching a finite-time singularity takes ever
     smaller steps forever."""
     out = np.full((t.size, x0.size), np.nan)
     out[0] = x0
-    try:
-        solver = getattr(integrate, method)(_guard(rhs), t[0], x0, t[-1], rtol=rtol, atol=atol,
-                                            **options)
-    except (_NonFinite, ValueError, FloatingPointError, np.linalg.LinAlgError) as e:
-        return out, 0, f"integrator could not start: {e}"
+    # A non-finite derivative at x0 makes SciPy's initial step size NaN and the explicit RK
+    # solvers then loop forever inside step(); non-finite trial stages later on are handled by
+    # SciPy itself (the step is rejected and shrunk), so only the start is checked (M3-M-2b).
+    f0 = np.asarray(rhs(t[0], x0), dtype=np.float64)
+    if not np.all(np.isfinite(f0)):
+        return out, 1, f"non-finite derivative at the initial state (t={t[0]:.6g})"
+    solver = getattr(integrate, method)(rhs, t[0], x0, t[-1], rtol=rtol, atol=atol, **options)
     i, steps, msg = 1, 0, ""
     while solver.status == "running":
         t_old = solver.t
         try:
             m = solver.step()
-        except (_NonFinite, ValueError, FloatingPointError, np.linalg.LinAlgError) as e:
-            msg = f"integrator stopped after t={t_old:.6g}: {e}"
+        except (ValueError, np.linalg.LinAlgError) as e:
+            if not _nan_factorization(e):
+                raise
+            msg = f"non-finite state after t={t_old:.6g} ({method} factorization failed)"
             break
         steps += 1
         if solver.status == "failed":
@@ -141,7 +135,7 @@ def simulate(rhs, x0, t, method: str = "LSODA", rtol: float = 1e-12, atol: float
     if method not in METHODS:
         raise ValueError(f"unknown method {method!r}; choose from {METHODS}")
     if method == "rk4":
-        states, nfev, msg = rk4(_guard(rhs), x0, t)
+        states, nfev, msg = rk4(lambda tt, xx: np.asarray(rhs(tt, xx), dtype=np.float64), x0, t)
     else:
         states, nfev, msg = _adaptive(rhs, x0, t, method, rtol, atol, max_abs, max_steps,
                                       solver_options)

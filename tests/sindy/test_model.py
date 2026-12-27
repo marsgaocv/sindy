@@ -370,3 +370,28 @@ def test_load_never_substitutes_differentiation_and_checks_shapes(tmp_path):
     (tmp_path / "c.json").write_text(json.dumps(doc))
     with pytest.raises(ValueError, match="do not match"):
         sindy.load(tmp_path / "c.json", differentiation=sfd)
+
+
+@pytest.mark.cap("SIM-01")
+@pytest.mark.filterwarnings("ignore::RuntimeWarning")
+@pytest.mark.parametrize("method", ["RK45", "DOP853", "LSODA"])
+def test_simulate_completes_when_only_trial_stages_are_non_finite(method):
+    """Review M3-M-2b: a NaN *trial* stage must be left to SciPy's step rejection (solve_ivp
+    completes these), not abort the rollout."""
+    from scipy.integrate import solve_ivp
+    t = np.linspace(0, 1, 21)
+    for rhs in (lambda _t, x: -50 * np.exp(np.log(x)), lambda _t, x: -10 * x + 0 * np.sqrt(x)):
+        ref = solve_ivp(rhs, (0, 1), [1.0], t_eval=t, method=method, rtol=1e-8, atol=1e-10)
+        f = sindy.simulate(rhs, [1.0], t, method=method, rtol=1e-8, atol=1e-10)
+        if ref.success:
+            assert f.status.ok, f.status.message
+            np.testing.assert_allclose(f.states[:, 0], ref.y[0], rtol=1e-12, atol=1e-14)
+
+
+@pytest.mark.cap("SIM-01")
+def test_simulate_propagates_user_rhs_errors():
+    """Review M3-m-9: a bug in the rhs raises instead of being reported as a rollout failure."""
+    bad = lambda _t, x: np.ones(3) @ np.ones((2, 2))  # noqa: E731 - shape error
+    for method in ("RK45", "Radau", "rk4"):
+        with pytest.raises(ValueError):
+            sindy.simulate(bad, [1.0, 2.0], np.linspace(0, 1, 5), method=method)
