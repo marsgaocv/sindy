@@ -51,10 +51,14 @@ Every fit and every rollout returns a status (converged / max_iter / failed, plu
 Integrator failure is surfaced, never returned as silently truncated output (the upstream
 `simulate` ignores `solve_ivp` failure; see core_api.md). STLSQ stopping rule: support unchanged
 between iterations, or `max_iter`. Near-threshold coefficients are reported in diagnostics.
+Linear solves are rank-revealing (QR, or SVD with an explicit rcond). Numerical rank and condition
+estimates are part of the status (M2_DECISION item 5, H-0003). LU-only solves are not used, because they do not
+flag rank deficiency.
 
 ## C6. Precision and determinism
-float64 by default. float32 only on request, and only if the M2 accuracy evidence admits it
-(see M2_DECISION). No global RNG mutation: randomness takes an explicit `rng` / seed (upstream
+float64 by default. float32 *fitting* via normal equations is refused, because M2 measured 1.7e-4 to 1.8e-3
+coefficient error from the squared condition number. An f32 QR path may be admitted once validated
+(reviewer probe: 6.5e-8). float32 rollout and prediction are allowed on request (1.8e-5 measured). No global RNG mutation: randomness takes an explicit `rng` / seed (upstream
 TrappingSR3 reseeds the global RNG).
 
 ## C7. Errors
@@ -67,18 +71,15 @@ A versioned, JSON-plus-arrays format (`format_version`). It holds terms in canon
 normalization transforms, time units, configuration and status. Round-trip prediction and term
 order are tested.
 
-## C9. Backend and dependency policy (*provisional, pending OD-1*)
-The preregistered M2 rule gives **Torch-first single backend** (docs/backend/M2_DECISION.md). Pending project-lead confirmation:
-- **Required dependencies:** `torch` (CPU wheel is the documented default) and `numpy` (I/O only).
-- **Optional extras:**
-  - `scipy`, for adaptive integration and PySINDy-parity forecasts
-  - CUDA builds of torch
-  - solver-specific packages such as cvxpy, only for capabilities that need them
-- **Not dependencies:** `pysindy`, which is a benchmark adapter only, and `scikit-learn`.
-- **Numerics:**
-  - float64 by default; float32 fitting refused unless forced
-  - fit intra-op threads default to 1 until H-0002 is cleared
-  - rank-revealing solves with rank reported in the status
-- **Devices:** no silent device or backend fallback.
+## C9. Backend and dependency policy (**not frozen; blocked on OD-1**)
+The M2 decision record presents two options (docs/backend/M2_DECISION.md §Options for OD-1):
+- **(A) Torch-first single backend.** This is the preregistered rule outcome.
+- **(B) NumPy/SciPy core with an optional Torch GPU batch path** (`sindy[torch]`, from M4). This is recommended.
 
-If OD-1 selects the alternative instead (NumPy/SciPy core plus optional Torch batch paths), C9 is rewritten and versioned; C1–C8 are backend-independent and stay as frozen.
+Common to both options:
+- `pysindy` is a benchmark adapter only and never a dependency.
+- `scikit-learn` is not a dependency.
+- Solver-specific packages, such as cvxpy, are optional extras.
+- Device moves are explicit, with no silent device or backend fallback.
+
+Under (A), fit threads default to 1 until H-0002 is cleared. C9 is frozen as v0 once OD-1 is decided. C1–C8 are backend-independent and frozen now.
