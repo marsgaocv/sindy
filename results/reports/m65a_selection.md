@@ -36,7 +36,7 @@ Failed cases/selectors are charged score 10, F1/exact 0, divergence 1 in every p
 | D-S6-F1 | support_f1(S6) - support_f1(S1) | 0.108 | [0.0855, 0.132] | 5e-05 |
 | D-S6-score | score(S6) - score(S1) | -0.0838 | [-0.115, -0.0531] | 5e-05 |
 
-## Preregistered recommendation rule (§9), evaluated mechanically
+## Preregistered recommendation rule (protocol §6), evaluated mechanically
 
 | rule | primary | F1 > 0 & Holm | clean F1 (S1) | within 0.02 | clean exact Δ max drop | ≤ 10 pp | pooled score (S1) | within 5 % | recommended |
 |---|---|---|---|---|---|---|---|---|---|
@@ -110,7 +110,7 @@ Divergence over all eligible cases (failed case = divergent): S1 0.00243, S2 0.0
 
 ### duffing/0
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -133,7 +133,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### duffing/0.01
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -156,7 +156,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### duffing/0.05
 
-Cases 20, failed 0; pool contains an exact-support candidate in 0.95 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 95 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -179,7 +179,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### duffing/0.1
 
-Cases 20, failed 0; pool contains an exact-support candidate in 0.75 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 75 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -202,7 +202,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### lorenz/0
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h50 | nrmse_h500 | nrmse_h2500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -225,7 +225,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### lorenz/0.01
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h50 | nrmse_h500 | nrmse_h2500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -248,7 +248,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### lorenz/0.05
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h50 | nrmse_h500 | nrmse_h2500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -271,7 +271,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### lorenz/0.1
 
-Cases 20, failed 0; pool contains an exact-support candidate in 0.7 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 70 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h50 | nrmse_h500 | nrmse_h2500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -294,7 +294,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### lotka_volterra/0
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -317,7 +317,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### lotka_volterra/0.01
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -340,7 +340,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### lotka_volterra/0.05
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -363,7 +363,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### lotka_volterra/0.1
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -386,7 +386,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### oscillator/0
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -409,7 +409,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### oscillator/0.01
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -432,7 +432,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### oscillator/0.05
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -455,7 +455,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### oscillator/0.1
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -478,7 +478,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### rossler/0
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -501,7 +501,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### rossler/0.01
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -524,7 +524,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### rossler/0.05
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -547,7 +547,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### rossler/0.1
 
-Cases 20, failed 0; pool contains an exact-support candidate in 0.8 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 80 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -570,7 +570,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### van_der_pol/0
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -593,7 +593,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### van_der_pol/0.01
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -616,7 +616,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### van_der_pol/0.05
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -639,7 +639,7 @@ Identity checks (rate true): T1_T3_coefficients 1, S7_per_unit 1, S1_equals_prod
 
 ### van_der_pol/0.1
 
-Cases 20, failed 0; pool contains an exact-support candidate in 1 of cases.
+Cases 20, failed 0; pool contains an exact-support candidate in 100 % of cases.
 
 | selector | prec | recall | F1 | exact | coef err | n_terms | score | nrmse_h1 | nrmse_h10 | nrmse_h100 | nrmse_h500 | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | score gap (O-fc − s) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|

@@ -288,7 +288,7 @@ def write_md(res, path):
         L.append(f"| {sid} | {d['description']} | {_f(d['estimate'])} | [{_f(d['ci95'][0])}, "
                  f"{_f(d['ci95'][1])}] | {_f(d['p'])} |")
     rec = res["recommendation"]
-    L += ["", "## Preregistered recommendation rule (§9), evaluated mechanically", "",
+    L += ["", "## Preregistered recommendation rule (protocol §6), evaluated mechanically", "",
           "| rule | primary | F1 > 0 & Holm | clean F1 (S1) | within 0.02 | clean exact Δ max drop "
           "| ≤ 10 pp | pooled score (S1) | within 5 % | recommended |",
           "|---|---|---|---|---|---|---|---|---|---|"]
@@ -320,7 +320,7 @@ def write_md(res, path):
     for c, d in res["cells_detail"].items():
         hk = d["horizon_keys"]
         L += [f"### {c}", "", f"Cases {d['n']}, failed {d['failed_cases']}; pool contains an "
-              f"exact-support candidate in {_f(d['pool_has_exact_rate'])} of cases.", "",
+              f"exact-support candidate in {100 * d['pool_has_exact_rate']:.0f} % of cases.", "",
               "| selector | prec | recall | F1 | exact | coef err | n_terms | score | "
               + " | ".join(hk) + " | VPT | diverg. | score compl. | F1 gap (O-F1 − s) | "
               "score gap (O-fc − s) |",
