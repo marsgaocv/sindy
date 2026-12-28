@@ -150,3 +150,12 @@ completed in v1 give bitwise identical coefficients (and coef_list) in v2; (A2) 
 is deterministic: its v2 coefficients (and coef_list, seeded global RNG) equal v1's bitwise
 for all cases completed in both. The report is generated from the v2 pair; v1 results are
 listed alongside.
+
+## Addendum B (erratum, written after the v2 runs)
+
+Addendum A misreports the v1 reference outcome. `R20261227-181842-m5c-variants-v1-reference-7fab`
+completed 90/96. Its 6 failures are all sparse_ridge_unbias cases (seeds 29, 37 and 41 at both
+noise levels), each the expected OP-B-5 `IndexError` under C4. Addendum A gave 94/96 with 2
+failures. The v2 reference run has the same 6 failures. The error affects only the description;
+no criterion, case or method changes. A2 therefore covers the 90 cases completed in both reference
+runs. Results: A1 95/95 and A2 90/90 bitwise identical. Addendum A is left as written.
