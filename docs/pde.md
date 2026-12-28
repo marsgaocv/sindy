@@ -128,6 +128,12 @@ grid (pass `grid=` for a different resolution). `model.grid`, `model.field_info`
 | controls with fields (compat `ParameterizedLibrary` on fields) | `NotImplementedError` |
 | mixed weak terms other than u_c^a ∂_k u_c | supported, but keep pointwise derivatives ("semi-weak"; noise-sensitive) |
 
+**Weak-form accuracy.** Window integrals use trapezoid quadrature. Moving derivatives onto the test
+function converges like h⁴ in the window resolution, but with the default `p = 4` and short windows
+(about 21 points per axis) the error of a derivative column can be around 1e-3 relative (measured by
+the M5 negative-control oracles: 2.7e-3 → 1.7e-4 → 1.05e-5 under refinement). Use longer windows or a
+larger `p` when coefficient accuracy below that level matters.
+
 ## Evidence
 
 `research/m5/M5B_PROTOCOL.md` (preregistration), `results/reports/m5b_pde.md` (Burgers and
