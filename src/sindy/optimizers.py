@@ -782,8 +782,10 @@ class ConstrainedSR3(SR3):
 
     def _violated(self, coef) -> bool:
         """True when some row i has |C_i ξ - d_i| > tol · (|d_i| + Σ_j |C_ij ξ_j| + ||C_i||),
-        i.e. above round-off relative to the magnitude of that row's terms (scale-invariant
-        in the rows of C and in Ξ; re-review N-3)."""
+        i.e. above round-off relative to the magnitude of that row's terms (invariant to
+        scaling a row of C with its d_i; re-review N-3). Not invariant to the units of Ξ: the
+        ||C_i|| term can hide a violation when the coefficients are very small (second
+        re-review R2-3); the "nearly dependent" warning of _row_basis covers that case."""
         c = self._feature_order(*coef.shape)
         x = coef.ravel()
         scale = np.abs(self.constraint_rhs) + np.abs(c) @ np.abs(x) + np.linalg.norm(c, axis=1)
