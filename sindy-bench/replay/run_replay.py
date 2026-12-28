@@ -41,10 +41,21 @@ OUTCOMES = ("unchanged pass", "adapted pass", "failure", "intentional exclusion"
             "pending implementation", "missing environment", "upstream failure", "collection error")
 # M4 gate (finding of research/upstream/REPLAY_RECONCILIATION_M4.md): M4 capabilities are
 # implemented, so their failures are failures, not "pending implementation".
+# M5 gate (research/upstream/REPLAY_RECONCILIATION_M5.md): M5 is merged per capability. A
+# native-M5 row listed in M5_MERGED is reclassified to the disposition MERGED_M5 (implemented);
+# one in M5_NOT_MERGED stays native-M5 (pending). When an M5c branch lands, move its IDs from
+# M5_NOT_MERGED to M5_MERGED (nothing else changes). Every native-M5 row must be in exactly
+# one of the two sets (checked in load_inventory).
+M5_MERGED = {  # M5b PDE capabilities, merged at fdbe12a4
+    "DAT-09", "DAT-10", "DIF-08", "DIF-10", "PDE-01", "PDE-02", "PDE-03", "PDE-04", "PDE-06",
+    "PDE-07", "PDE-08", "PDE-09", "PDE-11", "PDE-M1", "PDE-M2", "PDE-M4"}
+M5_NOT_MERGED = {  # M5c variants (optimizers, ensembles, parameterized library, utilities)
+    "OPT-10", "OPT-13", "OPT-17", "ENS-01", "ENS-02", "ENS-03", "LIB-17", "UTL-11", "PR-29"}
+MERGED_M5 = "native-M5 (merged)"
 PENDING = {"native-M5", "native-M6"}
 EXCLUDED = {"benchmark-adapter-only", "deferred", "omit-with-reason"}
 M3 = {"native-M3", "compat-shim"}
-IMPLEMENTED = M3 | {"native-M4"}
+IMPLEMENTED = M3 | {"native-M4", MERGED_M5}
 FIXTURE_CAPS = {"UTL-14", "UTL-18"}
 DIAG_FILES = ["test/test_pysindy.py"]
 TIERS = {"default": [], "slow-or-notebooks": ["-m", "slow or notebooks"]}
@@ -58,6 +69,15 @@ BREAKS = {
                  "return 1.01 * finite_difference(x, dt, self.order, self.d, self.boundary)"),
     "stlsq-threshold-x2": ("optimizers.py", "(np.abs(raws[k] / units[k]) >= cfg.threshold)",
                            "(np.abs(raws[k] / units[k]) >= 2 * cfg.threshold)"),
+    # M5: spatial derivatives x1.01 in sindy.pde.derivative_along. pde-dx-scale: finite
+    # differences on non-periodic axes (PDE libraries; compat FiniteDifference along an array
+    # axis is not affected, it uses the time-axis kernel that fd-scale breaks);
+    # pde-spectral-scale: the spectral derivative (compat SpectralDerivative, spectral PDELibrary)
+    "pde-dx-scale": ("pde.py", "    return np.moveaxis(r.reshape((n,) + rest), 0, ax)",
+                     "    return 1.01 * np.moveaxis(r.reshape((n,) + rest), 0, ax)"),
+    "pde-spectral-scale": (
+        "pde.py", "return np.fft.irfft(np.fft.rfft(f, axis=ax) * mult.reshape(shape), n=n, axis=ax)",
+        "return 1.01 * np.fft.irfft(np.fft.rfft(f, axis=ax) * mult.reshape(shape), n=n, axis=ax)"),
 }
 
 
@@ -147,8 +167,9 @@ def run_suite(src: Path, out: Path, files, jobs: int, label: str, extra_env=None
 def load_inventory():
     tests = [json.loads(l) for l in open(INV / "tests.jsonl")]
     val = {}
-    # M3 validation, then the M4 corrections (test_link_validation_m4.jsonl) on top of it
-    for name in ("test_link_validation_m3.jsonl", "test_link_validation_m4.jsonl"):
+    # M3 validation, then the M4 and M5 corrections (test_link_validation_m4/m5.jsonl) on top
+    for name in ("test_link_validation_m3.jsonl", "test_link_validation_m4.jsonl",
+                 "test_link_validation_m5.jsonl"):
         p = INV / name
         if p.exists():
             for l in open(p):
@@ -158,6 +179,12 @@ def load_inventory():
     for l in open(INV / "capability_rows.jsonl"):
         c = json.loads(l)
         disp[c["id"]] = c.get("disposition") or c.get("target")
+    m5 = {k for k, d in disp.items() if d == "native-M5"}
+    if M5_MERGED & M5_NOT_MERGED or m5 != M5_MERGED | M5_NOT_MERGED:
+        raise SystemExit(f"M5 merge table out of date: native-M5 rows {sorted(m5)}; merged "
+                         f"{sorted(M5_MERGED)}; not merged {sorted(M5_NOT_MERGED)}")
+    for k in M5_MERGED:
+        disp[k] = MERGED_M5
     return tests, val, disp
 
 
@@ -309,7 +336,8 @@ def classify(t, raw, cerr, touches, timed_out_files, val, disp, ph_caps):
         cap, why = _touch_cap(ph[0], ph_caps)
         o, why = _by_disposition(cap, disp, f"raw {cand}; {why}")
         return out(o, why)
-    return out("failure", f"raw {cand} with only implemented (M3/M4/compat) capabilities {caps}")
+    return out("failure", f"raw {cand} with only implemented (M3/M4/M5-merged/compat) "
+               f"capabilities {caps}")
 
 
 def classify_suite(out: Path, suite: dict):
@@ -385,8 +413,8 @@ def write_report(outdir, primary, rows, extra, cerr, disp, negs=None, diag_rows=
                [["all inventory tests", len(rows), *counts(rows).values()],
                 ["any M3/compat capability", len(any_m3), *counts(any_m3).values()],
                 ["only M3/compat capabilities", len(only_m3), *counts(only_m3).values()],
-                ["any implemented (M3/M4/compat) capability", len(any_i), *counts(any_i).values()],
-                ["only implemented (M3/M4/compat) capabilities", len(only_i),
+                ["any implemented (M3/M4/M5-merged/compat) capability", len(any_i), *counts(any_i).values()],
+                ["only implemented (M3/M4/M5-merged/compat) capabilities", len(only_i),
                  *counts(only_i).values()],
                 *[[f"tier {tier}", len(rr), *counts(rr).values()] for tier in ("default", "slow-or-notebooks")
                   for rr in [[r for r in rows if r["tier"] == tier]]]])
