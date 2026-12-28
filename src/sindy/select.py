@@ -1051,13 +1051,26 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
     model.fit(xf, u=uf, feature_names=feature_names, control_names=control_names,
               time_unit=time_unit, **samp)
     n_fits += 1
+    # diagnostic (M6c smoke): the refit on more data can change the selected support, e.g. a
+    # coefficient at the threshold; selection itself saw the training-block support
+    refit_changed = None
+    if not fallback and coefs and coefs[chosen] and coefs[chosen][-1] is not None:
+        before = np.abs(np.asarray(coefs[chosen][-1])) > 0
+        after = np.abs(np.asarray(model.coefficients)) > 0
+        if before.shape == after.shape:
+            refit_changed = bool(np.any(before != after))
+            if refit_changed and refit is not False:
+                warn.append(f"the refit on {what} changed the selected support "
+                            f"({int(before.sum())} -> {int(after.sum())} active "
+                            "coefficients); some coefficients lie near the sparsity threshold")
     split_d = sp.as_dict()
     split_d["describe"] = sp.describe()
     report = SelectionReport(
         objective=objective, criterion=criterion, rule=info.get("rule"), pool=pool_used,
         table=table, chosen=chosen, selection={**info, "pool_info": pinfo}, split=split_d,
         n_fits=n_fits, wall_time=time.perf_counter() - t0, failures=failures, warnings=warn,
-        settings=settings, refit={"data": what, "segments": [s.as_dict() for s in segs]},
+        settings=settings, refit={"data": what, "segments": [s.as_dict() for s in segs],
+                                  "support_changed": refit_changed},
         fallback=fallback, coefficients=coefs)
     model.selection = report
     return model

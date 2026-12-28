@@ -105,6 +105,7 @@ def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
         query["obs_forecast"] = data["obs_test"][f_idx]
     np.savez(artifact_dir / "query.npz", **query)
     ev = {"dx_test": data["dx_test"][d_idx], "clean_test": data["clean_test"][f_idx],
+          "params": data["params"],
           "scale": data["scale"], "t": data["t"]}
     # `ev` stays in the evaluator process memory only; the worker can read the run directory,
     # so test targets are never written there. They are regenerated deterministically on resume.

@@ -471,3 +471,24 @@ def test_context_hook_with_controls_end_to_end():
     p = sindy.forecast(x, horizon=16, dt=DT, u=u, u_future=np.sin(2 * (t[-1] + DT * np.arange(
         1, 17)))[:, None], tune=True, kind="history")
     assert p.tuned and not p.fallback and p.selection.chosen is not None and p.status.ok
+
+
+@cap("PR-15")
+def test_refit_support_change_is_reported():
+    """M6c smoke finding: a coefficient near the threshold can be active in the training fit
+    and inactive after the refit on train + validation. The report must say so."""
+    def lin(a):
+        return lambda t, x: [a * x[0] + 2 * x[1], -2 * x[0] + a * x[1]]
+    tr = traj(lin(-0.104), x0=(2.0, 0.0), n=800)
+    va = traj(lin(-0.090), x0=(1.0, 1.0), n=800)
+    m = sindy.fit(tr, dt=DT, objective="discovery", tune=True, validation=va,
+                  thresholds=[0.1], degrees=[1], differentiations=[sindy.FiniteDifference()])
+    r = m.selection
+    before = np.asarray(r.coefficients[r.chosen][-1]) != 0
+    after = np.asarray(m.coefficients) != 0
+    assert r.refit["support_changed"] == bool(np.any(before != after))
+    assert r.refit["support_changed"] is True, (before, after)
+    assert any("changed the selected support" in w for w in r.warnings)
+    m2 = sindy.fit(tr, dt=DT, objective="discovery", tune=True, validation=tr.copy(),
+                   thresholds=[0.1], degrees=[1], differentiations=[sindy.FiniteDifference()])
+    assert m2.selection.refit["support_changed"] in (False, None)

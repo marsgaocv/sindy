@@ -113,7 +113,8 @@ def run_case(inp):
     q = np.load(spec["query_path"])
     t = fit["t"]
     dt = float(t[1] - t[0])
-    obs_ch = list(c6["observed"])
+    D_all = fit["x_train"].shape[-1]
+    obs_ch = list(range(D_all)) if c6["observed"] == "all" else [int(v) for v in c6["observed"]]
     family = c6["family"]
     H = int(c6["horizon_steps"])
     horizons = [int(h) for h in c6["horizons"]]

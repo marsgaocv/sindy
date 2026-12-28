@@ -1,0 +1,42 @@
+protocol_id: m6c-pilot-draft-v0
+stage: M6c
+description: >
+  DRAFT (not evidence): harness smoke of the M6c pilot adapter on two non-pilot development
+  seeds before freezing m6c-pilot-v1. Same design as research/m6/M6C_PROTOCOL.md.
+purpose: development
+suite: full
+dtype: float64
+splits: by_trajectory (train / valid / test from disjoint IC seeds; observed test forecast-set trajectories give origins and contexts; clean futures evaluator-only)
+selection: validation
+hardware: cpu
+threads: 1
+allow_paid_jobs: false
+sandbox: true
+frozen: false
+timeout_s: 3600
+statistical_unit: dataset (system, view, noise, seed); clusters (cell, seed)
+scoring_version: score-v1
+failure_handling: record every case and arm; failed/timeout cases are final
+allowed_adapters: [m6c_pilot]
+systems: [oscillator, lorenz]
+tasks: [forecasting]
+seeds: [9101, 9102]
+max_concurrent_jobs: 8
+params:
+  observed_test: true
+  system: {n_test: 4}
+  method:
+    m6c:
+      integrator: {method: LSODA, rtol: 1.0e-8, atol: 1.0e-8}
+      pool_grid: 50
+      context_fraction: 0.6
+      horizon_steps: 500
+      horizons: [1, 10, 100, 500]
+case_params:
+  lorenz: {method: {m6c: {horizon_steps: 2500, horizons: [1, 50, 500, 2500]}}}
+presets:
+  full: {method: {m6c: {family: state, observed: all}}}
+  partial: {method: {m6c: {family: history, observed: [0]}}}
+grid:
+  preset: [full, partial]
+  system.noise: [0.01]
