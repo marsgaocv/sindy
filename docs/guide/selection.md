@@ -133,7 +133,35 @@ trajectory this means two segments, with the gap excluded. Otherwise it means th
 plus validation trajectories (`validation=` data included). `refit=False` keeps the training
 block (last fold). The report's `refit` gives the data used.
 
-## 6. Report (`model.selection`)
+`refit="all"` refits on every non-test sample of each trajectory as one contiguous
+segment, gap included. The context hook uses this mode.
+
+## 6. Context forecasting (`sindy.forecast(..., tune=True)`)
+
+`sindy.select.tune_context(context, kind=, dt=, u=, lags=, library=, optimizer=,
+differentiation=, fit_kw=)` returns `(model, report, fallback_message)`. It uses only the
+context:
+
+- a chronological `train | gap | valid` split inside the context (valid fraction 0.25);
+- objective `"forecasting"` (rollout criterion; one validation unit, so the 5 % tolerance rule);
+- a refit on the whole context.
+
+A `library`, `optimizer` or `differentiation` given by the user fixes that axis.
+
+| kind | model | pool axes | purge |
+|---|---|---|---|
+| `"state"` | `SINDy` (via `tune`) | differentiation, degree 1–3, threshold grid | as §1 |
+| `"discrete"` | `DiscreteSINDy` | degree 1–3, threshold grid (LS on next-state targets) | 2 |
+| `"history"` | `HistoryModel` | L ∈ (1, 2, 4, 8) if `lags=None`, else the given L; degree 1–2; threshold grid. A (L, library) pair needs ≥ 2P training windows. | max L + 1 |
+
+For maps the rollout is the model's own `forecast` from validation windows, with the known
+controls. Derivative, stability and AIC/BIC are not defined for maps and are reported as
+`NaN`. If the context is too short (training block < max(20, 2P) or validation block <
+max(10, L + 11)), the frozen defaults are fitted on the whole context. The report then has
+`fallback=True` and the message says why. Note that `sindy.forecast` resolves `lags=None` to
+`DEFAULT_LAGS = 4` before calling the hook, so L is not tuned through that path.
+
+## 7. Report (`model.selection`)
 
 `SelectionReport` fields: `objective`, `criterion`, `rule`, `pool` (configs), `table` (one row
 per candidate: every criterion, the per-unit values `*_units`, `n_terms`, `sparsity`,
@@ -145,7 +173,7 @@ every train / valid / gap / test segment, purge, description), `n_fits`, `wall_t
 coefficients in fold f. It is used by the leakage tests and is not serialized. A new `fit()`
 on the model drops a stale report. The report is not saved by `sindy.save`.
 
-## 7. What is not done
+## 8. What is not done
 
 - **No ground truth.** No argument accepts true equations or supports. The *oracle* pick from
   the saved pool (MASTER_PLAN §8.3) is a post hoc diagnostic in the benchmark

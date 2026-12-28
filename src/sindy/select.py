@@ -367,7 +367,7 @@ def candidate_pool(data, train_segments, *, library, optimizer, differentiation,
                 differentiations.append(d)
     if degrees is None:
         degrees = (1, 2, 3) if isinstance(library, _lib.Polynomial) else None
-    libs = [library] if degrees is None else \
+    libs = [library] if not degrees else \
         [library.replace(degree=int(g)) if hasattr(library, "replace") else
          _lib.Polynomial(int(g), library.include_bias, library.interaction_only,
                          library.include_interaction) for g in degrees]
@@ -383,12 +383,14 @@ def candidate_pool(data, train_segments, *, library, optimizer, differentiation,
     for dif in differentiations:
         for lib in libs:
             grid = thresholds
-            if grid is None:
+            if grid is not None and len(grid) == 0:          # optimizer axis fixed
+                grid = [None]
+            elif grid is None:
                 theta, y = _rows(data, train_segments, dif, lib)
                 grid = _grid(theta, y, optimizer, n_thresholds)
             for a in alphas:
                 for thr in grid:
-                    opt = _with_sparsity(optimizer, float(thr), a)
+                    opt = _with_sparsity(optimizer, None if thr is None else float(thr), a)
                     c = {"differentiation": _params(dif), "library": _params(lib),
                          "optimizer": _params(opt), "sparsity": _sparsity_param(opt)}
                     k = repr(_key(c))
@@ -425,6 +427,9 @@ def _grid(theta, y, optimizer, n):
 
 
 def _with_sparsity(opt, thr, alpha):
+    if thr is None:
+        return opt if alpha is None or not isinstance(opt, _opt.STLSQ) else \
+            opt.replace(alpha=float(alpha))
     if isinstance(opt, _opt.STLSQ):
         return opt.replace(threshold=thr, **({} if alpha is None else {"alpha": float(alpha)}))
     if isinstance(opt, _opt.SR3):
@@ -499,15 +504,16 @@ class SelectionReport:
 def _config_dict(c):
     out = {k: _params(v) for k, v in c.items()}
     for k in ("differentiation", "library", "optimizer"):
-        if not isinstance(c[k], dict) and not hasattr(c[k], "params"):
+        if c.get(k) is not None and not isinstance(c[k], dict) and not hasattr(c[k], "params"):
             out[k] = {"type": type(c[k]).__name__}
     return out
 
 
 def _short(c):
-    d, lib, o = c["differentiation"], c["library"], c["optimizer"]
+    d, lib, o = c.get("differentiation") or {}, c["library"], c["optimizer"]
     dd = d.get("type", "?") + ("" if "window_length" not in d else f"(w={d['window_length']})") \
-        + ("" if "order" not in d else f"[o={d['order']}]")
+        + ("" if "order" not in d else f"[o={d['order']}]") if d else \
+        (f"{c.get('kind', 'map')}(L={c['lags']})" if c.get("lags") else c.get("kind", "map"))
     ll = lib.get("type", "?") + (f"({lib['degree']})" if "degree" in lib else "")
     knob = {k: o[k] for k in ("threshold", "alpha", "lam") if k in o}
     return f"{dd}, {ll}, {o.get('type', '?')}({', '.join(f'{k}={v:.4g}' for k, v in knob.items())})"
@@ -898,7 +904,7 @@ def _validation_data(validation, dt, t, has_u):
 
 
 def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
-         budget: int | None = None, horizons=None, refit: bool = True, library=None,
+         budget: int | None = None, horizons=None, refit=True, library=None,
          optimizer=None, differentiation=None, u=None, feature_names=None, control_names=None,
          time_unit=None, valid_fraction: float = 0.25, test_fraction: float = 0.0,
          scheme: str = "block", n_folds: int = 3, n_valid_blocks: int = 1, pool=None,
@@ -1029,6 +1035,10 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
                                                          for s in un]
         segs = _merge(sorted(set(segs), key=lambda s: (s.traj, s.start)), sp)
         what = "all non-test data (fallback)"
+    elif refit == "all":
+        segs = _merge([s for f in sp.folds for s in f.train] +
+                      [s for f in sp.folds for un in f.valid for s in un], sp)
+        what = "all non-test data (refit='all', gap included)"
     elif refit:
         segs = list(last.train) + [s for un in last.valid for s in un]
         what = "train + validation (" + {
@@ -1062,3 +1072,195 @@ def _merge(segs, sp):
         if mine:
             out.append(Segment(b, 0, max(s.stop for s in mine)))
     return out
+
+
+# =========================================================================== context hook
+def tune_context(context, *, kind, dt, u, lags, library, optimizer, differentiation, fit_kw):
+    """Context-internal selection for sindy.forecast(..., tune=True) (PR-10, PR-15).
+
+    Uses only the context: chronological train | purge gap | valid inside it, objective
+    "forecasting" (rollout criterion, frozen 5 % tolerance: one validation unit), then a refit
+    on the whole context. A library / optimizer / differentiation given by the user fixes that
+    pool axis. kind: "state" (SINDy; axes differentiation, degree, threshold), "discrete"
+    (DiscreteSINDy; degree, threshold) or "history" (HistoryModel; lags=None tunes L over
+    (1, 2, 4, 8) capped by the training block, an int fixes it; degree, threshold).
+    Returns (fitted model, SelectionReport, fallback message: "" when selection ran, else why
+    the frozen defaults were fitted; the report is then flagged fallback=True)."""
+    fit_kw = dict(fit_kw or {})
+    if kind == "state":
+        axes = {}
+        if library is not None:
+            axes["degrees"] = ()
+        if differentiation is not None:
+            axes["differentiations"] = [differentiation]
+        if optimizer is not None:
+            axes["thresholds"] = ()
+        m = tune(context, dt=dt, u=u, objective="forecasting", refit="all", library=library,
+                 optimizer=optimizer, differentiation=differentiation, **axes, **fit_kw)
+        rep = m.selection
+        msg = next((w for w in rep.warnings if w.startswith("frozen-default")), "") \
+            if rep.fallback else ""
+        return m, rep, msg
+    if kind not in ("discrete", "history"):
+        raise ValueError(f"kind must be 'state', 'discrete' or 'history', got {kind!r}")
+    if differentiation is not None:
+        raise ValueError(f'differentiation applies to kind="state" only, not "{kind}"')
+    return _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw)
+
+
+def _map_model(kind, c, lags_default=1):
+    from .model import DiscreteSINDy
+    lib, opt = _build(c, "library"), _build(c, "optimizer")
+    if kind == "discrete":
+        return DiscreteSINDy(lib, opt)
+    from .forecasting import HistoryModel
+    return HistoryModel(int(c["lags"]), lib, opt)
+
+
+def _map_rows(kind, x, u, lags, library):
+    """(Θ, next-state targets) of one block for a discrete map or delay map (within the block)."""
+    if kind == "discrete":
+        z, y = x[:-1], x[1:]
+        zu = z if u is None else np.hstack([z, u[:-1]])
+    else:
+        from .forecasting import delay_windows
+        z, y, k = delay_windows(x, lags)
+        zu = z if u is None else np.hstack([z, u[k]])
+    return library.transform(zu), y
+
+
+def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw):
+    t0 = time.perf_counter()
+    x = as_states(context, "context")
+    uu = None if u is None else as_states(u, "u")
+    n, d = x.shape
+    n_u = 0 if uu is None else uu.shape[1]
+    lib0 = _lib.Polynomial(2) if library is None else library
+    opt0 = _opt.STLSQ() if optimizer is None else optimizer
+    if kind == "history":
+        from .forecasting import DEFAULT_LAGS
+        lag_axis = (1, 2, 4, 8) if lags is None else (int(lags),)
+        base_l = DEFAULT_LAGS if lags is None else int(lags)
+    else:
+        lag_axis, base_l = (1,), 1
+    purge = max(lag_axis) + 1                      # window length - 1 + target reach (1) + 1
+    sp = split([n], valid_fraction=0.25, purge=purge)
+    f = sp.folds[0]
+    (tr,), ((va,),) = f.train, f.valid
+    warn = []
+    n_in = (base_l * d if kind == "history" else d) + n_u
+    min_tr = max(MIN_TRAIN, 2 * len(lib0.terms(n_in)))
+    hz_all = DEFAULT_HORIZONS
+    min_va = max(MIN_VALID, base_l + min(hz_all) + 1)
+    base = {"kind": kind, "lags": base_l if kind == "history" else None,
+            "library": _params(lib0), "optimizer": _params(opt0),
+            "sparsity": _sparsity_param(opt0), "base": True}
+    split_d = sp.as_dict()
+    split_d["describe"] = sp.describe()
+    settings = {"objective": "forecasting", "criterion": "rollout", "kind": kind,
+                "valid_fraction": 0.25, "max_error": MAX_ERROR, "refit": "all"}
+
+    def finish(model, pool, table, chosen, info, n_fits, fallback, msg):
+        model.fit(x, **({} if kind == "discrete" else {"dt": dt}), u=uu, **fit_kw)
+        rep = SelectionReport(
+            objective="forecasting", criterion="rollout", rule=info.get("rule"), pool=pool,
+            table=table, chosen=chosen, selection=info, split=split_d, n_fits=n_fits + 1,
+            wall_time=time.perf_counter() - t0, failures=[r for r in table if r.get("failed")],
+            warnings=warn, settings=settings,
+            refit={"data": "whole context", "segments": [Segment(0, 0, n).as_dict()]},
+            fallback=fallback)
+        return model, rep, msg
+
+    if tr.n < min_tr or va.n < min_va:
+        msg = (f"frozen-default fallback: context of {n} samples too short for a reliable "
+               f"split (need >= {min_tr} training and >= {min_va} validation samples)")
+        warn.append(msg)
+        return finish(_map_model(kind, base), [base], [], 0, {"rule": "fallback"}, 0, True, msg)
+    xt, ut = x[tr.start:tr.stop], None if uu is None else uu[tr.start:tr.stop]
+    xv, uv = x[va.start:va.stop], None if uu is None else uu[va.start:va.stop]
+    lag_axis = tuple(L for L in lag_axis if L == base_l or
+                     2 * len(lib0.terms(L * d + n_u)) <= tr.n - L)
+    # delay libraries grow fast (P ~ (L·D)^degree): degree <= 2 for history maps, and a
+    # (L, library) pair is skipped unless the training block has >= 2 P windows
+    degrees = () if library is not None else ((1, 2) if kind == "history" else (1, 2, 3))
+    libs = [lib0] if not degrees else [_lib.Polynomial(g) for g in degrees]
+    pool, seen = [base], {repr((base["lags"], base["library"], base["optimizer"]))}
+    for L in lag_axis:
+        for lib in libs:
+            if 2 * len(lib.terms(L * d + n_u if kind == "history" else d + n_u)) > tr.n - L:
+                continue
+            if optimizer is not None:
+                grid = [None]
+            else:
+                theta, y = _map_rows(kind, xt, ut, L, lib)
+                grid = _grid(theta, y, opt0, 10)
+            for thr in grid:
+                opt = _with_sparsity(opt0, None if thr is None else float(thr), None)
+                c = {"kind": kind, "lags": L if kind == "history" else None,
+                     "library": _params(lib), "optimizer": _params(opt),
+                     "sparsity": _sparsity_param(opt)}
+                k = repr((c["lags"], c["library"], c["optimizer"]))
+                if k not in seen:
+                    seen.add(k)
+                    pool.append(c)
+    if len(pool) > DEFAULT_BUDGET:
+        rest = pool[1:]
+        idx = np.unique(np.round(np.linspace(0, len(rest) - 1, DEFAULT_BUDGET - 1)).astype(int))
+        warn.append(f"pool truncated to {DEFAULT_BUDGET} candidates")
+        pool = [pool[0]] + [rest[i] for i in idx]
+    lmax = max(c["lags"] or 1 for c in pool)
+    hz = tuple(h for h in hz_all if h <= va.n - lmax) or (va.n - lmax,)
+    if hz != hz_all:
+        warn.append(f"horizons {list(hz_all)} reduced to {list(hz)} by the validation length")
+    settings["horizons_used"] = list(hz)
+    sx = np.std(xt, axis=0)
+    sx = np.maximum(sx, 1e-6 * np.max(sx) + 1e-12)
+    bound = 1e3 * max(float(np.max(np.abs(xt))), 1e-12)
+    hmax = max(hz)
+    table, n_fits = [], 0
+    for i, c in enumerate(pool):
+        row = {"index": i, "sparsity": c.get("sparsity"), "derivative": float("nan"),
+               "stability": float("nan"), "aic": float("nan"), "bic": float("nan"),
+               "ic_applicable": False}
+        try:
+            m = _map_model(kind, c)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                m.fit(xt, **({} if kind == "discrete" else {"dt": dt}), u=ut, **fit_kw)
+            n_fits += 1
+            L = c["lags"] or 1
+            org = np.arange(L - 1, va.n - hmax)
+            org = org[np.unique(np.round(np.linspace(0, org.size - 1, min(20, org.size)))
+                                .astype(int))]
+            win = np.stack([xv[o - L + 1:o + 1] for o in org]) if kind == "history" \
+                else xv[org]
+            uf = None if uv is None else np.stack([uv[o:o + hmax] for o in org])
+            with warnings.catch_warnings(), np.errstate(all="ignore"):
+                warnings.simplefilter("ignore")
+                out = m.forecast(win, steps=hmax, u=uf)
+            paths = out.states
+            truth = np.stack([xv[o + 1:o + hmax + 1] for o in org])
+            bad = _bad_rows(paths, bound)
+            with np.errstate(all="ignore"):
+                se = np.mean(((paths - truth) / sx) ** 2, axis=2)
+            se = np.where(bad, MAX_ERROR ** 2, se)
+            cs = np.cumsum(se, axis=1)
+            by_h = []
+            for hzz in hz:
+                e = np.sqrt(cs[:, hzz - 1] / hzz)
+                by_h.append(float(np.mean(np.where(bad[:, hzz - 1], MAX_ERROR,
+                                                   np.minimum(e, MAX_ERROR)))))
+            row.update({"n_terms": int(m.complexity), "rollout": float(np.mean(by_h)),
+                        "rollout_units": [float(np.mean(by_h))], "rollout_by_horizon": by_h,
+                        "one_step": float(np.mean(np.minimum(se[:, 0], MAX_ERROR ** 2))),
+                        "rollout_failures": int(np.sum(bad[:, -1])),
+                        "rollout_members": int(org.size)})
+        except Exception as exc:                                      # noqa: BLE001
+            row.update({"failed": f"{type(exc).__name__}: {exc}", "n_terms": None,
+                        "rollout": float("inf"), "rollout_units": []})
+        table.append(row)
+    chosen, info = select(table, "rollout")
+    if chosen is None:
+        warn.append("no candidate could be scored: base configuration kept")
+        chosen = 0
+    return finish(_map_model(kind, pool[chosen]), pool, table, chosen, info, n_fits, False, "")

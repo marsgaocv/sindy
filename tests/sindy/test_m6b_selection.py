@@ -398,3 +398,76 @@ def test_criteria_compare_on_one_pool():
     assert any(x["pareto"] for x in r.table)
     for x in r.table:                         # AIC/BIC: a number exactly when applicable
         assert (x["aic"] == x["aic"]) == bool(x["ic_applicable"])
+
+
+# ------------------------------------------------------------------ context hook (PR-10)
+def ctx(kind, c, u=None, **kw):
+    args = dict(kind=kind, dt=None if kind == "discrete" else DT, u=u,
+                lags=4 if kind == "history" else None, library=None, optimizer=None,
+                differentiation=None, fit_kw={})
+    args.update(kw)
+    return sel.tune_context(c, **args)
+
+
+@cap("PR-10", "PR-15")
+@pytest.mark.parametrize("kind", ["state", "history", "discrete"])
+def test_context_hook_selects_inside_the_context_and_refits_on_all_of_it(kind):
+    c = noisy(VDP[:600], 0.01)
+    m, rep, msg = ctx(kind, c)
+    assert msg == "" and not rep.fallback and rep.objective == "forecasting"
+    (va,), = rep.split["folds"][0]["valid"]
+    assert va["stop"] == 600 and rep.refit["data"].startswith(("whole context", "all non-test"))
+    t = rep.table
+    assert t[rep.chosen]["rollout"] <= (1 + sel.TOLERANCE) * t[0]["rollout"] + 1e-12
+    json.dumps(rep.as_dict())
+    # the returned model is the chosen configuration refitted on the whole context
+    cfg = rep.pool[rep.chosen]
+    if kind == "state":
+        ref = sindy.SINDy(sel._build(cfg, "library"), sel._build(cfg, "optimizer"),
+                          sel._build(cfg, "differentiation")).fit(c, dt=DT)
+    elif kind == "history":
+        ref = sindy.HistoryModel(cfg["lags"], sel._build(cfg, "library"),
+                                 sel._build(cfg, "optimizer")).fit(c, dt=DT)
+    else:
+        ref = sindy.DiscreteSINDy(sel._build(cfg, "library"), sel._build(cfg, "optimizer")).fit(c)
+    np.testing.assert_array_equal(m.coefficients, ref.coefficients)
+
+
+@cap("PR-10", "PR-15")
+@pytest.mark.parametrize("kind", ["state", "history", "discrete"])
+def test_context_hook_short_context_falls_back_to_frozen_defaults(kind):
+    c = VDP[:30]
+    m, rep, msg = ctx(kind, c)
+    assert msg.startswith("frozen-default fallback") and rep.fallback
+    if kind == "state":
+        ref = sindy.SINDy().fit(c, dt=DT)
+    elif kind == "history":
+        ref = sindy.HistoryModel(4).fit(c, dt=DT)
+    else:
+        ref = sindy.DiscreteSINDy().fit(c)
+    np.testing.assert_array_equal(m.coefficients, ref.coefficients)
+
+
+@cap("PR-10", "PR-15")
+def test_context_hook_user_components_fix_their_axes_and_controls():
+    lib, opt = sindy.Polynomial(3), sindy.STLSQ(threshold=0.2)
+    _, rep, _ = ctx("state", VDP[:600], library=lib, optimizer=opt,
+                    differentiation=sindy.FiniteDifference())
+    assert len(rep.pool) == 1 and rep.chosen == 0
+    _, rep, _ = ctx("history", VDP[:600], library=lib)
+    assert all(p["library"] == lib.params() for p in rep.pool) and len(rep.pool) > 1
+
+
+@cap("PR-10", "PR-13", "PR-15")
+@pytest.mark.slow
+def test_context_hook_with_controls_end_to_end():
+    t = DT * np.arange(800)
+    u = np.sin(2 * t)[:, None]
+    x = solve_ivp(lambda s, z: [z[1], -z[0] - 0.2 * z[1] + np.sin(2 * s)], (0, t[-1]), [1, 0],
+                  t_eval=t, rtol=1e-11, atol=1e-11).y.T
+    for kind in ("state", "history"):
+        m, rep, msg = ctx(kind, x, u=u)
+        assert msg == "" and m.n_controls == 1
+    p = sindy.forecast(x, horizon=16, dt=DT, u=u, u_future=np.sin(2 * (t[-1] + DT * np.arange(
+        1, 17)))[:, None], tune=True, kind="history")
+    assert p.tuned and not p.fallback and p.selection.chosen is not None and p.status.ok
