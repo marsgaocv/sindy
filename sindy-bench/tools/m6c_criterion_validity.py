@@ -37,4 +37,7 @@ for f in sorted((run / "cases").glob("*.json")):
             acc[cell][f"{crit}~(-F1)"].append(spearmanr(v[ok], -f1[ok])[0])
 out = {cell: {k: {"median_rho": float(np.median(v)), "n": len(v)} for k, v in d.items()}
        for cell, d in sorted(acc.items())}
+out = {"_label": "EXPLORATORY / POST HOC (not preregistered): Spearman rank agreement between "
+        "validation criteria and test outcomes across pool candidates, per case, median per "
+        "cell; rollout, derivative and one-step criteria only. Run: " + run.name, **out}
 print(json.dumps(out, indent=1))

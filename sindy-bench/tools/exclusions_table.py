@@ -71,6 +71,44 @@ EXTRA = [
     ("—", "batched M5 STLSQ kernel", "not promoted", "no class passes P2 in the replication "
      "(end-to-end 0.69-1.65x at B >= 128)", "the per-trajectory path", "D-0022, D-0024 (3), D-0026"),
     ("—", "Torch backend", "deferred", "user decision", "NumPy/SciPy float64 core", "D-0026"),
+    # ---- M6 (forecasting and selection; review M6-R7)
+    ("PR-15 with fields", "`tune=True` with PDE fields (`grid=`) or weak libraries",
+     "unsupported combination", "the pool, criteria and splits are defined for ODE trajectories",
+     "`NotImplementedError`; choose PDE settings explicitly", "docs/guide/selection.md §8"),
+    ("PR-15", "`tune=True` with `mode` other than \"shared\", `sample_weight=` or `x_dot=`",
+     "unsupported combination", "not defined for per-trajectory models, weights or given "
+     "derivatives", "`NotImplementedError`", "docs/guide/selection.md §8"),
+    ("PR-15 (discrete)", "`sindy.fit(tune=True)` for DiscreteSINDy", "unsupported combination",
+     "`sindy.fit` tunes continuous-time SINDy only", "`sindy.forecast(kind=\"discrete\", "
+     "tune=True)` / `sindy.select.tune_context(kind=\"discrete\")`", "docs/guide/selection.md §8"),
+    ("PR-15 (history length)", "history length `lags=` as a pool axis of `sindy.fit(tune=True)`",
+     "unsupported combination", "history length belongs to delay models, not to SINDy state "
+     "models", "`sindy.forecast(kind=\"history\", tune=True)` or "
+     "`sindy.select.tune_context(kind=\"history\", lags=None)` (L in 1, 2, 4, 8)",
+     "review M6-R3; docs/guide/selection.md"),
+    ("PR-15 (budget)", "a wall-time budget (\"a timeout counts as consumed budget\", plan §B)",
+     "deferred", "the budget counts candidate fits only; bootstrap stability refits are extra",
+     "`budget=`, `n_bootstrap=0`", "docs/guide/selection.md §2; M6 deviation (D-0027)"),
+    ("PR-15 (criterion)", "rollout criterion with the model's adaptive integrator",
+     "convention difference", "validation rollouts use vectorized fixed-step RK4 on the sample "
+     "grid (fast, batched); `forecast()` defaults to LSODA", "—", "docs/guide/selection.md §3"),
+    ("PR-11", "`DirectForecaster` with controls; equal-budget comparison with recursive rollout",
+     "deferred", "experimental feature; the M6c pilot ran it with frozen defaults only",
+     "`HistoryModel` with `u=`", "docs/guide/forecasting.md; review M6-R10; D-0027"),
+    ("PR-09, PR-10 (irregular)", "delay-coordinate (history) and context forecasting on "
+     "irregular time grids", "unsupported combination", "delay windows need a regular grid",
+     "`ValueError`; state path with `sindy.fit(t=...)` and `forecast(t=...)`",
+     "docs/guide/forecasting.md"),
+    ("PR-17 (M6 models)", "`sindy.save` of HistoryModel, DirectForecaster, baselines, and of "
+     "`model.selection`", "deferred", "not serialized yet", "refit from the recorded "
+     "configuration (`model.selection.chosen_config`)", "docs/guide/forecasting.md"),
+    ("PR-26", "DMD and reservoir-computing forecast baselines", "deferred",
+     "M6 provides persistence and linear AR; others belong to the benchmark (M7+)",
+     "`sindy.baselines.Persistence`, `LinearAR`", "docs/plans/M6.md"),
+    ("OPT-27..29 (predict)", "compat `WrappedOptimizer.predict` through the inner regressor",
+     "convention difference", "upstream predicts before unbiasing, with intercept, in normalized "
+     "coordinates (inconsistent with its own coefficients); compat predicts with the final "
+     "coefficients", "—", "review M6-R12; research/upstream/probes/m6_review/"),
 ]
 
 

@@ -198,3 +198,21 @@ Noise is 0, 1 % or 5 %. That gives (4 + 2) × 3 noise levels × 10 seeds = **180
    charged the cap. Before this change, an isolated non-finite step was charged only
    pointwise. The scoring unit test `tests/bench/test_m6c_scoring.py` found this; the package
    already sets every later step of a failed rollout to NaN.
+
+## Addendum A (after the run, from the independent review M6-R9; no effect on results)
+
+The prose of §2 understated what the adapter process *can read*.
+
+- **What `query.npz` holds.** Besides `obs_forecast`, it holds the clean `x_query` (the
+  derivative-query test trajectories) and `x0` (the clean initial states of the forecast set).
+  The evaluator writes both for every ODE protocol (`evaluate.prepare`).
+- **Other reachable information.** The adapter also has the `sindy-bench` sources on its path,
+  and the case seed in its input file.
+- **What the adapter actually reads.** The reviewer grepped `sindy-bench/adapters/m6c_pilot.py`,
+  and the lead confirmed it. The adapter reads only `x_train`, `x_valid` and `t` from `fit.npz`,
+  and `obs_forecast` from `query.npz`. Forecast windows end at their origin, and contexts end at
+  Tc. Selection (SD, SF, HT) sees only the training and validation trajectories. No clean or
+  future data entered any fit or selection.
+- **Status of v1.** The yaml stays frozen and v1 results are unchanged.
+- **For future protocols.** When `observed_test` is set, the evaluator should not also write
+  `x_query`/`x0` (or should drop them). This is recorded as an M7 freeze item.

@@ -752,7 +752,15 @@ class WrappedOptimizer(_Opt):
     (support |coef| > 1e-14, unbias = least squares on the support). An object without a
     callable fit or predict raises InvalidParameterError at fit time (upstream validates in
     MultiOutputRegressor.fit); one without coef_ raises AttributeError. A raw regressor (not
-    wrapped) passed to SINDy is fitted once on (Θ, Y) and read through coef_, as upstream."""
+    wrapped) passed to SINDy is fitted once on (Θ, Y) and read through coef_, as upstream.
+    Known convention difference (M6 review M6-R12, docs/EXCLUSIONS.md):
+    * Coefficients match PySINDy 2.1.0 to ≤ 5e-12.
+    * Predictions here are Θ·coef with the final (unbiased, de-normalized) coefficients.
+    * Upstream WrappedOptimizer.predict calls the inner regressor instead: before unbiasing,
+      with its intercept, in normalized coordinates. Upstream predictions can therefore differ
+      from its own coefficients (e.g. SR3 0.29, ElasticNet 7.6, and normalized Ridge at the
+      scale of the data).
+    * This is treated as an upstream defect, not emulated."""
 
     def __init__(self, optimizer, normalize_columns=False, unbias=True):
         self._store(locals())

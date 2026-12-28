@@ -1,16 +1,16 @@
 # Intentional exclusions
 
 Every capability or combination that the native package deliberately does not provide, with
-the reason, what to use instead, and the evidence. Status: M6 (stream M6d), 2026-12-27.
+the reason, what to use instead, and the evidence. Status: M6, 2026-12-28 (M6 forecasting and selection rows added after review M6-R7).
 
-How the table is built: `python sindy-bench/tools/exclusions_table.py --replay results/replay/20261227-223646`. The first
+How the table is built: `python sindy-bench/tools/exclusions_table.py --replay results/replay/20261227-231814`. The first
 69 rows are the FEATURE_MATRIX.md rows with disposition `benchmark-adapter-only`,
 `omit-with-reason` or `deferred`; their capability text and rationale are copied verbatim from
 the matrix, which stays the authoritative source (it is rendered from
 `research/upstream/capability_rows.jsonl`). The remaining rows are documented unsupported
 combinations and convention differences that have no matrix row of their own; each cites its
 source. "replay: n excluded" is the number of upstream v2.1.0 tests classified `intentional
-exclusion` under that capability in replay `results/replay/20261227-223646` (a test linked to
+exclusion` under that capability in replay `results/replay/20261227-231814` (a test linked to
 several excluded capabilities counts under each).
 
 Dispositions: `benchmark-adapter-only` = available for comparison through the pinned PySINDy
@@ -101,7 +101,7 @@ Decision key (FEATURE_MATRIX §17 recommendations, adopted by D-0014 unless note
 | INT-12 | v1 API removed in v2 but used by 7 in-repo notebooks: `SINDy(feature_names=, t_default=1, … | omit-with-reason | The compatibility target is v2.1.0. v1 arguments raise actionable migration errors (e.g. `threshold`→`reg_weight_lam`; Q-03). | as stated in the reason | FEATURE_MATRIX; Q-03 |
 | INT-14 | sklearn-inherited estimator API surface: metadata routing `get_metadata_routing`, `set_fit_request`, … | deferred | Exhaustive estimator compatibility is Deferred (MASTER_PLAN §6.3). Feature names are covered natively by LIB rows; routing/output-container hooks have no SINDy semantics. Added FM-v1.2 from ACCOUNTING.md unmapped-symbol finding. | actionable error; revisit when a registered workload needs it | FEATURE_MATRIX; Q-04 |
 | PRT-04 | Plotting: no library plotting API; examples use matplotlib/seaborn | omit-with-reason | No upstream capability to port. Figures belong to docs and SINDy-Bench reports. | as stated in the reason | FEATURE_MATRIX |
-| PDE-01, PDE-08 with LIB-05 | PDE or weak library inside a composite library (GeneralizedLibrary, +, *, Concat, Tensored) and in DiscreteSINDy | unsupported combination | the native field path takes a single PDE library; a composite field library is a new design (strong and weak terms on one grid), not a thin mapping | one `PDELibrary`/`WeakPDELibrary` with `function_library=` for the pointwise terms | docs/pde.md; replay 20261227-223646: 3 failures, category (b) |
+| PDE-01, PDE-08 with LIB-05 | PDE or weak library inside a composite library (GeneralizedLibrary, +, *, Concat, Tensored) and in DiscreteSINDy | unsupported combination | the native field path takes a single PDE library; a composite field library is a new design (strong and weak terms on one grid), not a thin mapping | one `PDELibrary`/`WeakPDELibrary` with `function_library=` for the pointwise terms | docs/pde.md; replay 20261227-231814: 3 failures, category (b) |
 | — | forecasting a PDE model (`forecast`, `rhs`, `rollout_error`; method of lines) | unsupported combination | not implemented; field-derivative predictions only | `NotImplementedError` | docs/pde.md |
 | PR-17 (fields) | `sindy.save` of a model fitted on fields | unsupported combination | not implemented for field models | `NotImplementedError` | docs/pde.md |
 | LIB-17 (fields) | controls (`u=`, compat `ParameterizedLibrary`) with fields | unsupported combination | not implemented for fields | `NotImplementedError` | docs/pde.md; FEATURE_MATRIX status note (M5) |
@@ -110,16 +110,27 @@ Decision key (FEATURE_MATRIX §17 recommendations, adopted by D-0014 unless note
 | — | weak windows wrapping around a periodic boundary | unsupported combination | windows stay inside the grid | no error (documented) | docs/pde.md |
 | IMP-04, IMP-05 | implicit PDE terms (temporal derivatives in the library) | unsupported combination | follows the SINDy-PI decision | PySINDy reference adapter `sindy-bench/adapters/pysindy_ref.py` (sindy-ref env) | docs/pde.md; D-0020 |
 | PR-02 with SR3/Lasso | `mode="shared_support"` with an optimizer without `fit_group` | unsupported combination | the optimizer has no group fit (`fit_group`) | `NotImplementedError` | docs/pde.md |
-| DAT-03 | a Python list of sample times for one trajectory | convention difference | accepted as an array of times (upstream raises, CA-5.8) | — | compat docstring; replay 20261227-223646: 4 failures, category (c) |
+| DAT-03 | a Python list of sample times for one trajectory | convention difference | accepted as an array of times (upstream raises, CA-5.8) | — | compat docstring; replay 20261227-231814: 4 failures, category (c) |
 | OPT-02 | `max_iter = 0` assigned after construction | convention difference | rejected with ValueError (upstream validates only in the constructor, OP-B-7) | — | compat docstring; replay: 3 failures, category (c) |
 | DIF-13 | Savitzky-Golay windows with fewer than order + 1 points | convention difference | refused (upstream fits an underdetermined local polynomial; M4 CI-6) | widen left/right | compat docstring; replay: 2 failures, category (c) |
 | UTL-05 | upstream private helpers used by tests (`PolynomialLibrary._combinations`, `optimizers.base._normalize_features`) | convention difference | private upstream internals are not reproduced | native behaviour tested in tests/sindy | replay: 3 failures, category (d) |
 | — | batched M5 STLSQ kernel | not promoted | no class passes P2 in the replication (end-to-end 0.69-1.65x at B >= 128) | the per-trajectory path | D-0022, D-0024 (3), D-0026 |
 | — | Torch backend | deferred | user decision | NumPy/SciPy float64 core | D-0026 |
+| PR-15 with fields | `tune=True` with PDE fields (`grid=`) or weak libraries | unsupported combination | the pool, criteria and splits are defined for ODE trajectories | `NotImplementedError`; choose PDE settings explicitly | docs/guide/selection.md §8 |
+| PR-15 | `tune=True` with `mode` other than "shared", `sample_weight=` or `x_dot=` | unsupported combination | not defined for per-trajectory models, weights or given derivatives | `NotImplementedError` | docs/guide/selection.md §8 |
+| PR-15 (discrete) | `sindy.fit(tune=True)` for DiscreteSINDy | unsupported combination | `sindy.fit` tunes continuous-time SINDy only | `sindy.forecast(kind="discrete", tune=True)` / `sindy.select.tune_context(kind="discrete")` | docs/guide/selection.md §8 |
+| PR-15 (history length) | history length `lags=` as a pool axis of `sindy.fit(tune=True)` | unsupported combination | history length belongs to delay models, not to SINDy state models | `sindy.forecast(kind="history", tune=True)` or `sindy.select.tune_context(kind="history", lags=None)` (L in 1, 2, 4, 8) | review M6-R3; docs/guide/selection.md |
+| PR-15 (budget) | a wall-time budget ("a timeout counts as consumed budget", plan §B) | deferred | the budget counts candidate fits only; bootstrap stability refits are extra | `budget=`, `n_bootstrap=0` | docs/guide/selection.md §2; M6 deviation (D-0027) |
+| PR-15 (criterion) | rollout criterion with the model's adaptive integrator | convention difference | validation rollouts use vectorized fixed-step RK4 on the sample grid (fast, batched); `forecast()` defaults to LSODA | — | docs/guide/selection.md §3 |
+| PR-11 | `DirectForecaster` with controls; equal-budget comparison with recursive rollout | deferred | experimental feature; the M6c pilot ran it with frozen defaults only | `HistoryModel` with `u=` | docs/guide/forecasting.md; review M6-R10; D-0027 |
+| PR-09, PR-10 (irregular) | delay-coordinate (history) and context forecasting on irregular time grids | unsupported combination | delay windows need a regular grid | `ValueError`; state path with `sindy.fit(t=...)` and `forecast(t=...)` | docs/guide/forecasting.md |
+| PR-17 (M6 models) | `sindy.save` of HistoryModel, DirectForecaster, baselines, and of `model.selection` | deferred | not serialized yet | refit from the recorded configuration (`model.selection.chosen_config`) | docs/guide/forecasting.md |
+| PR-26 | DMD and reservoir-computing forecast baselines | deferred | M6 provides persistence and linear AR; others belong to the benchmark (M7+) | `sindy.baselines.Persistence`, `LinearAR` | docs/plans/M6.md |
+| OPT-27..29 (predict) | compat `WrappedOptimizer.predict` through the inner regressor | convention difference | upstream predicts before unbiasing, with intercept, in normalized coordinates (inconsistent with its own coefficients); compat predicts with the final coefficients | — | review M6-R12; research/upstream/probes/m6_review/ |
 
 Compatibility layer notes: `sindy.compat.pysindy` reproduces several excluded upstream
 behaviours for parity (for example `GeneralizedLibrary`, `IdentityLibrary`, `odeint`, the
 `WrappedOptimizer` paths of OPT-27/OPT-29, `GridSearchCV` over SINDy); those are `compat-shim`
 rows in FEATURE_MATRIX and are not exclusions of the compatibility layer. The remaining replay
-failures (15 in 20261227-223646) are the PDE composite-library gap and the convention
+failures (15 in 20261227-231814) are the PDE composite-library gap and the convention
 differences listed above.
