@@ -596,20 +596,23 @@ class SR3(_Config):
             state = "failed"            # M5-R3: projected output must satisfy the constraints
             msg += (f"; FAILED: projected coefficients violate the constraints (max residual "
                     f"{res:.3g}); C is nearly rank-deficient or inconsistent in floating point")
-        elif res is not None and self.project_output:
-            # reference: the minimum-norm least-squares solution of Θξ ≈ y (numerical rank of
-            # Θ), which scales with the data like Ξ and does not depend on ν (review M6-R5: the
-            # ridge solve (ΘᵀΘ + I/ν)⁻¹Θᵀy shrank to 0 when ΘᵀΘ << 1/ν)
+        elif res is not None and self.project_output and cons[4] > _COND_WARN:
+            # R2-3 / M6-R5 / M6.5c (re-review n-11, n-12): nearly dependent rows. Any Ξ with
+            # C·vec(Ξ) = d has, along the almost null directions of C, the component
+            # Σ_weak u_iᵀd/σ_i (a lower bound set by the constraints alone, `forced`). It is
+            # compared with the scale S of everything else: the minimum-norm least-squares
+            # fit of Θξ ≈ y (numerical rank of Θ; independent of ν and of the units; M6-R5) plus
+            # the part of C⁺d along the well-conditioned directions.
             kr = full_rank
             ref = v[:, :kr] @ ((u[:, :kr].T @ y) / s[:kr, None])
-            amp = _amplification(coef if norms is None else coef * norms[:, None], ref)
-            if cons[4] > _COND_WARN and amp > _COND_WARN:
-                state = "failed"        # R2-3: blown up along a nearly dependent direction
-                msg += (f"; FAILED: the constraints are nearly dependent (cond {cons[4]:.3g}) "
-                        f"and force coefficients {amp:.3g}x larger than the unconstrained "
-                        "least-squares fit; "
-                        "they are not determined in floating point (max residual "
-                        f"{res:.3g})")
+            cs_coef = coef if norms is None else coef * norms[:, None]
+            forced, strong = _forced_split(cons[3], self.constraint_rhs)
+            scale = float(np.linalg.norm(ref)) + strong
+            fail = _blown_up(forced, scale, float(np.linalg.norm(cs_coef)),
+                             float(np.linalg.norm(y - xs @ cs_coef)), float(np.linalg.norm(y)))
+            if fail:
+                state = "failed"
+                msg += _blown_up_message(cons[4], forced, scale, fail, res)
         status = SolverStatus(state, it, msg, rank, ncol, conds, (),
                               None if norms is None else tuple(map(float, norms)), tuple(obj),
                               constraint_residual=res)
@@ -643,10 +646,50 @@ _COND_WARN = 1.0 / np.sqrt(np.finfo(np.float64).eps)    # constraint rows: warn 
 _CONS_TOL = 1e-8                                         # projected-output residual, relative
 
 
-def _amplification(coef, ref) -> float:
-    """||Ξ|| / ||Ξ_ref|| (Frobenius, solve units); inf when the reference is zero and Ξ is not."""
-    a, b = float(np.linalg.norm(coef)), float(np.linalg.norm(ref))
-    return a / b if b > 0 else (np.inf if a > 0 else 0.0)
+def _forced_split(cs, d):
+    """(forced, strong): norms of the minimum-norm solution C⁺d of the constraints alone (rows
+    normalized, as _row_basis) along the nearly dependent directions of C (σ_i < σ_max·√eps)
+    and along the others. Every Ξ satisfying the constraints has a component at least `forced`
+    along the first set (‖V_wᵀξ‖ = ‖Σ_w⁻¹U_wᵀd‖)."""
+    rn = np.linalg.norm(cs, axis=1)
+    rn = np.where(rn > 0, rn, 1.0)
+    u, s, _ = np.linalg.svd(cs / rn[:, None], full_matrices=False)
+    keep = s > _EPS * max(cs.shape) * (s[0] if s.size else 0.0)
+    comp = (u[:, keep].T @ (np.asarray(d) / rn)) / s[keep]
+    weak = s[keep] * _COND_WARN < s[0]
+    return float(np.linalg.norm(comp[weak])), float(np.linalg.norm(comp[~weak]))
+
+
+def _blown_up(forced, scale, coef_norm, misfit, y_norm):
+    """M6.5c rule for nearly dependent constraint rows (cond > 1/√eps; see fit()). Returns
+    "" (not blown up), "magnitude" or "misfit". The constraint-forced component must exceed the
+    scale S of the least-squares fit and of the well-conditioned constraints (forced > S), and
+    either the returned ‖Ξ‖ exceeds S/√eps (R2-3, unchanged) or the fit is worse than Ξ = 0
+    (‖Y - ΘΞ‖ > ‖Y‖; re-review n-12: blow-ups of 1e2..1e7 below S/√eps passed as converged).
+    Consistent nearly dependent rows give forced ≤ the weak part of the consistent solution, so
+    they are not flagged when that solution fits the data (re-review n-11: y ≡ 0 with
+    consistent rows was flagged as 'inf x larger')."""
+    if not forced > scale:
+        return ""
+    if coef_norm > scale * _COND_WARN:
+        return "magnitude"
+    if misfit > y_norm:
+        return "misfit"
+    return ""
+
+
+def _blown_up_message(cond, forced, scale, how, res):
+    rel = (f"{forced / scale:.3g}x the scale of the least-squares fit plus the well-conditioned "
+           "constraints" if scale > 0 else
+           "while the least-squares fit and the well-conditioned constraints are zero")
+    why = ("the returned coefficients are more than 1/sqrt(eps) times that scale"
+           if how == "magnitude" else
+           "the constrained fit is worse than Xi = 0 (||y - Theta Xi|| > ||y||)")
+    return (f"; FAILED: the constraints are nearly dependent (cond {cond:.3g}) and force "
+            f"coefficients of norm {forced:.3g} along their nearly dependent directions "
+            f"({rel}); {why}. A relative change of 1/cond in C would remove or contradict "
+            "these directions: drop near-duplicate rows or check constraint_rhs "
+            f"(max residual {res:.3g})")
 
 
 def _row_violation(cs, d, x, kkt_cond: float) -> bool:
@@ -657,8 +700,9 @@ def _row_violation(cs, d, x, kkt_cond: float) -> bool:
     not depend on row scaling or on the units of the data (second re-review R2-3: the earlier
     absolute ||C_i|| term hid violations when Ξ and d were small). A solution blown up along a
     nearly dependent direction can pass it (it is backward stable); fit() reports that case
-    separately (row cond > 1/√eps and ||Ξ|| > 1/√eps times the minimum-norm least-squares
-    solution of Θξ ≈ y, which depends on neither the units nor ν; review M6-R5)."""
+    separately (_blown_up: row cond > 1/√eps, the constraint-forced component along the nearly
+    dependent directions larger than the least-squares fit plus the well-conditioned
+    constraints, and ‖Ξ‖ beyond 1/√eps times that scale or a fit worse than Ξ = 0; M6.5c)."""
     x = np.asarray(x).ravel()
     lhs = cs @ x
     scale = _CONS_TOL * (np.abs(d) + np.abs(cs) @ np.abs(x)) \
@@ -752,8 +796,10 @@ class ConstrainedSR3(SR3):
     constraints. status.constraint_residual is max |C·vec(Ξ) - d| of the returned coefficients.
     status.state is "failed" when the projected output violates a row beyond round-off
     (_row_violation, independent of the units of Ξ and of row scaling) or when nearly dependent
-    rows force coefficients more than 1/√eps times the minimum-norm least-squares solution
-    of Θξ ≈ y (R2-3, M6-R5).
+    rows (cond > 1/√eps) force a blow-up (_blown_up; R2-3, M6-R5, M6.5c): the minimum-norm
+    component that the constraints force along their nearly dependent directions exceeds the
+    scale S = ‖minimum-norm least-squares fit of Θξ ≈ y‖ + ‖well-conditioned part of C⁺d‖,
+    and either ‖Ξ‖ > S/√eps or the constrained fit is worse than Ξ = 0.
     Inequality constraints (OPT-18) are not native: see `inequality_constraints`."""
     constraint_lhs: np.ndarray | None = field(default=None, compare=False)
     constraint_rhs: np.ndarray | None = field(default=None, compare=False)
