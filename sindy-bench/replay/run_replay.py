@@ -48,9 +48,11 @@ OUTCOMES = ("unchanged pass", "adapted pass", "failure", "intentional exclusion"
 # one of the two sets (checked in load_inventory).
 M5_MERGED = {  # M5b PDE capabilities, merged at fdbe12a4
     "DAT-09", "DAT-10", "DIF-08", "DIF-10", "PDE-01", "PDE-02", "PDE-03", "PDE-04", "PDE-06",
-    "PDE-07", "PDE-08", "PDE-09", "PDE-11", "PDE-M1", "PDE-M2", "PDE-M4"}
-M5_NOT_MERGED = {  # M5c variants (optimizers, ensembles, parameterized library, utilities)
-    "OPT-10", "OPT-13", "OPT-17", "ENS-01", "ENS-02", "ENS-03", "LIB-17", "UTL-11", "PR-29"}
+    "PDE-07", "PDE-08", "PDE-09", "PDE-11", "PDE-M1", "PDE-M2", "PDE-M4",
+    # M5c variants, merged at 74a147c7 (compat wrappers in sindy.compat.pysindy)
+    "OPT-10", "OPT-13", "OPT-17", "ENS-01", "ENS-02", "ENS-03", "LIB-17", "UTL-11"}
+M5_NOT_MERGED = {  # plan-only row with no upstream test; not part of the M5c compat flip
+    "PR-29"}
 MERGED_M5 = "native-M5 (merged)"
 PENDING = {"native-M5", "native-M6"}
 EXCLUDED = {"benchmark-adapter-only", "deferred", "omit-with-reason"}
@@ -67,8 +69,9 @@ BREAKS = {
                    'coef = 1.01 * np.array(coef, dtype=np.float64)'),
     "fd-scale": ("differentiation.py", "return finite_difference(x, dt, self.order, self.d, self.boundary)",
                  "return 1.01 * finite_difference(x, dt, self.order, self.d, self.boundary)"),
-    "stlsq-threshold-x2": ("optimizers.py", "(np.abs(raws[k] / units[k]) >= cfg.threshold)",
-                           "(np.abs(raws[k] / units[k]) >= 2 * cfg.threshold)"),
+    # (M5c rewrote the line for sparse_ind; same single-problem threshold test)
+    "stlsq-threshold-x2": ("optimizers.py", "big = np.abs(raws[k] / units[k]) >= cfg.threshold",
+                           "big = np.abs(raws[k] / units[k]) >= 2 * cfg.threshold"),
     # M5: spatial derivatives x1.01 in sindy.pde.derivative_along. pde-dx-scale: finite
     # differences on non-periodic axes (PDE libraries; compat FiniteDifference along an array
     # axis is not affected, it uses the time-axis kernel that fd-scale breaks);
@@ -167,9 +170,9 @@ def run_suite(src: Path, out: Path, files, jobs: int, label: str, extra_env=None
 def load_inventory():
     tests = [json.loads(l) for l in open(INV / "tests.jsonl")]
     val = {}
-    # M3 validation, then the M4 and M5 corrections (test_link_validation_m4/m5.jsonl) on top
+    # M3 validation, then the M4, M5 (PDE) and M5c (variants) corrections on top
     for name in ("test_link_validation_m3.jsonl", "test_link_validation_m4.jsonl",
-                 "test_link_validation_m5.jsonl"):
+                 "test_link_validation_m5.jsonl", "test_link_validation_m5c.jsonl"):
         p = INV / name
         if p.exists():
             for l in open(p):

@@ -93,7 +93,7 @@ def test_verbose_warns_instead_of_silently_ignoring():
 
 
 @cap("PR-27")
-@pytest.mark.parametrize("name,capid", [("SSR", "OPT-23"), ("EnsembleOptimizer", "ENS-01"),
+@pytest.mark.parametrize("name,capid", [("SSR", "OPT-23"), ("TrappingSR3", "OPT-20"),
                                         ("SINDyPI", "IMP-02"), ("AxesArray", "UTL-01")])
 def test_unavailable_upstream_names_name_their_capability(name, capid):
     with pytest.raises(NotImplementedError, match=capid):

@@ -1,10 +1,14 @@
-# Replay reconciliation, M4 -> M5 (PDE compatibility)
+# Replay reconciliation, M4 -> M5 (PDE compatibility, then the M5c variants)
 
 Test accounting for the M5 PDE compatibility work, 2026-12-27. Machine-readable records:
 `replay_reconciliation_m5.jsonl` (one object per test: every outcome change, every remaining
 `failure` and `pending implementation`, every link change). Link validation:
 `test_link_validation_m5.jsonl` and `link_validation_m5.py` (the manual verdicts and the
 precision/recall computation).
+
+The document has two stages. Sections 1-6 are the M5-PDE stage (M4 -> M5 PDE compat). Sections
+7-12 are stage M5c (M5-PDE -> the M5c variant wrappers and the M5c flip). After stage M5c no
+upstream test is pending implementation; section 8 has the final accounting.
 
 ## Runs
 
@@ -334,3 +338,302 @@ These are the M5 additions:
   - grid times used for the target.
 - Weak `predict` and `score` are pointwise strong-form, not weak rows.
 - DAT-10 `predict` keeps the input layout.
+
+## Stage M5c: variant compat wrappers and the M5c flip
+
+Second stage of the M5 reconciliation, 2026-12-27, after the M5c variants merged into `work/m5`
+(74a147c7). The stage-M5c records are appended to `replay_reconciliation_m5.jsonl` with
+`"stage": "M5c"`; the earlier records are kept unchanged and carry `"stage": "M5-PDE"`. Link
+validation: `test_link_validation_m5c.jsonl` and `link_validation_m5c.py`.
+
+### 7. Runs and what changed
+
+- Baseline: `results/replay/20261227-182240` (the M5-PDE replay reproduced on the merged tree;
+  same outcomes as 180708).
+- M5c: `results/replay/20261227-185534` (primary, five negative controls, diagnostic). Re-run
+  `results/replay/20261227-185550` (no controls): identical test by test in replay and raw outcome.
+- `20261227-184749` (with controls) and `20261227-184823` are earlier M5c runs on the same
+  candidate, kept as required. They differ from the official run in one link only:
+  `test_remove_and_decrement` was first linked to UTL-05 alone; the final link keeps OPT-10 as
+  primary (review M1 m-1) and adds UTL-05. Outcomes and control counts are identical.
+- `20261227-184725` is an aborted attempt (empty directory, not tracked by git): the
+  `stlsq-threshold-x2` break pattern no longer matched `optimizers.py` after the M5c rewrite of
+  the STLSQ threshold line, and the runner stops before running anything. The pattern was
+  updated to the new line (same single-problem threshold test).
+- Candidate: `sindy.compat.pysindy` gains thin wrappers over the native M5c API:
+  `ConstrainedSR3`, weighted `SR3` / `ConstrainedSR3`, `STLSQ(sparse_ind)`,
+  `EnsembleOptimizer`, `ParameterizedLibrary` and `reorder_constraints` (compat docstring,
+  section 12). Native numerics are unchanged. Two behaviour fixes come with it: an optimizer's
+  `predict` before `fit` raises NotFittedError, and SINDy / DiscreteSINDy refuse an
+  unsupported `WrappedOptimizer` (they used to fit the native default STLSQ silently).
+- Bridge: `ConstrainedSR3`, `EnsembleOptimizer`, `ParameterizedLibrary` and
+  `reorder_constraints` resolve to compat instead of placeholders.
+- Classification: OPT-10, OPT-13, OPT-17, ENS-01..03, LIB-17 and UTL-11 moved from
+  `M5_NOT_MERGED` to `M5_MERGED` in `run_replay.py`. PR-29 (plan-only, no upstream test) stays
+  in `M5_NOT_MERGED`.
+- Links: 41 M5c link corrections (section 10), in `test_link_validation_m5c.jsonl` (read after
+  the m3/m4/m5 files) and `test_link_overrides.jsonl` (36 new lines, 5 replaced). Inventory
+  regenerated with the existing command: `tests.jsonl`, `capabilities.jsonl`, `ACCOUNTING.md`
+  and `reference.lock.json` changed; `FEATURE_MATRIX.md` did not.
+
+### 8. Accounting: all 671 upstream tests by outcome
+
+| outcome | M4 (131315) | M5-PDE (182240) | M5c (185534) | M5-PDE -> M5c |
+|---|---:|---:|---:|---:|
+| unchanged pass | 213 | 250 | 323 | +73 |
+| adapted pass | 0 | 0 | 0 | +0 |
+| failure | 10 | 12 | 14 | +2 |
+| intentional exclusion | 289 | 289 | 295 | +6 |
+| pending implementation | 120 | 81 | 0 | -81 |
+| missing environment | 17 | 17 | 17 | +0 |
+| upstream failure | 22 | 22 | 22 | +0 |
+| collection error | 0 | 0 | 0 | +0 |
+| total | 671 | 671 | 671 | |
+
+Transitions M5-PDE -> M5c:
+- 70: pending implementation -> unchanged pass
+- 9: pending implementation -> intentional exclusion
+- 5: intentional exclusion -> unchanged pass
+- 2: pending implementation -> failure
+- 2: unchanged pass -> intentional exclusion
+
+No raw outcome changed without an outcome change. No pending implementation remains. The
+two pass -> exclusion transitions are a removed spurious pass (section 9.1, rows marked
+*defect fixed*), not a regression of a mapped capability.
+
+### 9. Per-test reconciliation (stage M5c)
+
+| set | n | result |
+|---|---:|---|
+| outcome changed M5-PDE -> M5c | 88 | 75 fixed; 9 intentional exclusion; 2 defect fixed (spurious pass removed); 1 defect open; 1 deliberate convention (passes: 54 genuine, 17 genuine (smoke), 4 genuine (weak)) |
+| remaining failures in M5c scope | 2 | `test_parameterized_library`: defect open; `test_fit_warn[optimizer2]`: deliberate convention |
+| remaining failures outside M5c scope | 12 | 8 deliberate convention, 2 upstream internals (carried over from M4), 2 composite field libraries (defect open, M5-PDE) |
+| remaining pending | 0 | |
+| link corrected, outcome unchanged | 4 | `test_constrained_sr3_penalty_term[l1-lam0-20]` (missing environment), `test_constrained_sr3_penalty_term[l2-lam2-76]` (missing environment), `test_constrained_sr3_penalty_term[weighted_l1-lam1-14.5]` (missing environment), `test_constrained_sr3_penalty_term[weighted_l2-lam3-42.5]` (missing environment) |
+| spurious passes among the changes | 0 | no changed pass touches a placeholder, stub or compat NotImplementedError |
+
+Pass evidence labels as in section 1. Every ValueError / NotImplementedError pass was checked
+to come from the intended check (message by message).
+
+`needs_review` in REPLAY.md: 11 entries at M5-PDE, 10 at M5c. `test_not_fitted[optimizer0]` and
+`[optimizer4]` left it (they pass now); `test_sr3_enable_trimming[ConstrainedSR3]` joined it
+(an intentional exclusion on OPT-14 that fails with AttributeError, because compat has no
+`enable_trimming`, exactly as `test_sr3_enable_trimming[SR3]`).
+
+#### 9.1 Outcome changes
+
+| # | test | M5-PDE (raw) | M5c 185534 / 185550 (raw) | status | evidence | justification |
+|---|---|---|---|---|---|---|
+| 1 | `test_feature_library.py::test_parameterized_library` | pending implementation (failed) | failure / failure (failed) | defect open |  | ParameterizedLibrary over PDELibrary / WeakPDELibrary on fields with u needs a composite field library (PDE-01 with LIB-17) and controls with fields, neither native (docs/pde.md); same gap as test_generalized_library_pde |
+| 2 | `test_feature_library.py::test_parameterized_library_bad_parameters[params0]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError at construction (num_parameters=0; upstream's message for 0, a None check for the libraries) |
+| 3 | `test_feature_library.py::test_parameterized_library_bad_parameters[params1]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError at construction (num_features=0; upstream's message for 0, a None check for the libraries) |
+| 4 | `test_feature_library.py::test_parameterized_library_bad_parameters[params2]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError at construction (feature_library=None; upstream's message for 0, a None check for the libraries) |
+| 5 | `test_feature_library.py::test_parameterized_library_bad_parameters[params3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError at construction (parameter_library=None; upstream's message for 0, a None check for the libraries) |
+| 6 | `test_optimizers/test_optimizers.py::test_bad_ensemble_params[params0]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended upstream check (no ensembling: 'use another optimizer'; message checked) |
+| 7 | `test_optimizers/test_optimizers.py::test_bad_ensemble_params[params1]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended upstream check (n_models=0; message checked) |
+| 8 | `test_optimizers/test_optimizers.py::test_bad_ensemble_params[params2]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended upstream check (n_subset=0; message checked) |
+| 9 | `test_optimizers/test_optimizers.py::test_bad_ensemble_params[params3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended upstream check (n_candidates_to_drop=0; message checked) |
+| 10 | `test_optimizers/test_optimizers.py::test_constrained_inequality_constraints[params1]` | pending implementation (failed) | intentional exclusion / intentional exclusion (failed) | intentional exclusion |  | inequality constraints need cvxpy (OPT-18, benchmark-adapter-only); the weighted regularizer (OPT-13) is available |
+| 11 | `test_optimizers/test_optimizers.py::test_constrained_inequality_constraints[params3]` | pending implementation (failed) | intentional exclusion / intentional exclusion (failed) | intentional exclusion |  | inequality constraints need cvxpy (OPT-18, benchmark-adapter-only); the weighted regularizer (OPT-13) is available |
+| 12 | `test_optimizers/test_optimizers.py::test_constrained_sr3_prox_functions[L0]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | ConstrainedSR3(regularizer) fits 1-D data without constraints; asserts check_is_fitted only |
+| 13 | `test_optimizers/test_optimizers.py::test_constrained_sr3_prox_functions[l1]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | ConstrainedSR3(regularizer) fits 1-D data without constraints; asserts check_is_fitted only |
+| 14 | `test_optimizers/test_optimizers.py::test_constrained_sr3_quadratic_library[params0]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | fit without constraints, then identity equality constraints Ξ[:p] = 0: the first p coefficients are allclose to 0 (the sparse iterate w, as upstream) |
+| 15 | `test_optimizers/test_optimizers.py::test_constrained_sr3_quadratic_library[params1]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | fit without constraints, then identity equality constraints Ξ[:p] = 0: the first p coefficients are allclose to 0 (the sparse iterate w, as upstream) |
+| 16 | `test_optimizers/test_optimizers.py::test_constrained_sr3_quadratic_library[params2]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | fit without constraints, then identity equality constraints Ξ[:p] = 0: the first p coefficients are allclose to 0 (the sparse iterate w, as upstream) |
+| 17 | `test_optimizers/test_optimizers.py::test_constrained_sr3_quadratic_library[params3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | fit without constraints, then identity equality constraints Ξ[:p] = 0: the first p coefficients are allclose to 0 (the sparse iterate w, as upstream) |
+| 18 | `test_optimizers/test_optimizers.py::test_constrained_sr3_quadratic_library[params4]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | fit without constraints, then identity equality constraints Ξ[:p] = 0: the first p coefficients are allclose to 0 (the sparse iterate w, as upstream) |
+| 19 | `test_optimizers/test_optimizers.py::test_constrained_sr3_quadratic_library[params5]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | fit without constraints, then identity equality constraints Ξ[:p] = 0: the first p coefficients are allclose to 0 (the sparse iterate w, as upstream) |
+| 20 | `test_optimizers/test_optimizers.py::test_constrained_sr3_quadratic_library[params6]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | fit without constraints, then identity equality constraints Ξ[:p] = 0: the first p coefficients are allclose to 0 (the sparse iterate w, as upstream) |
+| 21 | `test_optimizers/test_optimizers.py::test_constrained_sr3_quadratic_library[params7]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | fit without constraints, then identity equality constraints Ξ[:p] = 0: the first p coefficients are allclose to 0 (the sparse iterate w, as upstream) |
+| 22 | `test_optimizers/test_optimizers.py::test_ensemble_optimizer[optimizer_params0]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (weak) | EnsembleOptimizer(STLSQ(), library_ensemble, n_models=2).fit(x, x): coef_ shape (3, 3) and len(coef_list) == 2 |
+| 23 | `test_optimizers/test_optimizers.py::test_ensemble_optimizer[optimizer_params1]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (weak) | EnsembleOptimizer(STLSQ(), bagging with n_subset=2, n_models=2).fit(x, x): coef_ shape (3, 3) and len(coef_list) == 2 |
+| 24 | `test_optimizers/test_optimizers.py::test_ensemble_optimizer[optimizer_params2]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (weak) | EnsembleOptimizer(STLSQ(), both, n_models=2).fit(x, x): coef_ shape (3, 3) and len(coef_list) == 2 |
+| 25 | `test_optimizers/test_optimizers.py::test_feature_format_constraints[-1-ConstrainedSR3 max_iter]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | two coefficients forced to -1 in 'feature' order, atol 1e-7 |
+| 26 | `test_optimizers/test_optimizers.py::test_feature_format_constraints[0-ConstrainedSR3 max_iter]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | two coefficients forced to 0 in 'feature' order, atol 1e-7 |
+| 27 | `test_optimizers/test_optimizers.py::test_feature_format_constraints[3-ConstrainedSR3 max_iter]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | two coefficients forced to 3 in 'feature' order, atol 1e-7 |
+| 28 | `test_optimizers/test_optimizers.py::test_fit[ConstrainedSR3]` | pending implementation (failed) | intentional exclusion / intentional exclusion (failed) | intentional exclusion |  | intentional exclusion as test_fit[SR3]: the wrapper around a pysindy optimizer is OPT-27/OPT-29 (not native); OPT-17 itself is available |
+| 29 | `test_optimizers/test_optimizers.py::test_fit_warn[optimizer2]` | pending implementation (failed) | failure / failure (failed) | deliberate convention |  | ConstrainedSR3(max_iter=1) with max_iter = 0 assigned after construction raises ValueError at fit; upstream only warns. Same deliberate convention as test_fit_warn[optimizer0/1] (STLSQ, SR3; OPT-02 / OP-B-7, compat docstring) |
+| 30 | `test_optimizers/test_optimizers.py::test_general_bad_parameters[params0-ConstrainedSR3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended check (reg_weight_lam=-1: 'reg_weight_lam cannot contain negative entries') |
+| 31 | `test_optimizers/test_optimizers.py::test_general_bad_parameters[params1-ConstrainedSR3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended check (max_iter=0: native 'max_iter must be a positive integer') |
+| 32 | `test_optimizers/test_optimizers.py::test_illegal_unbias[ConstrainedSR3-opt_args1]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ConstrainedSR3(unbias=True, constraint_lhs=[1], constraint_rhs=[1]) raises upstream's 'Constraints are incompatible with an unbiasing step' |
+| 33 | `test_optimizers/test_optimizers.py::test_illegal_unbias[ConstrainedSR3-opt_args2]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ConstrainedSR3(unbias=True, trimming_fraction=0.1) raises upstream's trimming/unbias ValueError |
+| 34 | `test_optimizers/test_optimizers.py::test_illegal_unbias[SR3-opt_args0]` | intentional exclusion (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | SR3(unbias=True, trimming_fraction=0.1) raises upstream's trimming/unbias ValueError before the OPT-14 refusal; was an intentional exclusion |
+| 35 | `test_optimizers/test_optimizers.py::test_initial_guess_sr3[ConstrainedSR3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (weak) | max_iter=1 fits with and without a random initial_guess give different coef_ (asserts any difference) |
+| 36 | `test_optimizers/test_optimizers.py::test_not_fitted[optimizer0]` | intentional exclusion (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | STLSQ().predict before fit raises NotFittedError (was AttributeError on coef_; INT-05 is deferred, so the M5 outcome was an intentional exclusion) |
+| 37 | `test_optimizers/test_optimizers.py::test_not_fitted[optimizer4]` | intentional exclusion (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | SR3().predict before fit raises NotFittedError (was AttributeError on coef_; INT-05 is deferred, so the M5 outcome was an intentional exclusion) |
+| 38 | `test_optimizers/test_optimizers.py::test_optimizers_verbose[ConstrainedSR3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | verbose=True warns that per-iteration printing is not provided (OPT-11, documented); check_is_fitted only |
+| 39 | `test_optimizers/test_optimizers.py::test_optimizers_verbose_cvxpy[ConstrainedSR3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | verbose_cvxpy=True is accepted and unused (documented); check_is_fitted only |
+| 40 | `test_optimizers/test_optimizers.py::test_prox_functions[L0-ConstrainedSR3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | same, check_is_fitted only |
+| 41 | `test_optimizers/test_optimizers.py::test_prox_functions[l1-ConstrainedSR3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | same, check_is_fitted only |
+| 42 | `test_optimizers/test_optimizers.py::test_remove_and_decrement` | pending implementation (failed) | intentional exclusion / intentional exclusion (failed) | intentional exclusion |  | imports the private helper stlsq._remove_and_decrement, which the bridge provides only as a placeholder (UTL-05 unexported internals, omit-with-reason); the sparse_ind capability itself (OPT-10) is mapped and passes test_sparse_subset_* |
+| 43 | `test_optimizers/test_optimizers.py::test_sample_weight_optimizers[ConstrainedSR3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | fit with zero weights on every other row; check_is_fitted only |
+| 44 | `test_optimizers/test_optimizers.py::test_sindypi_bad_parameters[params5]` | pending implementation (failed) | intentional exclusion / intentional exclusion (failed) | intentional exclusion |  | SINDyPI (IMP-02, not provided); the weighted regularizer belongs to the SINDyPI parameter check, not to SR3 |
+| 45 | `test_optimizers/test_optimizers.py::test_sparse_subset_multitarget` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | coef_ / optvar_non_sparse_ values on eye(4): zero and shrunk entries, unpenalized columns exactly 1. Detected by the stlsq-threshold-x2 control |
+| 46 | `test_optimizers/test_optimizers.py::test_sparse_subset_off_diagonal` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | unpenalized column shrinks less than the penalized one, bounds checked |
+| 47 | `test_optimizers/test_optimizers.py::test_sparse_subset_unbias` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | unbias=True: optvar_non_sparse_ = 0 and coef_ = 1 to 2e-16 |
+| 48 | `test_optimizers/test_optimizers.py::test_specific_bad_parameters[NotImplementedError-ConstrainedSR3-params6]` | pending implementation (passed) | unchanged pass / unchanged pass (passed) | fixed | genuine | NotImplementedError from the intended check (regularizer='l3': upstream's 'Please use a valid thresholder'; message checked) |
+| 49 | `test_optimizers/test_optimizers.py::test_specific_bad_parameters[ValueError-ConstrainedSR3-params15]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended check (weighted_l0 with reg_weight_lam=None: 'requires the reg_weight_lam parameter to be a 2d array'; message checked) |
+| 50 | `test_optimizers/test_optimizers.py::test_specific_bad_parameters[ValueError-ConstrainedSR3-params16]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended check (weighted_l1, same; message checked) |
+| 51 | `test_optimizers/test_optimizers.py::test_specific_bad_parameters[ValueError-ConstrainedSR3-params17]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended check (weighted_l2, same; message checked) |
+| 52 | `test_optimizers/test_optimizers.py::test_specific_bad_parameters[ValueError-ConstrainedSR3-params18]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended check (reg_weight_lam=-ones((5, 5)): 'cannot contain negative entries'; message checked) |
+| 53 | `test_optimizers/test_optimizers.py::test_specific_bad_parameters[ValueError-ConstrainedSR3-params19]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended check (initial_guess zeros(3): native 'initial_guess must have shape (P, D)' at fit; message checked) |
+| 54 | `test_optimizers/test_optimizers.py::test_specific_bad_parameters[ValueError-ConstrainedSR3-params20]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended check (constraint_order='None': 'must be either feature or target'; message checked) |
+| 55 | `test_optimizers/test_optimizers.py::test_specific_bad_parameters[ValueError-ConstrainedSR3-params8]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended check (inequality + l0: 'requires a convex regularizer'; message checked) |
+| 56 | `test_optimizers/test_optimizers.py::test_specific_bad_parameters[ValueError-ConstrainedSR3-params9]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended check (inequality without constraints: 'requires constraint_lhs and constraint_rhs'; message checked) |
+| 57 | `test_optimizers/test_optimizers.py::test_specific_bad_parameters[ValueError-SR3-params10]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | SR3(weighted_l0, reg_weight_lam=None) raises upstream's 2d-array ValueError (was NotImplementedError OPT-13) |
+| 58 | `test_optimizers/test_optimizers.py::test_specific_bad_parameters[ValueError-SR3-params11]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | SR3(weighted_l1, reg_weight_lam=None) raises upstream's 2d-array ValueError (was NotImplementedError OPT-13) |
+| 59 | `test_optimizers/test_optimizers.py::test_specific_bad_parameters[ValueError-SR3-params12]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | SR3(weighted_l2, reg_weight_lam=None) raises upstream's 2d-array ValueError (was NotImplementedError OPT-13) |
+| 60 | `test_optimizers/test_optimizers.py::test_specific_bad_parameters[ValueError-SR3-params13]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | SR3(reg_weight_lam=-ones((5, 5))) raises 'cannot contain negative entries' (was NotImplementedError OPT-13) |
+| 61 | `test_optimizers/test_optimizers.py::test_sr3_bad_parameters[params0-ConstrainedSR3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended check (relax_coeff_nu=0; message checked) |
+| 62 | `test_optimizers/test_optimizers.py::test_sr3_bad_parameters[params1-ConstrainedSR3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended check (tol=0; message checked) |
+| 63 | `test_optimizers/test_optimizers.py::test_sr3_bad_parameters[params2-ConstrainedSR3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended check (trimming_fraction=-1; message checked) |
+| 64 | `test_optimizers/test_optimizers.py::test_sr3_bad_parameters[params2-SR3]` | intentional exclusion (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | SR3(trimming_fraction=-1) now raises upstream's ValueError ('trimming fraction must be between 0 and 1') before the OPT-14 refusal; was an intentional exclusion (compat raised NotImplementedError for any trimming) |
+| 65 | `test_optimizers/test_optimizers.py::test_sr3_bad_parameters[params3-ConstrainedSR3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | ValueError from the intended check (trimming_fraction=2; message checked) |
+| 66 | `test_optimizers/test_optimizers.py::test_sr3_bad_parameters[params3-SR3]` | intentional exclusion (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | SR3(trimming_fraction=2) now raises upstream's ValueError ('trimming fraction must be between 0 and 1') before the OPT-14 refusal; was an intentional exclusion (compat raised NotImplementedError for any trimming) |
+| 67 | `test_optimizers/test_optimizers.py::test_sr3_disable_trimming[ConstrainedSR3]` | pending implementation (failed) | intentional exclusion / intentional exclusion (failed) | intentional exclusion |  | ConstrainedSR3(trimming_fraction=0.5): trimming is OPT-14 (benchmark-adapter-only), as for SR3 |
+| 68 | `test_optimizers/test_optimizers.py::test_sr3_enable_trimming[ConstrainedSR3]` | pending implementation (failed) | intentional exclusion / intentional exclusion (failed) | intentional exclusion |  | enable_trimming() is not provided (AttributeError, as test_sr3_enable_trimming[SR3] since M3): OPT-14 trimming (benchmark-adapter-only). Flagged needs_review by the runner because the error is not a NotImplementedError |
+| 69 | `test_optimizers/test_optimizers.py::test_sr3_quadratic_library[params2]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | weighted SR3 in SINDy on a CustomLibrary; check_is_fitted only |
+| 70 | `test_optimizers/test_optimizers.py::test_sr3_quadratic_library[params3]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | weighted SR3 in SINDy on a CustomLibrary; check_is_fitted only |
+| 71 | `test_optimizers/test_optimizers.py::test_sr3_quadratic_library[params6]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | weighted SR3 in SINDy on a CustomLibrary; check_is_fitted only |
+| 72 | `test_optimizers/test_optimizers.py::test_sr3_quadratic_library[params7]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | weighted SR3 in SINDy on a CustomLibrary; check_is_fitted only |
+| 73 | `test_optimizers/test_optimizers.py::test_sr3_trimming[ConstrainedSR3]` | pending implementation (failed) | intentional exclusion / intentional exclusion (failed) | intentional exclusion |  | ConstrainedSR3(trimming_fraction=0.15): trimming is OPT-14 (benchmark-adapter-only), as for SR3 |
+| 74 | `test_optimizers/test_optimizers.py::test_supports_multiple_targets[ConstrainedSR3-True]` | pending implementation (failed) | intentional exclusion / intentional exclusion (failed) | intentional exclusion |  | supports_multiple_targets is a bridge placeholder (UTL-12, omit-with-reason); ConstrainedSR3() constructs |
+| 75 | `test_optimizers/test_optimizers.py::test_target_format_constraints[-1-ConstrainedSR3 max_iter]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | two coefficients forced to -1 in 'target' order (upstream's default; passed explicitly to the native solver), atol 1e-7 |
+| 76 | `test_optimizers/test_optimizers.py::test_target_format_constraints[0-ConstrainedSR3 max_iter]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | two coefficients forced to 0 in 'target' order (upstream's default; passed explicitly to the native solver), atol 1e-7 |
+| 77 | `test_optimizers/test_optimizers.py::test_target_format_constraints[3-ConstrainedSR3 max_iter]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | two coefficients forced to 3 in 'target' order (upstream's default; passed explicitly to the native solver), atol 1e-7 |
+| 78 | `test_optimizers/test_optimizers.py::test_weighted_prox_functions[data_derivative_1d-weighted_l0]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | ConstrainedSR3 with a weighted regularizer and ones weights; check_is_fitted only |
+| 79 | `test_optimizers/test_optimizers.py::test_weighted_prox_functions[data_derivative_1d-weighted_l1]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | ConstrainedSR3 with a weighted regularizer and ones weights; check_is_fitted only |
+| 80 | `test_optimizers/test_optimizers.py::test_weighted_prox_functions[data_derivative_2d-weighted_l0]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | ConstrainedSR3 with a weighted regularizer and ones weights; check_is_fitted only |
+| 81 | `test_optimizers/test_optimizers.py::test_weighted_prox_functions[data_derivative_2d-weighted_l1]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | ConstrainedSR3 with a weighted regularizer and ones weights; check_is_fitted only |
+| 82 | `test_pysindy.py::test_linear_constraints` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | two equality constraints in the default 'target' order: coefficients equal 1/1 and 1/3 (assert_allclose). Detected by the coef-scale control |
+| 83 | `test_pysindy.py::test_predict[optimizer2-data_1d]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | SINDy(ConstrainedSR3()).predict has x's shape |
+| 84 | `test_pysindy.py::test_predict[optimizer2-data_lorenz]` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine (smoke) | SINDy(ConstrainedSR3()).predict has x's shape |
+| 85 | `test_pysindy.py::test_predict[optimizer4-data_1d]` | unchanged pass (passed) | intentional exclusion / intentional exclusion (failed) | defect fixed (spurious pass removed) |  | defect fixed: WrappedOptimizer(ElasticNet) has no native optimizer, and SINDy used to pass None to the native SINDy, which then fitted its default STLSQ silently. The M3-M5 'unchanged pass' was spurious (ElasticNet was never fitted); now NotImplementedError OPT-29 and an intentional exclusion (OPT-29 not provided) |
+| 86 | `test_pysindy.py::test_predict[optimizer4-data_lorenz]` | unchanged pass (passed) | intentional exclusion / intentional exclusion (failed) | defect fixed (spurious pass removed) |  | defect fixed: WrappedOptimizer(ElasticNet) has no native optimizer, and SINDy used to pass None to the native SINDy, which then fitted its default STLSQ silently. The M3-M5 'unchanged pass' was spurious (ElasticNet was never fitted); now NotImplementedError OPT-29 and an intentional exclusion (OPT-29 not provided) |
+| 87 | `utils/test_utils.py::test_reorder_constraints_1D` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | string arrays in target and feature order convert both ways exactly (assert_array_equal) |
+| 88 | `utils/test_utils.py::test_reorder_constraints_2D` | pending implementation (failed) | unchanged pass / unchanged pass (passed) | fixed | genuine | string arrays in target and feature order convert both ways exactly (assert_array_equal) |
+
+#### 9.2 Remaining failures (14)
+
+| test | scope | classification | status |
+|---|---|---|---|
+| `test_differentiation.py::test_derivative_output_shape[data_derivative_1d-derivative_kws8]` | outside | (c) SavitzkyGolay refuses windows with fewer than order + 1 points | carried over from M5 |
+| `test_differentiation.py::test_derivative_output_shape[data_derivative_2d-derivative_kws9]` | outside | (c) SavitzkyGolay refuses windows with fewer than order + 1 points | carried over from M5 |
+| `test_feature_library.py::test_generalized_library_pde` | outside | (b) PDELibrary / WeakPDELibrary inside a GeneralizedLibrary (composite field libraries) | carried over from M5 |
+| `test_feature_library.py::test_generalized_library_weak_pde` | outside | (b) PDELibrary / WeakPDELibrary inside a GeneralizedLibrary (composite field libraries) | carried over from M5 |
+| `test_feature_library.py::test_parameterized_library` | M5c | (b) compat gap that needs a native capability (composite field libraries, controls with fields) | defect open |
+| `test_feature_library.py::test_polynomial_combinations[False-False-False-expected1]` | outside | (d) PolynomialLibrary._combinations (private static) used by the test | carried over from M5 |
+| `test_feature_library.py::test_polynomial_combinations[True-True-True-expected0]` | outside | (d) PolynomialLibrary._combinations (private static) used by the test | carried over from M5 |
+| `test_optimizers/test_optimizers.py::test_fit_warn[optimizer0]` | outside | (c) max_iter = 0 assigned after construction is rejected | carried over from M5 |
+| `test_optimizers/test_optimizers.py::test_fit_warn[optimizer1]` | outside | (c) max_iter = 0 assigned after construction is rejected | carried over from M5 |
+| `test_optimizers/test_optimizers.py::test_fit_warn[optimizer2]` | M5c | (c) max_iter = 0 assigned after construction is rejected | deliberate convention |
+| `test_pysindy.py::test_bad_t[data_1d]` | outside | (c) a Python list of sample times is accepted (deliberate, DAT-03) | carried over from M5 |
+| `test_pysindy.py::test_bad_t[data_lorenz]` | outside | (c) a Python list of sample times is accepted (deliberate, DAT-03) | carried over from M5 |
+| `test_sindyc.py::test_bad_t[data_lorenz_c_1d]` | outside | (c) a Python list of sample times is accepted (deliberate, DAT-03) | carried over from M5 |
+| `test_sindyc.py::test_bad_t[data_lorenz_c_2d]` | outside | (c) a Python list of sample times is accepted (deliberate, DAT-03) | carried over from M5 |
+
+### 10. Test -> capability links for the M5c capabilities
+
+Scope: OPT-10, OPT-13, OPT-17, ENS-01, ENS-02, ENS-03, LIB-17 and UTL-11. The sample is 87
+non-notebook tests: every test whose effective (M5-PDE run 182240) or inventory link names one of
+these capabilities, plus the source-scan hits (`ConstrainedSR3`, `EnsembleOptimizer`,
+`ParameterizedLibrary`, `sparse_ind`, `weighted_*`, `reorder_constraints`, `coef_list`). 80 of
+them exercise an M5c capability. Each verdict was made by reading the v2.1.0 test body (lines
+cited in `link_validation_m5c.py`). Notebook tests stay out of the sample, as in section 4.
+
+Effective links of the M5-PDE run (182240), counted over M5c capability links only:
+
+| link source | links | correct | wrong | missing | precision | recall |
+|---|---:|---:|---:|---:|---:|---:|
+| heuristic | 58 | 52 | 6 | 13 | 0.90 | 0.80 |
+| validated | 31 | 30 | 1 | 0 | 0.97 | 1.00 |
+| all effective links | 89 | 82 | 7 | 13 | 0.92 | 0.86 |
+
+| capability | correct | wrong | missing |
+|---|---:|---:|---:|
+| OPT-10 | 4 | 0 | 0 |
+| OPT-13 | 14 | 1 | 10 |
+| OPT-17 | 50 | 6 | 0 |
+| ENS-01 | 7 | 0 | 0 |
+| ENS-02 | 0 | 0 | 3 |
+| LIB-17 | 5 | 0 | 0 |
+| UTL-11 | 2 | 0 | 0 |
+
+The errors:
+- OPT-17 wrong (6): the four `test_constrained_sr3_penalty_term` cases (cvxpy internals of the
+  inequality path) and `test_specific_bad_parameters[ValueError-ConstrainedSR3-params8/9]`
+  (inequality-path validation only).
+- OPT-13 wrong (1): `test_sindypi_bad_parameters[params5]` is a SINDyPI parameter check.
+- OPT-13 missing (10): ConstrainedSR3 with weighted regularizers or array `reg_weight_lam`
+  (`test_weighted_prox_functions` x4, `test_specific_bad_parameters[...ConstrainedSR3-params15..18]`,
+  the two weighted `test_constrained_sr3_penalty_term` cases).
+- ENS-02 missing (3): the library-ensemble cases of `test_ensemble_optimizer` and
+  `test_bad_ensemble_params[params3]`.
+
+Non-M5c wrong links found on the way and removed by the same correction: OPT-18 on 25
+ConstrainedSR3 tests that never take the inequality path, UTL-01 on 10 tests that use no
+AxesArray. Missing non-M5c links added: OPT-14 (trimming, 6 tests; the trimming tests are now
+excluded as their SR3 counterparts), OPT-04 (2), OPT-06 (2), OPT-11 (2), UTL-09 (2), UTL-05 (1)
+and OPT-02 (1). `test_remove_and_decrement` keeps OPT-10 as its primary (the sparse_ind index
+helper, review M1 m-1) and gains UTL-05: the test imports that private helper, which the bridge
+provides only as a placeholder, so the test stays an intentional exclusion.
+
+41 tests were corrected (`corrected-M5c`) and 44 confirmed (`confirmed-M5c`); 21 of the
+confirmed records only reorder the ids (primary capability first), which is why 62 tests show a
+link change between runs 182240 and 185534. After the correction the M5c run scores 1.00
+precision and 1.00 recall on this sample, by construction (the same verdicts produced the
+corrections). The M5-PDE sample of section 4 still scores 1.00 / 1.00 on run 185534: no PDE
+link was disturbed.
+
+### 11. Negative controls (M5c run 185534)
+
+| break | unchanged pass (primary 323) | detected | detecting tests |
+|---|---:|---|---|
+| `coef-scale` | 321 | yes | `test_linear_constraints` (ConstrainedSR3, new), `test_simulate_discrete_time` |
+| `fd-scale` | 310 | yes | 13 finite-difference tests (as at M5-PDE) |
+| `stlsq-threshold-x2` | 321 | yes | `test_sparse_subset_multitarget` (sparse_ind, new), `test_unbias` |
+| `pde-spectral-scale` | 321 | yes | `test_spectral_derivative_1d`, `test_spectral_derivative_2d` |
+| `pde-dx-scale` | 323 | no | blind spot (as at M5-PDE) |
+
+`stlsq-threshold-x2` now patches the line `big = np.abs(raws[k] / units[k]) >= cfg.threshold`
+(the M5c rewrite of the STLSQ loop moved the threshold test into this assignment). Two of the
+new M5c passes are among the detecting tests. The ensemble, weighted-SR3 and parameterized
+passes are not covered by any control: their upstream assertions are shapes, `ValueError`s and
+smoke checks (section 9.1 evidence column).
+
+### 12. Compat differences (stage M5c)
+
+The compat module docstring lists them; the M5c additions:
+- Mappings: thin wrappers over the native `ConstrainedSR3`, `SR3` (weights),
+  `STLSQ(sparse_ind)`, `Ensemble`, `parameterized` and `reorder_constraints`.
+- ConstrainedSR3:
+  - reg_weight_lam -> lam, relax_coeff_nu -> nu;
+  - constraint_order passed explicitly (upstream default "target");
+  - project_output=False, so `coef_` is upstream's sparse iterate w;
+  - without constraints it is the native SR3;
+  - constraints act in physical units also with normalize_columns=True;
+  - inequality constraints raise NotImplementedError naming the reference adapter (after
+    upstream's ValueError checks);
+  - verbose_cvxpy and constraint_separation_index are accepted and unused;
+  - native feasibility checks (inconsistent constraints raise, redundant rows warn);
+  - the constraint matrix is never modified in place.
+- Weighted SR3: array reg_weight_lam (D, P) -> lam=1, weights=reg_weight_lam.T; a plain
+  regularizer with an array weight is the weighted form; the attribute keeps the array as passed.
+- SR3 / ConstrainedSR3 check parameters in upstream order (trimming ValueErrors as upstream,
+  other trimming NotImplementedError OPT-14).
+- STLSQ sparse_ind: `coef_` / `ind_` and `optvar_non_sparse_` / `ind_non_sparse_` as upstream;
+  `predict` and SINDy coefficients use the full matrix.
+- EnsembleOptimizer:
+  - replace -> with_replacement;
+  - `ensemble_aggregator` receives the list of (D, P) models;
+  - native seed drawn from NumPy's global RNG at every fit (np.random.seed reproduces a fit; the
+    draws differ from upstream's);
+  - `coef_list` holds the last fit only;
+  - n_subset > rows without replacement and n_candidates_to_drop >= columns raise ValueError;
+  - in SINDy, rows are resampled within each trajectory.
+- ParameterizedLibrary: parameters as controls `u`; PDE or weak libraries inside raise
+  NotImplementedError (PDE-01); no `calc_trajectory`.
+- reorder_constraints: any dtype, 2-D result, no deprecation warning.
+- WrappedOptimizer with a regressor other than Lasso is refused (OPT-29) also through SINDy and
+  DiscreteSINDy.
+- An optimizer's `predict` before `fit` raises NotFittedError.
