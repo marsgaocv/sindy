@@ -89,16 +89,26 @@ The first rule that matches decides the outcome:
    - It was not collected but no collection error was reported: **collection error**.
 3. If the test touched a third-party stub, the outcome is **missing environment**.
 4. If the test passed, there are three cases:
-   - It touched a placeholder or compat-layer `NotImplementedError` (for example a pass under `pytest.raises(Exception)`). This is a *spurious pass*. It is classified by that capability's disposition: native-M4/M5/M6 gives **pending implementation**; benchmark/deferred/omit gives **intentional exclusion**; M3/compat gives **failure**.
+   - It touched a placeholder or compat-layer `NotImplementedError` (for example a pass under `pytest.raises(Exception)`). This is a *spurious pass*. It is classified by that capability's disposition: a not-yet-implemented milestone (see below) gives **pending implementation**; benchmark/deferred/omit gives **intentional exclusion**; an implemented capability gives **failure**.
    - All its capabilities are fixture capabilities (UTL-14/18). It passed only against the fixture shim, so the outcome is **intentional exclusion**.
    - Otherwise the outcome is **unchanged pass**.
 5. If the test failed, errored or was skipped, the test's capabilities decide. These are the `validated_ids` from `research/upstream/test_link_validation_m3.jsonl` where present, otherwise the heuristic `capability_ids`. The dispositions come from `capability_rows.jsonl`:
-   - Any capability is native-M4/M5/M6: **pending implementation**.
+   - Any capability is not yet implemented (native-M6, or native-M5 not yet merged): **pending implementation**.
    - Otherwise any capability is benchmark-adapter-only, deferred or omit-with-reason: **intentional exclusion**.
    - Otherwise a placeholder or compat NYI raised: the outcome follows that capability's disposition. A compat refusal of type X maps to X's placeholder.
    - Otherwise: **failure**.
 
    Failures under these rules that were *not* a `NotImplementedError` are additionally listed in REPLAY.md as `needs_review`, so a candidate defect cannot hide behind a non-M3 link.
+
+Milestone gates (`run_replay.py`, `PENDING` / `IMPLEMENTED`): native-M3, compat-shim and native-M4
+rows are implemented. M5 is merged per capability: a native-M5 row in `M5_MERGED` (the M5b PDE
+capabilities DAT-09/10, DIF-08/10, PDE-01..04/06..09/11/M1/M2/M4) is reclassified to
+`native-M5 (merged)` and counts as implemented; one in `M5_NOT_MERGED` (the M5c variants OPT-10,
+OPT-13, OPT-17, ENS-01..03, LIB-17, UTL-11 and PR-29) stays `native-M5` and pending. When an M5c
+branch lands, move its IDs from `M5_NOT_MERGED` to `M5_MERGED`; the run refuses to start if a
+native-M5 row is in neither set or in both. Links: validated ids from
+`test_link_validation_m3.jsonl`, then `_m4`, then `_m5` (later files win), otherwise the
+inventory links of `tests.jsonl`.
 
 `adapted pass` is never produced. Adapted assertions belong in separate behavioural tests (§4.1 C).
 `failure` rows get a root-cause label from `diagnoses.py`. The categories are: (a) candidate bug, (b) compat
@@ -114,6 +124,10 @@ never modified. The breaks are:
 - `coef-scale`: model coefficients ×1.01.
 - `fd-scale`: finite-difference output ×1.01.
 - `stlsq-threshold-x2`: the STLSQ threshold is doubled.
+- `pde-dx-scale` (M5): spatial finite-difference derivatives on non-periodic grid axes ×1.01
+  (`sindy.pde.derivative_along`; PDE libraries).
+- `pde-spectral-scale` (M5): the spectral spatial derivative ×1.01 (`SpectralDerivative`,
+  spectral PDE libraries).
 
 A break that changes no outcome is reported as *not detected*. That result describes a blind spot
 of the upstream suite as replayed; it is not a reason to drop the break.

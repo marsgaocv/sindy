@@ -8,7 +8,12 @@ Covered: SINDy and DiscreteSINDy fit / predict / simulate / score / coefficients
 print / get_feature_names / complexity, with controls `u` and multiple trajectories;
 PolynomialLibrary, FourierLibrary, CustomLibrary, IdentityLibrary, `+`, `*` / TensoredLibrary,
 GeneralizedLibrary; STLSQ, SR3, WrappedOptimizer(sklearn Lasso); FiniteDifference (uniform and
-non-uniform t), SmoothedFiniteDifference, SINDyDerivative(kind="savitzky_golay").
+non-uniform t, periodic), SmoothedFiniteDifference, SINDyDerivative(kind="savitzky_golay"),
+SpectralDerivative, each along any array axis; PDELibrary and WeakPDELibrary, with SINDy fit /
+predict / score on PySINDy fields (*spatial, time, coord) (time axis -2), and the pooled
+pointwise mode for plain libraries on >= 3-D arrays (DAT-10). The PDE parts are thin mappings
+onto the native `sindy.pde` / `sindy.weak` API (docs/pde.md): PySINDy fields are transposed to
+the native (time, *space, coord) layout and PySINDy grid arrays become a native `Grid`.
 Everything else raises an error naming its capability ID.
 
 Documented differences from PySINDy 2.1.0:
@@ -33,7 +38,59 @@ Documented differences from PySINDy 2.1.0:
 * parameter attributes reassigned after construction (`opt.threshold = 1`) are used at the
   next fit, as upstream;
 * SINDyDerivative(kind="savitzky_golay") refuses a window with fewer than order + 1 samples
-  (upstream fits an underdetermined local polynomial; DIF-13).
+  (upstream fits an underdetermined local polynomial; DIF-13);
+* differentiation along any axis moves that axis to the front and applies the native time-axis
+  method column by column; `axis` is never rewritten (upstream turns a negative `axis` into a
+  non-negative one on the first call, so a reused object changes meaning on other ranks);
+  `is_uniform` is ignored (uniformity is detected from t; upstream then uses t[1] - t[0]);
+* FiniteDifference(periodic=True) needs uniformly spaced samples (the period is n·h, as
+  upstream for scalar t) and an even accuracy order (odd orders raise ValueError; upstream
+  raises or returns NaN, LD-C1); with drop_endpoints=True `periodic` has no effect, as upstream.
+  A periodic FiniteDifference, any SpectralDerivative and a SmoothedFiniteDifference with
+  periodic=True are refused as SINDy's time differentiation (NotImplementedError, DIF-08/10:
+  the native periodic and spectral derivatives act on spatial grid axes);
+* SpectralDerivative treats the axis as periodic and uniform, as upstream, but non-uniform t
+  raise ValueError (upstream silently uses t[1] - t[0], CA-5.14); real input only (complex input
+  raises NotImplementedError, DIF-10) and the result is float64 (upstream casts back to the
+  input dtype, truncating integer input); odd derivatives drop the Nyquist mode (the same as
+  upstream's real part);
+* PDE data: SINDy differentiates fields along time (axis -2) only; a differentiation method
+  with another axis raises NotImplementedError (DAT-09). Controls `u`, `sample_weight`,
+  `simulate` (method of lines) and saving are not available for field models (native
+  NotImplementedError, docs/pde.md);
+* grids (`spatial_grid`, `spatiotemporal_grid`) must be rectilinear with strictly increasing
+  coordinates per axis; curvilinear grids raise ValueError (upstream treats them as
+  rectilinear, PDE-06). Periodic or spectral spatial derivatives need uniform axes;
+* PDELibrary: `differentiation_method` is FiniteDifference (diff_kwargs `order`, `periodic`,
+  `is_uniform` (ignored)) or SpectralDerivative (periodic axes); other methods or options raise
+  NotImplementedError (PDE-04); implicit_terms / temporal_grid raise NotImplementedError
+  (IMP-04). Boundary stencils are the native one-sided stencils of the same accuracy;
+* PDELibrary / WeakPDELibrary with a grid cannot be part of a GeneralizedLibrary,
+  ConcatLibrary, TensoredLibrary, `+` or `*` (NotImplementedError naming PDE-01: the native
+  field path takes one PDE library); a WeakPDELibrary whose grid holds only time (weak ODE)
+  raises NotImplementedError (PDE-08); implicit_terms raises (IMP-05);
+* names: `get_feature_names` follows upstream (`x0_1`, `x0_11`, `x0x0_1`); equations and
+  print use the native product spelling `x0 x0_1`. Fields default to channel names x0, x1, ...
+  as upstream (the native default for one channel is u);
+* WeakPDELibrary windows are native index boxes, drawn from a native seed that is taken from
+  NumPy's global RNG at construction (upstream draws its cells from the global RNG there too);
+  `K` is the number of windows; `H_xt` half-widths (physical units, (*space, t) order) become
+  2·H/h + 1 grid points per axis; `H_xt=None` uses the native default window (about a tenth
+  of each axis, at least 2p + 1 points) instead of upstream's L/20 half-widths; windows stay
+  inside the grid (they never wrap a periodic boundary). `p` is raised to the derivative
+  order as upstream, and must be at least 1 (p = 0 raises ValueError; upstream returns a zero
+  target, LD-C10). Quadrature is the composite trapezoid rule on the window grid points
+  (upstream uses its own O(h²) weights, LD §4.5) and u^a u_x is integrated exactly in
+  conservative form (upstream differentiates u pointwise); other mixed terms follow upstream's
+  split. The weak target uses the grid's sample times, as upstream (the `t` given to fit is
+  not used for it);
+* weak models: `predict` returns the pointwise strong-form derivative field of the same terms
+  (grid-shaped), not upstream's weak-feature rows (K, D); `score` is the pointwise field R²
+  of that prediction against the time derivative of the field (or `x_dot`), not upstream's R²
+  on the weak rows. `WeakPDELibrary.transform` returns the weak rows (K, n_features) as
+  upstream;
+* `predict` of a field model keeps the input layout (*spatial, time, coord) also for plain
+  libraries on gridded data (DAT-10; upstream returns a flattened (n_x·n_t, D) array there).
 Kept for parity although the native API differs: `simulate` with sampled controls interpolates
 by cubic spline with extrapolation and drops the last time point with a warning (CTL-05).
 """
@@ -47,6 +104,8 @@ import numpy as np
 from .. import differentiation as _d
 from .. import libraries as _l
 from .. import optimizers as _o
+from .. import pde as _pde
+from .. import weak as _weak
 from ..model import DiscreteSINDy as _DiscreteSINDy, NotFittedError as _NativeNotFitted
 from ..model import SINDy as _SINDy, r2_score
 from ..simulate import simulate as _simulate
@@ -124,7 +183,7 @@ class _reemit(warnings.catch_warnings):
 __all__ = ["BaseFeatureLibrary", "BaseDifferentiation", "SINDy", "DiscreteSINDy", "PolynomialLibrary", "FourierLibrary", "CustomLibrary",
            "IdentityLibrary", "GeneralizedLibrary", "ConcatLibrary", "TensoredLibrary", "STLSQ",
            "SR3", "WrappedOptimizer", "FiniteDifference", "SmoothedFiniteDifference",
-           "SINDyDerivative"]
+           "SINDyDerivative", "SpectralDerivative", "PDELibrary", "WeakPDELibrary"]
 
 
 def _nyi(cap, what):
@@ -142,10 +201,9 @@ def _no_verbose(cls, verbose):
 _UNAVAILABLE = {
     "AxesArray": "UTL-01", "BaseOptimizer": "OPT-01",
     "ConstrainedSR3": "OPT-17", "EnsembleOptimizer": "ENS-01",
-    "FROLS": "OPT-24", "MIOSR": "OPT-25", "PDELibrary": "PDE-01", "ParameterizedLibrary": "LIB-17",
+    "FROLS": "OPT-24", "MIOSR": "OPT-25", "ParameterizedLibrary": "LIB-17",
     "SBR": "OPT-26", "SINDyPI": "IMP-02", "SINDyPILibrary": "IMP-01",
-    "SSR": "OPT-23", "SpectralDerivative": "DIF-10", "StableLinearSR3": "OPT-19",
-    "TrappingSR3": "OPT-20", "WeakPDELibrary": "PDE-08",
+    "SSR": "OPT-23", "StableLinearSR3": "OPT-19", "TrappingSR3": "OPT-20",
 }
 
 
@@ -351,6 +409,10 @@ class GeneralizedLibrary(_Lib):
 
 
 def _native_lib(lib):
+    if _field_lib(lib) or isinstance(lib, WeakPDELibrary):
+        raise _nyi("PDE-01", f"{type(lib).__name__} with a grid where a pointwise library is "
+                   "needed (inside GeneralizedLibrary, ConcatLibrary, TensoredLibrary, +, *, or "
+                   "in DiscreteSINDy): the native field path takes a single PDE library")
     if isinstance(lib, _Lib):
         return lib.native
     if isinstance(lib, _l.Library):
@@ -503,34 +565,85 @@ class BaseDifferentiation(_Params):
         return self._differentiate(x, t)
 
 
+def _axis_of(axis, ndim):
+    """Upstream axis convention: any array axis, negative counted from the end (DAT-09)."""
+    if isinstance(axis, bool) or not isinstance(axis, (int, np.integer)) or \
+            not -ndim <= axis < max(ndim, 1):
+        raise ValueError(f"axis {axis!r} is out of range for an array with {ndim} axes")
+    return int(axis) % max(ndim, 1)
+
+
+def _along(x, axis, t, fn):
+    """Apply a native time-axis method fn((n, m) array, step or times) -> (x_dot, x_used) along
+    array axis `axis` of x (moved to the front and flattened; no numerics here)."""
+    x = np.asarray(x, dtype=np.float64)
+    ax = _axis_of(axis, x.ndim)
+    xm = np.moveaxis(x, ax, 0)
+    xd, used = fn(xm.reshape(xm.shape[0], -1), _dt_of(t, xm.shape[0]))
+    return (np.moveaxis(np.asarray(xd).reshape(xm.shape), 0, ax),
+            np.moveaxis(np.asarray(used).reshape(xm.shape), 0, ax))
+
+
+def _periodic_axis(t, n):
+    """A one-axis periodic native Grid for a uniformly sampled axis of n points: from a scalar
+    step, or from sample times (non-uniform times raise ValueError, DIF-08/DIF-10)."""
+    if np.ndim(t) == 0:
+        h = _dt_of(t, n)
+        return _pde.Grid.uniform(n, h, periodic=True)
+    c = np.asarray(t, dtype=np.float64)
+    if c.shape != (n,):
+        raise ValueError(f"t has {c.size} entries for an axis of {n} points")
+    return _pde.Grid(c, periodic=True)
+
+
 class FiniteDifference(_Params):
+    """Finite differences along any array axis (default 0, as upstream; SINDy uses -2, the time
+    axis of PySINDy's (*spatial, time, coord) layout). `periodic=True` wraps centred stencils
+    around a uniformly sampled axis (native periodic stencils, DIF-08)."""
+
     def __init__(self, order=2, d=1, axis=0, is_uniform=False, drop_endpoints=False,
                  periodic=False):
         self._store(locals())
-        if periodic:
-            raise _nyi("DIF-08", "periodic finite differences")
-        if axis not in (0, -2):
-            raise _nyi("DAT-09", f"FiniteDifference(axis={axis}) on (T, D) data")
+        if isinstance(axis, bool) or not isinstance(axis, (int, np.integer)):
+            raise ValueError(f"axis must be an integer, got {axis!r}")
         self.order, self.d, self.axis = order, d, axis
+        self.periodic, self.drop_endpoints = periodic, drop_endpoints
         self.native = _d.FiniteDifference(order, d, "drop" if drop_endpoints else "one_sided")
 
+    def _pair(self, x, t):
+        """(x_dot, smoothed x) along self.axis."""
+        if getattr(self, "periodic", False) and not getattr(self, "drop_endpoints", False):
+            # upstream: periodic has no effect with drop_endpoints=True (NaN endpoints)
+            x = np.asarray(x, dtype=np.float64)
+            ax = _axis_of(self.axis, x.ndim)
+            grid = _periodic_axis(t, x.shape[ax])
+            xd = _pde.derivative_along(x, grid, 0, self.d, "finite_difference", self.order,
+                                       array_axis=ax)
+            return xd, x
+        return _along(x, self.axis, t, self.native.apply)
+
     def __call__(self, x, t=1):
-        x = np.asarray(x, dtype=np.float64)
-        x2 = x[:, None] if x.ndim == 1 else x
-        x_dot, self.smoothed_x_ = self.native.apply(x2, _dt_of(t, x.shape[0]))
-        if x.ndim == 1:
-            x_dot, self.smoothed_x_ = x_dot[:, 0], self.smoothed_x_[:, 0]
+        x_dot, self.smoothed_x_ = self._pair(x, t)
         return x_dot
 
     _differentiate = __call__                     # upstream's private hook, used by its examples
 
+    def _time_native(self, what="SINDy"):
+        """The native time-axis method used by SINDy.fit / score (time = axis -2)."""
+        if getattr(self, "periodic", False):
+            raise _nyi("DIF-08", f"periodic {type(self).__name__} as the time differentiation "
+                       f"of {what} (native periodic stencils act on spatial grid axes)")
+        return self.native
+
     def _apply(self, x, t):
-        return self.native.apply(x, _dt_of(t, np.asarray(x).shape[0]))
+        return self._time_native("score").apply(x, _dt_of(t, np.asarray(x).shape[0]))
 
 
 class SmoothedFiniteDifference(FiniteDifference):
     def __init__(self, smoother=None, smoother_kws=None, save_smooth=True, **fd_kws):
         super().__init__(**fd_kws)
+        if self.periodic:
+            raise _nyi("DIF-08", "SmoothedFiniteDifference(periodic=True)")
         self.smoother, self.smoother_kws, self.save_smooth = smoother, smoother_kws, save_smooth
         kws = dict(smoother_kws or {})
         if smoother is not None and getattr(smoother, "__name__", "") != "savgol_filter":
@@ -540,7 +653,7 @@ class SmoothedFiniteDifference(FiniteDifference):
                                                       regress_on_smoothed=save_smooth,
                                                       smoother=native_smoother)
         else:
-            kws.pop("axis", None)
+            kws.pop("axis", None)        # smoothing follows self.axis (the axis moved to front)
             self.native = _d.SmoothedFiniteDifference(
                 self.order, self.d, self.native.boundary, kws.pop("window_length", 11),
                 kws.pop("polyorder", 3), save_smooth)
@@ -563,13 +676,40 @@ class SINDyDerivative(FiniteDifference):
             # any use raises, naming the capability
             self.native = _Refuse(self._KINDS.get(kind, "DIF-11"), f"SINDyDerivative(kind={kind!r})")
             return
-        if axis not in (0, -2):
-            raise _nyi("DAT-09", f"SINDyDerivative(axis={axis}) on (T, D) data")
         extra = set(self.kwargs) - {"kind", "left", "right", "order", "iwindow"}
         if extra:
             raise _nyi("DIF-13", f"savitzky_golay options {sorted(extra)}")
         self.native = _d.SavitzkyGolay(self.kwargs["left"], self.kwargs["right"],
                                        self.kwargs["order"], self.kwargs.get("iwindow", False))
+
+
+class SpectralDerivative(_Params):
+    """FFT derivative along one array axis (DIF-10), mapped onto the native spectral derivative
+    of a one-axis periodic grid built from `t` (scalar step, or uniform sample times; upstream
+    uses t[1] - t[0] even for irregular t, here non-uniform t raise ValueError). As upstream,
+    the axis is treated as periodic and x is not smoothed (smoothed_x_ is x)."""
+
+    def __init__(self, d=1, axis=0):
+        self._store(locals())
+        if isinstance(d, bool) or not isinstance(d, (int, np.integer)) or d < 1:
+            raise ValueError("differentiation order must be a positive int")
+        self.d, self.axis = d, axis
+
+    def _differentiate(self, x, t=1):
+        if np.iscomplexobj(x):
+            raise _nyi("DIF-10", "SpectralDerivative of complex data")
+        x = np.asarray(x, dtype=np.float64)
+        ax = _axis_of(self.axis, x.ndim)
+        grid = _periodic_axis(t, x.shape[ax])
+        self.smoothed_x_ = x
+        return _pde.derivative_along(x, grid, 0, self.d, "spectral", array_axis=ax)
+
+    __call__ = _differentiate
+
+    def _time_native(self, what="SINDy"):
+        raise _nyi("DIF-10", f"SpectralDerivative as the time differentiation of {what} "
+                   "(the native spectral derivative acts on periodic spatial grid axes)")
+
 
 
 class _Refuse:
@@ -588,9 +728,268 @@ class _Refuse:
 def _native_diff(d):
     if d is None:
         return FiniteDifference(axis=-2)
-    if isinstance(d, FiniteDifference):
-        return d
+    if isinstance(d, (FiniteDifference, SpectralDerivative)):
+        return d             # refusals (periodic / spectral time derivative) are raised at fit
     raise _nyi("DIF-11", f"differentiation method of type {type(d).__name__}")
+
+
+# ----------------------------------------------------------------------------- PDE libraries
+def _axis_names(n):
+    """Native grid axis names that reproduce upstream derivative names (x0_1, x0_12, ...)."""
+    return tuple(str(k + 1) for k in range(n))
+
+
+def _rectilinear(g, n_axes, what):
+    """Per-axis 1-D coordinates of a PySINDy grid array (*axes, n_axes); curvilinear grids
+    (coordinates varying across other axes) raise ValueError (PDE-06)."""
+    if g.ndim != n_axes + 1 or g.shape[-1] != n_axes:
+        raise ValueError(f"{what} must have shape (*axes, {n_axes}) with one coordinate per "
+                         f"axis, got {g.shape}")
+    coords = []
+    for k in range(n_axes):
+        idx = tuple(slice(None) if j == k else 0 for j in range(n_axes)) + (k,)
+        c = np.asarray(g[idx], dtype=np.float64)
+        shape = [1] * n_axes
+        shape[k] = c.size
+        if not np.array_equal(np.broadcast_to(c.reshape(shape), g.shape[:-1]), g[..., k]):
+            raise ValueError(f"{what}: axis {k} coordinates vary along other axes; only "
+                             "rectilinear grids are supported (FEATURE_MATRIX PDE-06)")
+        coords.append(c)
+    return coords
+
+
+def _spatial_method(differentiation_method, diff_kwargs, cls):
+    """(native method, accuracy order, periodic) for upstream's spatial differentiation class
+    and its keyword arguments (PDE-04)."""
+    kw = dict(diff_kwargs or {})
+    kw.pop("is_uniform", None)                 # uniformity comes from the grid itself
+    if differentiation_method is SpectralDerivative:
+        if kw:
+            raise _nyi("PDE-04", f"{cls}(differentiation_method=SpectralDerivative, "
+                       f"diff_kwargs={sorted(kw)})")
+        return "spectral", 2, True
+    if differentiation_method is FiniteDifference:
+        order, periodic = kw.pop("order", 2), bool(kw.pop("periodic", False))
+        if kw:
+            raise _nyi("PDE-04", f"{cls} FiniteDifference diff_kwargs {sorted(kw)}")
+        return "finite_difference", order, periodic
+    name = getattr(differentiation_method, "__name__", type(differentiation_method).__name__)
+    raise _nyi("PDE-04", f"{cls}(differentiation_method={name}); native spatial derivatives "
+               "are FiniteDifference and SpectralDerivative")
+
+
+def _multiindices(n_axes, derivative_order, multiindices):
+    if multiindices is not None:
+        return [tuple(int(v) for v in np.atleast_1d(a)) for a in multiindices]
+    from itertools import product
+    return [a for a in product(range(derivative_order + 1), repeat=n_axes)
+            if 0 < sum(a) <= derivative_order]
+
+
+def _to_canonical(x):
+    """PySINDy field (*space, time, coord) -> native (time, *space, coord)."""
+    return np.moveaxis(np.asarray(x, dtype=np.float64), -2, 0)
+
+
+def _from_canonical(x):
+    return np.moveaxis(x, 0, -2)
+
+
+class _FieldLib(_Lib):
+    """Shared parts of the PDE library wrappers: upstream feature names and fitted state."""
+    _grid = None
+    _alphas: list = []
+
+    def fit(self, x, y=None):
+        x = np.asarray(_first(x))
+        d = x.shape[-1] if x.ndim > 1 else 1
+        self.n_features_in_ = d
+        self.function_library.fit(np.zeros((1, d)))
+        self.n_output_features_ = len(self.get_feature_names())
+        return self
+
+    def get_feature_names(self, input_features=None):
+        d = getattr(self, "n_features_in_", None)
+        if input_features is None:
+            if d is None:
+                raise NotFittedError(f"This {type(self).__name__} instance is not fitted yet. "
+                                     "Call 'fit' with appropriate arguments before using it.")
+            input_features = [f"x{i}" for i in range(d)]
+        inputs = list(input_features)
+        fn = _native_lib(self.function_library).names(inputs)
+        names = (["1"] if self.include_bias else []) + fn
+        if self._grid is None:
+            return names
+        dn = [_pde.derivative_name(inputs[c], a, self._grid.names)
+              for a in self._alphas for c in range(len(inputs))]
+        mixed = [f + g for g in dn for f in fn] if self.include_interaction else []
+        return names + dn + mixed
+
+    def _check(self, x):
+        d = getattr(self, "n_features_in_", None)
+        if d is None:
+            raise NotFittedError(f"This {type(self).__name__} instance is not fitted yet. "
+                                 "Call 'fit' with appropriate arguments before using it.")
+        x = np.asarray(x, dtype=np.float64)
+        if x.shape[-1] != d:
+            raise ValueError(f"x has {x.shape[-1]} features, but the library was fitted with {d}")
+        if self._grid is not None and x.ndim != self._grid.ndim + 2:
+            raise ValueError(f"x has shape {x.shape}; with a {self._grid.ndim}-D spatial grid "
+                             f"{type(self).__name__} needs (*spatial, time, coord) = "
+                             f"{self._grid.ndim + 2} axes")
+        return x
+
+
+class PDELibrary(_FieldLib):
+    """PySINDy 2.1.0 PDELibrary (PDE-01..04, PDE-06) over the native `sindy.PDELibrary`.
+    `spatial_grid` (*space, n_dims) becomes a native rectilinear Grid; data are PySINDy fields
+    (*space, time, coord). Without a spatial grid (derivative_order=0) it is the function
+    library (plus a bias column) on (T, D) data, as upstream."""
+
+    def __init__(self, function_library=None, derivative_order=0, spatial_grid=None,
+                 temporal_grid=None, include_bias=False, include_interaction=True,
+                 implicit_terms=False, multiindices=None, differentiation_method=FiniteDifference,
+                 diff_kwargs={}, is_uniform=None, periodic=None):     # noqa: B006 (upstream)
+        self._store(locals())
+        if function_library is None:
+            self.function_library = function_library = PolynomialLibrary(3, include_bias=False)
+        if derivative_order < 0:
+            raise ValueError("The derivative order must be >0")
+        if is_uniform is not None or periodic is not None:
+            warnings.warn("is_uniform and periodic have been deprecated."
+                          "in favor of differetiation_method and diff_kwargs.", UserWarning)
+        if (spatial_grid is not None and derivative_order == 0) or (
+                spatial_grid is None and derivative_order != 0 and temporal_grid is None):
+            raise ValueError("Spatial grid and the derivative order must be defined at the "
+                             "same time if temporal_grid is not being used.")
+        if implicit_terms or temporal_grid is not None:
+            raise _nyi("IMP-04", "PDELibrary(implicit_terms=True, temporal_grid=...)")
+        fnative = _native_lib(function_library)
+        self._grid, self._alphas = None, []
+        if spatial_grid is None:
+            # ODE use: bias + function library, pointwise on (T, D)
+            self.native = fnative if not include_bias else \
+                _l.Concat((_l.Polynomial(0, include_bias=True), fnative))
+            return
+        g = np.asarray(spatial_grid, dtype=np.float64)
+        g = g[:, None] if g.ndim == 1 else g
+        n = g.ndim - 1
+        method, order, per = _spatial_method(differentiation_method, diff_kwargs, "PDELibrary")
+        self._grid = _pde.Grid(*_rectilinear(g, n, "spatial_grid"),
+                               periodic=True if method == "spectral" else per,
+                               names=_axis_names(n))
+        self._alphas = _multiindices(n, derivative_order, multiindices)
+        if not self._alphas:
+            raise ValueError("no derivative multi-index: derivative_order and multiindices "
+                             "give an empty derivative set")
+        self.native = _pde.PDELibrary(fnative, derivative_order, include_bias,
+                                      include_interaction, self._alphas, method, order)
+
+    def get_spatial_grid(self):
+        return self.spatial_grid
+
+    def transform(self, x):
+        if isinstance(x, (list, tuple)):
+            return [self.transform(xi) for xi in x]
+        if self._grid is None:
+            return super().transform(x)
+        x = self._check(x)
+        return _from_canonical(self.native.transform_field(_to_canonical(x), self._grid))
+
+
+class WeakPDELibrary(_FieldLib):
+    """PySINDy 2.1.0 WeakPDELibrary (PDE-08/09/11) over the native `sindy.WeakPDELibrary`.
+    `spatiotemporal_grid` (*space, time, n_dims + 1) gives the native spatial Grid and the
+    sample times; K -> n_windows; H_xt (half-widths, physical units, order (*space, t)) ->
+    window points 2 H / h + 1 per axis (H_xt=None: the native default window); p is raised to
+    the derivative order as upstream. Windows come from a native seed drawn from NumPy's
+    global RNG at construction (upstream also draws its cells from the global RNG there)."""
+
+    def __init__(self, function_library=None, derivative_order=0, spatiotemporal_grid=None,
+                 include_bias=False, include_interaction=True, K=100, H_xt=None, p=4,
+                 num_pts_per_domain=None, implicit_terms=False, multiindices=None,
+                 differentiation_method=FiniteDifference, diff_kwargs={},   # noqa: B006
+                 is_uniform=None, periodic=None):
+        self._store(locals())
+        if function_library is None:
+            self.function_library = function_library = PolynomialLibrary(3, include_bias=False)
+        if spatiotemporal_grid is None:
+            raise ValueError("Spatiotemporal grid was not passed, and at least a 1D grid is "
+                             "required, corresponding to the time base.")
+        if num_pts_per_domain is not None:
+            warnings.warn("The parameter num_pts_per_domain is now deprecated. This value will "
+                          "be ignored by the library.")
+        if is_uniform is not None or periodic is not None:
+            warnings.warn("is_uniform and periodic have been deprecated."
+                          "in favor of differetiation_method and diff_kwargs.", UserWarning)
+        if implicit_terms:
+            raise _nyi("IMP-05", "WeakPDELibrary(implicit_terms=True)")
+        g = np.asarray(spatiotemporal_grid, dtype=np.float64)
+        g = g.reshape(-1, 1) if g.ndim == 1 else g
+        n_all = g.ndim - 1                         # spatial axes + time
+        n = n_all - 1
+        self._alphas = _multiindices(n, derivative_order, multiindices)
+        if self._alphas:
+            derivative_order = max(max(a) for a in self._alphas)
+        # upstream validation (weak_pde_library.py _weak_form_setup), same messages
+        coords = _rectilinear(g, n_all, "spatiotemporal_grid")
+        L = np.array([c[-1] - c[0] for c in coords])
+        H = None
+        if H_xt is not None:
+            H = np.full(n_all, float(H_xt)) if np.isscalar(H_xt) else \
+                np.asarray(H_xt, dtype=np.float64)
+            if len(H) != n_all:
+                raise ValueError("The user-defined grid (spatiotemporal_grid) and the "
+                                 "user-defined sizes of the subdomains for the weak form do "
+                                 "not have the same # of spatiotemporal dimensions.")
+            if np.any(H <= 0):
+                raise ValueError("Values in H_xt must be a positive float.")
+            if np.any(H >= L / 2.0):
+                raise ValueError("2 * H_xt in some dimension is larger than the corresponding "
+                                 "grid dimension.")
+        if p < 0:
+            raise ValueError("Poly degree of the spatial weights must be > 0")
+        p = max(p, derivative_order)
+        if K <= 0:
+            raise ValueError("The number of subdomains must be > 0")
+        self._times = coords[-1]
+        self._seed = int(np.random.randint(0, 2**31 - 1))
+        self._grid = None
+        self.native = _Refuse("PDE-08", "WeakPDELibrary without spatial axes (weak ODE: "
+                              "spatiotemporal_grid holds only time)")
+        if n == 0:
+            return
+        method, order, per = _spatial_method(differentiation_method, diff_kwargs,
+                                             "WeakPDELibrary")
+        self._grid = _pde.Grid(*coords[:-1], periodic=True if method == "spectral" else per,
+                               names=_axis_names(n))
+        window = None
+        if H is not None:          # native order (t, *space); upstream H_xt order (*space, t)
+            h = np.array([(c[-1] - c[0]) / (c.size - 1) for c in coords])
+            pts = [int(round(2 * Hk / hk)) + 1 for Hk, hk in zip(H, h)]
+            window = tuple([pts[-1]] + pts[:-1])
+        self.native = _weak.WeakPDELibrary(
+            _native_lib(function_library), derivative_order, include_bias, include_interaction,
+            self._alphas or None, n_windows=int(K), window=window, p=int(p), seed=self._seed,
+            method=method, order=order)
+
+    def transform(self, x):
+        """Weak features (K, n_features) per trajectory (upstream returns weak rows too)."""
+        if isinstance(x, (list, tuple)):
+            return [self.transform(xi) for xi in x]
+        x = self._check(x)
+        if self._grid is None:
+            self.native.weak_rows                       # raises (PDE-08, weak ODE)
+        return self.native.weak_rows(_to_canonical(x), self._times, self._grid)[0]
+
+    def convert_u_dot_integral(self, u):
+        if self._grid is None:
+            self.native.weak_rows                       # raises (PDE-08, weak ODE)
+        return self.native.weak_rows(_to_canonical(self._check(u)), self._times, self._grid)[1]
+
+
+def _field_lib(lib):
+    return isinstance(lib, _FieldLib) and lib._grid is not None
 
 
 def _coerce_u(u, x):
@@ -651,10 +1050,12 @@ class _Base(_Params):
         if isinstance(self.optimizer, STLSQ) and not np.all(np.any(m.support, axis=0)):
             warnings.warn(f"Sparsity parameter is too big ({self.optimizer.threshold}) and "
                           "eliminated all coefficients")
+        d = xs[0].shape[-1]
         if isinstance(self.feature_library, _Lib):
-            self.feature_library.fit(xs[0] if not n_u else np.ones((1, xs[0].shape[1] + n_u)))
+            self.feature_library.fit(xs[0] if not n_u and xs[0].ndim == 2 else
+                                     np.ones((1, d + n_u)))
         self.feature_names = m.feature_names + m.control_names
-        self.n_features_in_ = xs[0].shape[1] + n_u
+        self.n_features_in_ = d + n_u
         self.n_output_features_ = len(m.terms)
         self.n_control_features_ = n_u
 
@@ -679,6 +1080,9 @@ class _Base(_Params):
         return self._m().coefficients.T
 
     def get_feature_names(self):
+        if getattr(self, "_field", None) is not None and isinstance(self.feature_library,
+                                                                    _FieldLib):
+            return self.feature_library.get_feature_names(self._m().feature_names)
         return self._m().term_names
 
     def equations(self, precision=3):
@@ -698,18 +1102,80 @@ class SINDy(_Base):
         self.feature_library = PolynomialLibrary() if feature_library is None else feature_library
         self.differentiation_method = _native_diff(differentiation_method)
         self._model = None
+        self._field = None
+
+    def _time_diff(self, ndim):
+        """Native time differentiation; the method's axis must be PySINDy's time axis (-2)."""
+        dm = self.differentiation_method
+        ax = getattr(dm, "axis", -2)
+        if _axis_of(ax, max(ndim, 2)) != max(ndim, 2) - 2:
+            raise _nyi("DAT-09", f"{type(dm).__name__}(axis={ax}) as SINDy's differentiation "
+                       f"method on {ndim}-D data: SINDy differentiates along the time axis -2")
+        return dm._time_native()
+
+    def _field_grid(self, x):
+        """Native Grid when x is PySINDy field data (*space, time, coord), else None: PDE
+        libraries carry their grid; a plain library on >= 3-D arrays is the pooled pointwise
+        mode (DAT-10), whose grid coordinates are never used."""
+        lib = self.feature_library
+        if isinstance(lib, WeakPDELibrary) and lib._grid is None:
+            lib.native.weak_rows                                    # raises (PDE-08)
+        if _field_lib(lib):
+            return lib._grid
+        first = x[0] if isinstance(x, (list, tuple)) and len(x) else x
+        nd = np.ndim(first)
+        if nd >= 3:
+            return _pde.Grid.uniform(np.shape(first)[:-2], 1.0, names=_axis_names(nd - 2))
+        return None
+
+    def _fit_fields(self, x, t, x_dot, u, feature_names, grid):
+        multi = isinstance(x, (list, tuple))
+        xs = [_to_canonical(xi) for xi in (x if multi else [x])]
+        for xi in xs:
+            if xi.ndim != grid.ndim + 2:
+                raise ValueError(f"field of shape {_from_canonical(xi).shape}: with a "
+                                 f"{grid.ndim}-D spatial grid the layout is (*spatial, time, "
+                                 f"coord), {grid.ndim + 2} axes")
+        lib = self.feature_library
+        weak = isinstance(lib, WeakPDELibrary)
+        if weak:     # upstream: the weak target uses the grid's times, not t (PDE-11)
+            kw = {"t": lib._times}
+        else:
+            ts = (list(t) if isinstance(t, (list, tuple)) else [t] * len(xs)) if multi else [t]
+            times = [_dt_of(ti, xi.shape[0]) for ti, xi in zip(ts, xs)]
+            kw = {"dt": times} if all(np.ndim(h) == 0 for h in times) else \
+                {"t": [h if np.ndim(h) else h * np.arange(xi.shape[0])
+                       for h, xi in zip(times, xs)]}
+            if not multi:
+                kw = {k: v[0] for k, v in kw.items()}
+        d = xs[0].shape[-1]
+        names = list(feature_names) if feature_names is not None else [f"x{i}" for i in range(d)]
+        xd = None if x_dot is None else ([_to_canonical(v) for v in x_dot] if multi
+                                         else _to_canonical(x_dot))
+        native_lib = lib.native if _field_lib(lib) else _native_lib(lib)
+        self._model = _SINDy(native_lib, self.optimizer.native, self._time_diff(xs[0].ndim))
+        with _reemit():
+            self._model.fit(xs if multi else xs[0], x_dot=xd, feature_names=names, u=u,
+                            grid=grid, **kw)
+        self._field = grid
+        self._after_fit(xs, 0)
+        return self
 
     def fit(self, x, t, x_dot=None, u=None, feature_names=None, **kw):
         _v1("SINDy.fit", kw, {"multiple_trajectories": "pass a list of trajectories",
                               "unbias": "set unbias on the optimizer",
                               "quiet": "removed", "ensemble": "use EnsembleOptimizer (ENS-01, M5)"})
+        grid = self._field_grid(x)
+        if grid is not None:
+            return self._fit_fields(x, t, x_dot, u, feature_names, grid)
+        self._field = None
         xs, multi = _as_list(x)
         ts = (list(t) if isinstance(t, (list, tuple)) else [t] * len(xs)) if multi else [t]
         times = [_dt_of(ti, xi.shape[0]) for ti, xi in zip(ts, xs)]
         us, n_u = self._controls(u, xs, multi)
         names, cnames = _split_names(feature_names, xs[0].shape[1], n_u)
         lib = _native_lib(self.feature_library)
-        self._model = _SINDy(lib, self.optimizer.native, self.differentiation_method.native)
+        self._model = _SINDy(lib, self.optimizer.native, self._time_diff(2))
         kw = {"dt": times} if all(np.ndim(h) == 0 for h in times) else \
             {"t": [h if np.ndim(h) else h * np.arange(xi.shape[0]) for h, xi in zip(times, xs)]}
         if not multi:
@@ -722,6 +1188,13 @@ class SINDy(_Base):
 
     def predict(self, x, u=None):
         u = self._pred_u(x, u)
+        if self._field is not None:
+            # grid-shaped (*spatial, time, coord) as the input (PDE-07; DAT-10 keeps the layout;
+            # weak models are evaluated pointwise with the strong form of their terms)
+            if isinstance(x, (list, tuple)):
+                return [_from_canonical(self._m().predict_derivative(_to_canonical(xi)))
+                        for xi in x]
+            return _from_canonical(self._m().predict_derivative(_to_canonical(x)))
         if u is None:
             return self._m().predict_derivative(x)
         if isinstance(x, (list, tuple)):
@@ -748,11 +1221,30 @@ class SINDy(_Base):
         return metric(yt, yp, **metric_kws)
 
     def _score_parts(self, x, t, x_dot, u):
+        if self._field is not None:
+            return self._score_field_parts(x, t, x_dot)
         x = np.asarray(x, dtype=np.float64)
         x = x[:, None] if x.ndim == 1 else x
         pred = self.predict(x, u)
         xd = np.asarray(x_dot, dtype=np.float64).reshape(len(x), -1) if x_dot is not None else \
             self.differentiation_method._apply(x, t)[0]
+        keep = np.all(np.isfinite(xd), axis=1) & np.all(np.isfinite(pred), axis=1)
+        return xd[keep], pred[keep]
+
+    def _score_field_parts(self, x, t, x_dot):
+        """Fields: pointwise prediction on the raw field against the time derivative of the
+        field (or x_dot), pooled over grid points; weak models are scored pointwise too."""
+        xc = _to_canonical(x)
+        pred = self._m().predict_derivative(xc)
+        if x_dot is not None:
+            xd = _to_canonical(x_dot).reshape(xc.shape)
+        else:
+            if isinstance(self.feature_library, WeakPDELibrary):
+                t = self.feature_library._times
+            flat = xc.reshape(xc.shape[0], -1)
+            xd = self._time_diff(xc.ndim).apply(flat, _dt_of(t, xc.shape[0]))[0].reshape(xc.shape)
+        d = xc.shape[-1]
+        xd, pred = xd.reshape(-1, d), pred.reshape(-1, d)
         keep = np.all(np.isfinite(xd), axis=1) & np.all(np.isfinite(pred), axis=1)
         return xd[keep], pred[keep]
 

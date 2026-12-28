@@ -43,13 +43,13 @@ Accounting = classified unique in-scope IDs / enumerated unique IDs. A record is
 | Replay strategy | Tests |
 |---|---:|
 | unchanged replay via import bridge | 1 |
-| adapted (module shim) | 331 |
-| adapted assertion | 30 |
+| adapted (module shim) | 335 |
+| adapted assertion | 27 |
 | skip-preserved | 14 |
 | intentional exclusion | 92 |
-| reference-only | 203 |
+| reference-only | 202 |
 
-Strategy rules (first match): an upstream skip without `skipif` is `skip-preserved`; a primary capability that is omitted or deferred is `intentional exclusion`; a benchmark-only primary is `reference-only`; a test body that uses private helpers, private attributes or AxesArray metadata is `adapted assertion`; a test whose module imports a blocking symbol at module level, or that requests a fixture needing one, is `adapted (module shim)` (assertions and inputs unchanged, but a documented shim must supply or stub the symbol; never upstream); everything else is `unchanged replay via import bridge`. Manual link corrections: `research/upstream/test_link_overrides.jsonl` (349 tests).
+Strategy rules (first match): an upstream skip without `skipif` is `skip-preserved`; a primary capability that is omitted or deferred is `intentional exclusion`; a benchmark-only primary is `reference-only`; a test body that uses private helpers, private attributes or AxesArray metadata is `adapted assertion`; a test whose module imports a blocking symbol at module level, or that requests a fixture needing one, is `adapted (module shim)` (assertions and inputs unchanged, but a documented shim must supply or stub the symbol; never upstream); everything else is `unchanged replay via import bridge`. Manual link corrections: `research/upstream/test_link_overrides.jsonl` (360 tests).
 
 ### Module-level replay feasibility (review M-1)
 
@@ -71,11 +71,11 @@ An import *blocks* unchanged replay when it is a private upstream symbol, a pysi
 | `test/utils/test_odes.py` | pysindy.utils.odes.bacterial (capability UTL-16 is benchmark-only); pysindy.utils.odes.burgers_galerkin (capability UTL-15 is benchmark-only); pysindy.utils.odes.cubic_damped_SHO (capability UTL-13 is benchmark-only); pysindy.utils.odes.cubic_oscillator (capability UTL-13 is benchmark-only); pysindy.utils.odes.double_pendulum (capability UTL-17 is benchmark-only); pysindy.utils.odes.duffing (capability UTL-13 is benchmark-only); pysindy.utils.odes.enzyme (capability UTL-16 is benchmark-only); pysindy.utils.odes.hopf (capability UTL-13 is benchmark-only); pysindy.utils.odes.kinematic_commonroad (capability UTL-17 is benchmark-only); pysindy.utils.odes.linear_3D (capability UTL-13 is benchmark-only); pysindy.utils.odes.linear_damped_SHO (capability UTL-13 is benchmark-only); pysindy.utils.odes.lorenz (capability UTL-14 is benchmark-only); pysindy.utils.odes.lorenz_control (capability UTL-14 is benchmark-only); pysindy.utils.odes.lotka (capability UTL-13 is benchmark-only); pysindy.utils.odes.meanfield (capability UTL-15 is benchmark-only); pysindy.utils.odes.mhd (capability UTL-15 is benchmark-only); pysindy.utils.odes.oscillator (capability UTL-15 is benchmark-only); pysindy.utils.odes.pendulum_on_cart (capability UTL-17 is benchmark-only); pysindy.utils.odes.rossler (capability UTL-13 is benchmark-only); pysindy.utils.odes.van_der_pol (capability UTL-13 is benchmark-only); pysindy.utils.odes.yeast (capability UTL-16 is benchmark-only) | none |
 | `test/utils/test_utils.py` | pysindy.utils.validate_control_variables (capability UTL-08 is intentionally omitted) | none |
 
-Of the 331 `adapted (module shim)` tests, 288 are blocked by their own module's imports and 43 only by conftest fixtures (uses logistic_map_control: 8, uses logistic_map_multicontrol: 4, uses lorenz: 3, uses lorenz_control: 28). Each module's blocking imports are recorded per test in `module_blocking_imports`, and the fixtures in `blocked_fixtures`.
+Of the 335 `adapted (module shim)` tests, 292 are blocked by their own module's imports and 43 only by conftest fixtures (uses logistic_map_control: 8, uses logistic_map_multicontrol: 4, uses lorenz: 3, uses lorenz_control: 28). Each module's blocking imports are recorded per test in `module_blocking_imports`, and the fixtures in `blocked_fixtures`.
 
 **Suite-level conftest shim.** `test/conftest.py` is imported for every test module. Its module-level imports block: jax (heavy extra outside the candidate environment: JAX (SBR/numpyro backend)); pysindy.utils.odes.logistic_map (capability UTL-18 is benchmark-only); pysindy.utils.odes.logistic_map_control (capability UTL-18 is benchmark-only); pysindy.utils.odes.logistic_map_multicontrol (capability UTL-18 is benchmark-only); pysindy.utils.odes.lorenz (capability UTL-14 is benchmark-only); pysindy.utils.odes.lorenz_control (capability UTL-14 is benchmark-only); and it calls jax at import time. A single documented suite shim (stub `jax.config`, resolve the example ODEs from the SINDy-Bench registry rather than upstream) is therefore needed before *any* upstream test can be collected against the candidate. Tests that request a fixture which uses one of these symbols are counted as `adapted (module shim)`. The remaining 1 `unchanged replay via import bridge` tests consume nothing from that shim; under the strictest reading (any collection shim at all disqualifies a test) the unchanged count is 0.
 
-Test → capability link methods (heuristic; per test the set of methods used): manual-override=171, manual-override+matrix-cites-test-location=4, manual-override+matrix-cites-test-location+symbol-overlap=4, manual-override+module-default=7, manual-override+symbol-overlap=151, manual-override+via-example=4, module-default=13, module-default+symbol-overlap=3, none=1, symbol-overlap=305, via-example=8
+Test → capability link methods (heuristic; per test the set of methods used): manual-override=182, manual-override+matrix-cites-test-location=4, manual-override+matrix-cites-test-location+symbol-overlap=4, manual-override+module-default=7, manual-override+symbol-overlap=151, manual-override+via-example=4, module-default=13, module-default+symbol-overlap=3, none=1, symbol-overlap=294, via-example=8
 
 ### Capability dispositions (plan vocabulary)
 
@@ -95,7 +95,7 @@ Implementation status: {'pending': 171}. Native coverage at M1 is 0 by design.
 
 ## Capability rows with no linked upstream test
 
-34 rows (12 of them main-only, which v2.1.0 tests cannot cover). Allowed, but listed: DAT-08, DAT-M1, DAT-M2, IMP-M1, INT-02, INT-04, INT-10, INT-11, INT-13, INT-14, LIB-02, LIB-06, LIB-09, LIB-M1, MOD-10, MOD-M1, OPT-16, OPT-M1, PDE-07, PDE-12, PDE-M1, PDE-M2, PDE-M3, PDE-M4, PDE-M5, UTL-02, UTL-03, UTL-04, UTL-06, UTL-07, UTL-10, UTL-18, UTL-20, UTL-M1.
+33 rows (12 of them main-only, which v2.1.0 tests cannot cover). Allowed, but listed: DAT-08, DAT-M1, DAT-M2, IMP-M1, INT-02, INT-04, INT-10, INT-11, INT-13, INT-14, LIB-02, LIB-06, LIB-09, LIB-M1, MOD-10, MOD-M1, OPT-16, OPT-M1, PDE-12, PDE-M1, PDE-M2, PDE-M3, PDE-M4, PDE-M5, UTL-02, UTL-03, UTL-04, UTL-06, UTL-07, UTL-10, UTL-18, UTL-20, UTL-M1.
 
 Rows with no linked example: 72: CTL-02, CTL-03, DAT-02, DAT-03, DAT-05, DAT-09, DAT-M1, DAT-M2, DIA-01, DIF-01, DIF-04, DIF-06, DSC-01, DSC-02, DSC-03, DSC-04, DSC-05, IMP-M1, INT-01, INT-02, INT-04, INT-05, INT-06, INT-07, INT-09, INT-10, INT-11, INT-13, INT-14, LIB-01, LIB-02, LIB-06, LIB-09, LIB-10, LIB-11, LIB-12, LIB-M1, MOD-06, MOD-09, MOD-10, MOD-11, MOD-M1, OPT-02, OPT-04, OPT-05, OPT-10, OPT-16, OPT-27, OPT-M1, PDE-07, PDE-12, PDE-M1, PDE-M2, PDE-M3, PDE-M4, PDE-M5, PRT-03, UTL-02, UTL-03, UTL-04, UTL-05, UTL-06, UTL-07, UTL-08, UTL-09, UTL-10, UTL-11, UTL-12, UTL-17, UTL-18, UTL-20, UTL-M1.
 

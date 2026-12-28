@@ -57,10 +57,28 @@ RULES = [
      "candidate raises sindy.model.NotFittedError / ValueError / AttributeError; upstream tests "
      "require the sklearn class (only satisfiable by importing scikit-learn). Libraries also do "
      "not track fitted state before transform (b)"),
+    (r"max_iter must be a positive integer, got 0",
+     "max_iter = 0 assigned after construction is rejected", "c",
+     "documented convention difference (compat docstring, OPT-02 / OP-B-7): upstream validates "
+     "max_iter only in the constructor and then only warns about non-convergence"),
     (r"ConvergenceWarning",
      "no ConvergenceWarning at max_iter", "c",
      "candidate reports max_iter in status, emits no warning; upstream expects "
      "sklearn.exceptions.ConvergenceWarning"),
+    (r"with a grid where a pointwise library is needed",
+     "PDELibrary / WeakPDELibrary inside a GeneralizedLibrary (composite field libraries)", "b",
+     "native: a composite field library (concatenation of PDE libraries and pointwise libraries "
+     "on one grid, strong and weak) that sindy.pde.fit_fields can evaluate; the compat layer "
+     "then maps GeneralizedLibrary onto it (PDE-01/PDE-08 with LIB-05)"),
+    (r"window at sample \d+ has \d+ points, fewer than order",
+     "SavitzkyGolay refuses windows with fewer than order + 1 points", "c",
+     "documented convention difference (compat docstring, DIF-13; M4 CI-6): upstream's "
+     "derivative package fits an underdetermined local polynomial"),
+    (r"test_bad_t\[",
+     "a Python list of sample times is accepted (deliberate, DAT-03)", "c",
+     "documented convention difference (compat docstring; upstream rejects list t, CA-5.8). "
+     "Checked at M5: t='1', t=-1 and a short t raise ValueError, with and without u (M4 CI-2 "
+     "fixed); the assertion that fails is `model.fit(x, list(t))`"),
     (r"_combinations",
      "PolynomialLibrary._combinations (private static) used by the test", "d",
      "test exercises an upstream private helper"),

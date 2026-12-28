@@ -35,13 +35,13 @@ TABLE = {
     },
     "pysindy.differentiation": {
         "FiniteDifference": C, "SmoothedFiniteDifference": C,
-        "SpectralDerivative": ph("DIF-10"), "SINDyDerivative": C,
+        "SpectralDerivative": C, "SINDyDerivative": C,
     },
     "pysindy.differentiation.base": {"BaseDifferentiation": C},
     "pysindy.feature_library": {
         "PolynomialLibrary": C, "FourierLibrary": C, "CustomLibrary": C, "GeneralizedLibrary": C,
         "ConcatLibrary": C, "IdentityLibrary": C,
-        "PDELibrary": ph("PDE-01"), "WeakPDELibrary": ph("PDE-08"),
+        "PDELibrary": C, "WeakPDELibrary": C,
         "SINDyPILibrary": ph("IMP-01"), "TensoredLibrary": C,
         "ParameterizedLibrary": ph("LIB-17"),
     },
