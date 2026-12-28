@@ -14,6 +14,9 @@ Delta to bench-v1 (sindy_bench/bench.py, unchanged and still computed beside thi
 Every other definition (nRMSE horizons, aggregation order, VPT and censoring, CAP charging of
 failed samples, completed-trajectory errors, discovery and PDE metrics) is bench-v1's, computed
 by the same functions.
+* M7-R16 (as it affects the bench scorer): every ranked VPT is computed on every sample (panel
+  forecasts) or every step (history / context arms); the m6c pool candidates' VPT uses the saved
+  pool grid and is labelled `vpt_resolution` so it is never compared with an arm's VPT.
 """
 from __future__ import annotations
 
@@ -56,6 +59,7 @@ def forecast(pred, true, t, scale, scale_v1) -> dict[str, Any]:
     out["forecast_nonfinite_rate"] = float(nonfinite.mean())
     out["forecast_cap_rate"] = float(cap.mean())
     out["n_nonfinite"], out["n_cap"] = int(nonfinite.sum()), int(cap.sum())
+    out["vpt_resolution"] = "every_sample"
     out["scale"] = np.asarray(scale, dtype=np.float64).tolist()
     out["scale_v1"] = np.asarray(scale_v1, dtype=np.float64).tolist()
     return out
@@ -105,9 +109,12 @@ def m6c(o, ev, truth, spec) -> dict[str, Any]:
                                                np.concatenate([pad, tg], axis=1)
                                                if p.shape == tg.shape else tg, scale)
             r["forecast_cap_rate"] = float(cap.mean())
+            r["vpt_resolution"] = "every_step"
     for c in (res.get("pool") or {}).get("candidates", []):
         if "failure_rate" in c:
             c["forecast_nonfinite_rate"] = c.pop("failure_rate")
+    if res.get("pool"):                           # M7-R16: never compare with the arms' VPT
+        res["pool"]["vpt_resolution"] = "pool_grid (diagnostic only; not comparable with arm VPT)"
     res["scale"] = scale.tolist()
     res["scale_v1"] = np.maximum(np.asarray(ev["scale"])[obs], metrics.SCALE_FLOOR).tolist()
     return {"bench_scoring_version": BENCH2_SCORING_VERSION, "m6c": res}

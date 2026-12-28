@@ -294,3 +294,6 @@ def test_hash_order_tolerance_is_narrow():
     assert not rescore.hash_order_only(a, b, rescore.diff_keys(a, b))
     assert not rescore.hash_order_only({"coef_rel_error": 0.1}, {"coef_rel_error": 0.11},
                                        ["coef_rel_error"])
+    m = {"members": {"coef_rel_error": [0.1, 0.2]}}
+    n = {"members": {"coef_rel_error": [0.1, 0.2 * (1 + 2e-16)]}}
+    assert rescore.hash_order_only(m, n, rescore.diff_keys(m, n))

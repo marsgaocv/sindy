@@ -12,7 +12,7 @@ Read-only on the run directory: never writes there. For every verified case reco
 3. scores the saved `work/<key>/artifacts/output.npz` with the v1 scorer and compares every key
    the scorer returns with the stored record (`v1_reproduced`: exact equality, NaN == NaN): the
    correctness test of the rescoring path. The only tolerated difference is the last bits of
-   score-v1 `coef_rel_error` for string-valued terms (summation in hash order; see
+   `coef_rel_error` / `coef_err_true_rel` for string-valued terms (summation in hash order; see
    HASH_ORDER_KEYS), reported as `v1_reproduced_modulo_hash_order`;
 4. adds `metrics.bench_v2` (evaluate_v2.bench_v2_block: reference scale, R15 names).
 Writes OUT_DIR/cases/<key>.json (the stored record + `metrics.bench_v2` + `rescore` provenance)
@@ -70,12 +70,13 @@ def diff_keys(a: dict, b: dict, prefix="") -> list[str]:
     return out
 
 
-# score-v1 `coef_rel_error` (metrics.support_metrics) sums squared differences in the iteration
-# order of a Python set of (output, term) keys; for string-valued terms (pendulum Fourier terms,
-# history term names) that order depends on PYTHONHASHSEED, which the runner process does not fix,
-# so the last bits of the stored value depend on the runner's hash seed. Such a difference is
+# score-v1 `coef_rel_error` (metrics.support_metrics) and bench-v1 `coef_err_true_rel`
+# (bench.support) sum squared differences in the iteration order of a Python set of (output, term)
+# keys; for string-valued terms (pendulum Fourier terms, PDE ("pde", ...) terms, history term
+# names) that order depends on PYTHONHASHSEED, which the runner process does not fix, so the last
+# bits of the stored value depend on the runner's hash seed. Such a difference is
 # reported separately and accepted only within HASH_ORDER_RTOL.
-HASH_ORDER_KEYS = ("coef_rel_error",)
+HASH_ORDER_KEYS = ("coef_rel_error", "coef_err_true_rel")
 HASH_ORDER_RTOL = 1e-12
 
 
@@ -90,10 +91,15 @@ def hash_order_only(a: dict, b: dict, keys: list[str]) -> bool:
         if not k.split(".")[-1] in HASH_ORDER_KEYS:
             return False
         try:
-            x, y = float(_get(a, k)), float(_get(b, k))
+            x, y = _get(a, k), _get(b, k)
+            xs, ys = (x, y) if isinstance(x, list) else ([x], [y])   # PDE per-member lists
+            if len(xs) != len(ys):
+                return False
+            for u, v in zip(xs, ys):
+                u, v = float(u), float(v)
+                if not abs(u - v) <= HASH_ORDER_RTOL * max(abs(u), abs(v)):
+                    return False
         except (KeyError, TypeError, ValueError):
-            return False
-        if not abs(x - y) <= HASH_ORDER_RTOL * max(abs(x), abs(y)):
             return False
     return True
 
