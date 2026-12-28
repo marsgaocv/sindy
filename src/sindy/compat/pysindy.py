@@ -7,7 +7,9 @@
 Covered: SINDy and DiscreteSINDy fit / predict / simulate / score / coefficients / equations /
 print / get_feature_names / complexity, with controls `u` and multiple trajectories;
 PolynomialLibrary, FourierLibrary, CustomLibrary, IdentityLibrary, `+`, `*` / TensoredLibrary,
-GeneralizedLibrary; STLSQ, SR3, WrappedOptimizer(sklearn Lasso); FiniteDifference (uniform and
+GeneralizedLibrary, ParameterizedLibrary; STLSQ (including sparse_ind), SR3 (including weighted
+regularizers), ConstrainedSR3 (equality constraints), EnsembleOptimizer, WrappedOptimizer(sklearn
+Lasso); reorder_constraints; FiniteDifference (uniform and
 non-uniform t, periodic), SmoothedFiniteDifference, SINDyDerivative(kind="savitzky_golay"),
 SpectralDerivative, each along any array axis; PDELibrary and WeakPDELibrary, with SINDy fit /
 predict / score on PySINDy fields (*spatial, time, coord) (time axis -2), and the pooled
@@ -91,6 +93,49 @@ Documented differences from PySINDy 2.1.0:
   upstream;
 * `predict` of a field model keeps the input layout (*spatial, time, coord) also for plain
   libraries on gridded data (DAT-10; upstream returns a flattened (n_x·n_t, D) array there).
+* the M5c variants are thin mappings onto the native `sindy.ConstrainedSR3`, `sindy.SR3`
+  (weights), `sindy.STLSQ(sparse_ind=...)`, `sindy.Ensemble`, `sindy.parameterized` and
+  `sindy.reorder_constraints` (docs/guide/variants.md);
+* ConstrainedSR3: reg_weight_lam -> lam, relax_coeff_nu -> nu; constraint_order is passed
+  explicitly (upstream default "target"); project_output=False, so `coef_` is the sparse
+  iterate w as upstream (it satisfies the constraints only approximately; the native default
+  projects it). Without constraint_lhs / constraint_rhs it is the native SR3, as upstream.
+  Constraints act on the coefficients in physical units also with normalize_columns=True
+  (upstream constrains the normalized ones). Inequality constraints (OPT-18) raise
+  NotImplementedError naming the PySINDy reference adapter after upstream's parameter checks
+  (no constraints or a non-convex regularizer raise ValueError as upstream); verbose_cvxpy and
+  constraint_separation_index are accepted and unused. Inconsistent constraints raise
+  ValueError and redundant rows warn (native feasibility checks; upstream inverts a singular
+  matrix); the constraint matrix is never modified in place (upstream reorders its own
+  attribute at every fit with constraint_order="target");
+* weighted SR3 / ConstrainedSR3 (OPT-13): an array reg_weight_lam (n_targets, n_features) maps
+  to lam=1, weights=reg_weight_lam.T; with a plain regularizer ("l1") an array weight is the
+  weighted form ("weighted_l1"), which is upstream's elementwise prox; the attribute keeps the
+  array as passed (upstream stores its transpose);
+* SR3 / ConstrainedSR3 check their parameters in upstream order, so trimming_fraction outside
+  [0, 1] and trimming with unbias raise ValueError as upstream; any other trimming raises
+  NotImplementedError (OPT-14);
+* STLSQ sparse_ind (OPT-10): the optimizer's `coef_` / `ind_` hold the sparse_ind columns (in
+  the given order) and `optvar_non_sparse_` / `ind_non_sparse_` the others (ascending), as
+  upstream; `predict`, and the coefficients of a SINDy model, use the full coefficient matrix
+  (upstream predicts with the subset only, which mismatches the library width);
+* EnsembleOptimizer (ENS-01..03): arguments map one to one except replace -> with_replacement;
+  `ensemble_aggregator` receives the list of (n_targets, n_features) models as upstream (the
+  native aggregator sees the (n_models, P, D) array). The native seed is drawn from NumPy's
+  global RNG at every fit, so np.random.seed makes a fit reproducible, but the resamples
+  differ from upstream's draws. `coef_list` holds the models of the last fit only (upstream
+  appends across fits). Asking for more rows than exist without replacement, or for
+  n_candidates_to_drop >= the number of library columns, raises ValueError (upstream warns and
+  ignores the setting when it exceeds the count, and drops every column when it equals it). In SINDy with several trajectories, rows are resampled within each
+  trajectory (upstream resamples the stacked rows); `coef_list` is set for the shared mode;
+* ParameterizedLibrary (LIB-17): parameters are passed as controls `u` (as upstream); PDE or
+  weak libraries inside it raise NotImplementedError (PDE-01: the native field path takes one
+  PDE library); the weak-target rescaling `calc_trajectory` is not provided;
+* reorder_constraints (UTL-11): the column permutation comes from the native function, so any
+  dtype works; the result is 2-D (n_constraints, P*D) as upstream; no deprecation warning;
+* WrappedOptimizer with a regressor other than Lasso raises NotImplementedError (OPT-29) also
+  when used through SINDy / DiscreteSINDy (it used to fit the native default STLSQ silently);
+* an optimizer's `predict` before `fit` raises NotFittedError, as upstream.
 Kept for parity although the native API differs: `simulate` with sampled controls interpolates
 by cubic spline with extrapolation and drops the last time point with a warning (CTL-05).
 """
@@ -101,7 +146,10 @@ from typing import Sequence
 
 import numpy as np
 
+import dataclasses as _dc
+
 from .. import differentiation as _d
+from .. import ensemble as _ens
 from .. import libraries as _l
 from .. import optimizers as _o
 from .. import pde as _pde
@@ -183,7 +231,9 @@ class _reemit(warnings.catch_warnings):
 __all__ = ["BaseFeatureLibrary", "BaseDifferentiation", "SINDy", "DiscreteSINDy", "PolynomialLibrary", "FourierLibrary", "CustomLibrary",
            "IdentityLibrary", "GeneralizedLibrary", "ConcatLibrary", "TensoredLibrary", "STLSQ",
            "SR3", "WrappedOptimizer", "FiniteDifference", "SmoothedFiniteDifference",
-           "SINDyDerivative", "SpectralDerivative", "PDELibrary", "WeakPDELibrary"]
+           "SINDyDerivative", "SpectralDerivative", "PDELibrary", "WeakPDELibrary",
+           "ConstrainedSR3", "EnsembleOptimizer", "ParameterizedLibrary",
+           "reorder_constraints"]
 
 
 def _nyi(cap, what):
@@ -200,8 +250,7 @@ def _no_verbose(cls, verbose):
 # Upstream v2.1.0 public names this layer does not provide, with their capability rows.
 _UNAVAILABLE = {
     "AxesArray": "UTL-01", "BaseOptimizer": "OPT-01",
-    "ConstrainedSR3": "OPT-17", "EnsembleOptimizer": "ENS-01",
-    "FROLS": "OPT-24", "MIOSR": "OPT-25", "ParameterizedLibrary": "LIB-17",
+    "FROLS": "OPT-24", "MIOSR": "OPT-25",
     "SBR": "OPT-26", "SINDyPI": "IMP-02", "SINDyPILibrary": "IMP-01",
     "SSR": "OPT-23", "StableLinearSR3": "OPT-19", "TrappingSR3": "OPT-20",
 }
@@ -408,6 +457,25 @@ class GeneralizedLibrary(_Lib):
         self.native = keep[0] if len(keep) == 1 else _l.Concat(tuple(keep))
 
 
+class ParameterizedLibrary(_Lib):
+    """SINDy-CP parameterized library (LIB-17) on the native `sindy.parameterized`: parameter
+    terms (on the last num_parameters inputs, passed as controls u) times feature terms (on the
+    first num_features inputs), with upstream's term set, order and names."""
+
+    def __init__(self, parameter_library=PolynomialLibrary(degree=1),
+                 feature_library=PolynomialLibrary(), num_parameters=3, num_features=3):
+        self._store(locals())
+        if num_parameters <= 0 or num_features <= 0:
+            raise ValueError("Both num_parameter and num_feature must be positive.")
+        for name, lib in (("parameter_library", parameter_library),
+                          ("feature_library", feature_library)):
+            if lib is None:
+                raise ValueError(f"{name} must be a feature library, got None")
+        self.native = _l.parameterized(_native_lib(feature_library),
+                                       _native_lib(parameter_library), num_features,
+                                       num_parameters)
+
+
 def _native_lib(lib):
     if _field_lib(lib) or isinstance(lib, WeakPDELibrary):
         raise _nyi("PDE-01", f"{type(lib).__name__} with a grid where a pointwise library is "
@@ -424,10 +492,15 @@ def _native_lib(lib):
 class _Opt(_Params):
     native = None
 
-    def fit(self, x, y, sample_weight=None):
+    def _fit_native(self):
+        """The native optimizer used for the next fit (EnsembleOptimizer draws its seed here)."""
         self._refresh()
         if self.native is None:
             raise _nyi("OPT-29", f"WrappedOptimizer({type(self.optimizer).__name__})")
+        return self.native
+
+    def fit(self, x, y, sample_weight=None):
+        native = self._fit_native()
         y = np.asarray(y, dtype=np.float64)
         y2 = y[:, None] if y.ndim == 1 else y
         if sample_weight is not None:            # upstream broadcasts a scalar weight
@@ -437,19 +510,26 @@ class _Opt(_Params):
             # upstream rescales rows by sqrt(w) and fits the wrapped regressor unweighted, so
             # the Lasso objective is normalized by N, not by sum(w) (review M4 m-2)
             r = np.sqrt(sample_weight)[:, None]
-            res = self.native.fit(np.asarray(x, dtype=np.float64) * r, y2 * r)
+            res = native.fit(np.asarray(x, dtype=np.float64) * r, y2 * r)
         else:
-            res = self.native.fit(x, y2, sample_weight=sample_weight)
+            res = native.fit(x, y2, sample_weight=sample_weight)
         _warn_not_converged(type(self).__name__, res.status)
-        self.coef_ = res.coef.T.copy()          # upstream convention (n_targets, n_features)
-        self.ind_ = res.support.T.copy()
-        self.status_ = res.status
-        self.iters = res.status.iterations
-        self.intercept_ = 0.0
+        self._set_fit(res.coef, res.support, res.status, getattr(res, "coef_list", None))
         return self
 
+    def _set_fit(self, coef, support, status, coef_list=None):
+        """Upstream fitted attributes from native Ξ (P, D) and support (P, D)."""
+        self._coef_full = coef.T.copy()
+        self.coef_ = coef.T.copy()              # upstream convention (n_targets, n_features)
+        self.ind_ = support.T.copy()
+        self.status_ = status
+        self.iters = status.iterations
+        self.intercept_ = 0.0
+
     def predict(self, x):
-        return np.asarray(x, dtype=np.float64) @ self.coef_.T
+        if not hasattr(self, "_coef_full"):
+            raise NotFittedError(f"This {type(self).__name__} instance is not fitted yet.")
+        return np.asarray(x, dtype=np.float64) @ self._coef_full.T
 
     @property
     def complexity(self):
@@ -474,15 +554,69 @@ class STLSQ(_Opt):
         _no_verbose("STLSQ", verbose)
         if ridge_kw:
             raise _nyi("OPT-09", "ridge_kw")
-        if sparse_ind is not None:
-            raise _nyi("OPT-10", "sparse_ind")
         if threshold < 0:
             raise ValueError("threshold cannot be negative")
         if alpha < 0:
             raise ValueError("alpha cannot be negative")
         self.threshold, self.alpha = threshold, alpha
         g = None if initial_guess is None else np.atleast_2d(initial_guess).T
-        self.native = _o.STLSQ(threshold, alpha, max_iter, normalize_columns, unbias, g)
+        self.native = _o.STLSQ(threshold, alpha, max_iter, normalize_columns, unbias, g,
+                               sparse_ind=None if sparse_ind is None else
+                               tuple(int(i) for i in np.atleast_1d(sparse_ind)))
+
+    def _set_fit(self, coef, support, status, coef_list=None):
+        """sparse_ind (OPT-10): as upstream, coef_ / ind_ hold the sparse_ind columns (in the
+        given order) and optvar_non_sparse_ / ind_non_sparse_ the others (ascending)."""
+        super()._set_fit(coef, support, status)
+        if self.sparse_ind is None:
+            return
+        s = list(self.native.sparse_ind)
+        rest = [i for i in range(coef.shape[0]) if i not in s]
+        self.coef_, self.ind_ = coef[s].T.copy(), support[s].T.copy()
+        self.optvar_non_sparse_ = coef[rest].T.copy()
+        self.ind_non_sparse_ = support[rest].T.copy()
+
+
+_REGULARIZERS = ("l0", "l1", "l2", "weighted_l0", "weighted_l1", "weighted_l2")
+
+
+def _sr3_args(cls, reg_weight_lam, regularizer, relax_coeff_nu, tol, trimming_fraction,
+              unbias, initial_guess):
+    """Upstream SR3 parameter checks (in upstream order) and the native lam / regularizer /
+    weights. An array reg_weight_lam (n_targets, n_features) is the weighted form (OPT-13):
+    lam = 1, weights = reg_weight_lam.T, with the plain regularizer names mapped to their
+    weighted_ forms (upstream's prox treats an array weight elementwise either way)."""
+    if relax_coeff_nu <= 0:
+        raise ValueError("relax_coeff_nu must be positive")
+    if tol <= 0:
+        raise ValueError("tol must be positive")
+    if trimming_fraction < 0 or trimming_fraction > 1:
+        raise ValueError("trimming fraction must be between 0 and 1")
+    if trimming_fraction > 0 and unbias:
+        raise ValueError("Unbiasing counteracts some of the effects of trimming.  Either set "
+                         "unbias=False or trimming_fraction=0.0")
+    if regularizer.lower() not in _REGULARIZERS:
+        raise NotImplementedError("Please use a valid thresholder, l0, l1, l2, "
+                                  "weighted_l0, weighted_l1, weighted_l2.")
+    weighted = regularizer.lower().startswith("weighted_")
+    if weighted and not isinstance(reg_weight_lam, np.ndarray):
+        raise ValueError("weighted regularization requires the reg_weight_lam parameter to be "
+                         "a 2d array")
+    if np.any(np.asarray(reg_weight_lam) < 0):
+        raise ValueError("reg_weight_lam cannot contain negative entries")
+    if trimming_fraction:
+        raise _nyi("OPT-14", f"{cls} trimming")
+    g = None if initial_guess is None else np.atleast_2d(initial_guess).T
+    reg = regularizer.lower()
+    if isinstance(reg_weight_lam, np.ndarray) and reg_weight_lam.ndim:
+        w = np.asarray(reg_weight_lam, dtype=np.float64)
+        if w.ndim != 2:
+            raise ValueError("reg_weight_lam must be a 2-D array (n_targets, n_features) for "
+                             f"weighted regularization, got shape {w.shape}")
+        return dict(lam=1.0, regularizer=reg if weighted else "weighted_" + reg,
+                    weights=w.T, initial_guess=g)
+    return dict(lam=float(reg_weight_lam), regularizer=reg[len("weighted_"):] if weighted
+                else reg, initial_guess=g)
 
 
 class SR3(_Opt):
@@ -494,22 +628,103 @@ class SR3(_Opt):
                         "thresholder": "renamed regularizer"})
         self._store(locals())
         _no_verbose("SR3", verbose)
-        if trimming_fraction:
-            raise _nyi("OPT-14", "SR3 trimming")
-        if regularizer.lower() not in ("l0", "l1", "l2"):
-            if regularizer.lower().startswith("weighted_"):
-                raise _nyi("OPT-13", "weighted SR3 regularizers")
-            raise NotImplementedError("Please use a valid thresholder, l0, l1, l2, "
-                                      "weighted_l0, weighted_l1, weighted_l2.")
-        if np.ndim(reg_weight_lam) != 0:
-            raise _nyi("OPT-13", "weighted SR3 regularizers")
-        g = None if initial_guess is None else np.atleast_2d(initial_guess).T
-        self.native = _o.SR3(float(reg_weight_lam), regularizer.lower(), relax_coeff_nu, tol,
-                             max_iter, normalize_columns, unbias, g)
+        a = _sr3_args("SR3", reg_weight_lam, regularizer, relax_coeff_nu, tol, trimming_fraction,
+                      unbias, initial_guess)
+        self.native = _o.SR3(nu=relax_coeff_nu, tol=tol, max_iter=max_iter,
+                             normalize_columns=normalize_columns, unbias=unbias, **a)
 
     @staticmethod
     def calculate_l0_weight(threshold, relax_coeff_nu):
         return _o.SR3.l0_weight(threshold, relax_coeff_nu)
+
+
+class ConstrainedSR3(SR3):
+    """Equality-constrained SR3 (OPT-17) on the native `sindy.ConstrainedSR3`: reg_weight_lam
+    -> lam, relax_coeff_nu -> nu, constraint_order passed explicitly (upstream default
+    "target"), project_output=False (upstream returns the sparse iterate). Without constraints
+    it is the native SR3, as upstream. Inequality constraints (OPT-18) raise
+    NotImplementedError naming the PySINDy reference adapter."""
+
+    def __init__(self, reg_weight_lam=0.005, regularizer="l0", relax_coeff_nu=1.0, tol=1e-5,
+                 max_iter=30, trimming_fraction=0.0, trimming_step_size=1.0,
+                 constraint_lhs=None, constraint_rhs=None, constraint_order="target",
+                 normalize_columns=False, copy_X=True, initial_guess=None,
+                 equality_constraints=False, inequality_constraints=False,
+                 constraint_separation_index=None, verbose=False, verbose_cvxpy=False,
+                 unbias=False):
+        self._store(locals())
+        _no_verbose("ConstrainedSR3", verbose)
+        a = _sr3_args("ConstrainedSR3", reg_weight_lam, regularizer, relax_coeff_nu, tol,
+                      trimming_fraction, unbias, initial_guess)
+        use = constraint_lhs is not None or constraint_rhs is not None
+        if use and not equality_constraints and not inequality_constraints:
+            warnings.warn("constraint_lhs and constraint_rhs passed to the optimizer,  but user "
+                          "did not specify if the constraints were equality or inequality "
+                          "constraints. Assuming equality constraints.")
+        if use:
+            if constraint_order not in ("feature", "target"):
+                raise ValueError("constraint_order must be either 'feature' or 'target'")
+            if unbias:
+                raise ValueError("Constraints are incompatible with an unbiasing step.  Set "
+                                 "unbias=False")
+        if inequality_constraints:
+            if not use:
+                raise ValueError("Use of inequality constraints requires constraint_lhs and "
+                                 "constraint_rhs.")
+            if regularizer.lower() not in ("l1", "l2", "weighted_l1", "weighted_l2"):
+                raise ValueError("Use of inequality constraints requires a convex regularizer.")
+        common = dict(nu=relax_coeff_nu, tol=tol, max_iter=max_iter,
+                      normalize_columns=normalize_columns, unbias=unbias, **a)
+        if not use:
+            self.native = _o.SR3(**common)
+            return
+        if constraint_lhs is None or constraint_rhs is None:
+            raise ValueError("ConstrainedSR3 needs both constraint_lhs and constraint_rhs")
+        self.native = _o.ConstrainedSR3(constraint_lhs=constraint_lhs,
+                                        constraint_rhs=constraint_rhs,
+                                        constraint_order=constraint_order, project_output=False,
+                                        inequality_constraints=bool(inequality_constraints),
+                                        **common)
+
+
+class EnsembleOptimizer(_Opt):
+    """Bagging / library ensembles (ENS-01..03) on the native `sindy.Ensemble`. Arguments map
+    one to one (replace -> with_replacement); `ensemble_aggregator(list of (n_targets,
+    n_features) arrays)` is wrapped for the native (n_models, P, D) array; `coef_list` is the
+    list of every model's (n_targets, n_features) coefficients of the last fit. The native
+    seed is drawn from NumPy's global RNG at each fit, so np.random.seed reproduces a fit as
+    upstream (the draws themselves differ from upstream's)."""
+
+    def __init__(self, opt, bagging=False, library_ensemble=False, n_models=20, n_subset=None,
+                 n_candidates_to_drop=1, replace=True, ensemble_aggregator=None):
+        self._store(locals())
+        if not bagging and not library_ensemble:
+            raise ValueError("If not ensembling data or library terms, use another optimizer")
+        if bagging and n_subset is not None and n_subset < 1:
+            raise ValueError("n_subset must be a positive integer or None if bagging")
+        if library_ensemble and (n_candidates_to_drop is None or n_candidates_to_drop < 1):
+            raise ValueError("n_candidates_to_drop must be a positive integer if ensembling "
+                             "library")
+        if n_models < 1:
+            raise ValueError("n_models must be a positive integer")
+        self.coef_list = []
+        agg = "median" if ensemble_aggregator is None else \
+            (lambda c, f=ensemble_aggregator: np.asarray(f([ci.T for ci in c])).T)
+        self._base = _native_opt(opt)
+        self.native = _ens.Ensemble(self._base._fit_native(), bagging=bagging,
+                                    library_ensemble=library_ensemble, n_models=n_models,
+                                    n_subset=n_subset, with_replacement=replace,
+                                    n_candidates_to_drop=n_candidates_to_drop, aggregator=agg,
+                                    seed=0)
+
+    def _fit_native(self):
+        native = super()._fit_native()
+        return _dc.replace(native, seed=int(np.random.randint(0, 2**31 - 1)))
+
+    def _set_fit(self, coef, support, status, coef_list=None):
+        super()._set_fit(coef, support, status)
+        if coef_list is not None:
+            self.coef_list = [c.T.copy() for c in coef_list]
 
 
 class WrappedOptimizer(_Opt):
@@ -529,6 +744,18 @@ class WrappedOptimizer(_Opt):
         if p.get("positive") or p.get("selection", "cyclic") != "cyclic":
             raise _nyi("OPT-29", "Lasso(positive=True) or random selection")
         self.native = _o.Lasso(p["alpha"], p["max_iter"], p["tol"], normalize_columns, unbias)
+
+
+def reorder_constraints(arr, n_features, output_order="feature"):
+    """Switch between 'feature' and 'target' constraint order (UTL-11), as upstream: the
+    column permutation is the native `sindy.reorder_constraints` of the column indices, so any
+    dtype works; the result is 2-D (n_constraints, -1). No deprecation warning."""
+    arr = np.asarray(arr)
+    n_constraints = arr.shape[0] if arr.ndim > 1 else 1
+    flat = arr.reshape((n_constraints, -1))
+    perm = _o.reorder_constraints(np.arange(flat.shape[1], dtype=np.float64)[None, :],
+                                  n_features, output_order)[0].astype(int)
+    return flat[:, perm]
 
 
 def _native_opt(opt):
@@ -1043,10 +1270,9 @@ class _Base(_Params):
 
     def _after_fit(self, xs, n_u):
         m = self._model
-        self.optimizer.coef_ = m.coefficients.T
-        self.optimizer.ind_ = m.support.T
-        self.optimizer.status_ = m.status.solver
-        self.optimizer.intercept_ = 0.0
+        ens = m.ensemble if m.mode == "shared" else None
+        self.optimizer._set_fit(m.coefficients, m.support, m.status.solver,
+                                None if ens is None else ens["coef_list"])
         if isinstance(self.optimizer, STLSQ) and not np.all(np.any(m.support, axis=0)):
             warnings.warn(f"Sparsity parameter is too big ({self.optimizer.threshold}) and "
                           "eliminated all coefficients")
@@ -1153,7 +1379,8 @@ class SINDy(_Base):
         xd = None if x_dot is None else ([_to_canonical(v) for v in x_dot] if multi
                                          else _to_canonical(x_dot))
         native_lib = lib.native if _field_lib(lib) else _native_lib(lib)
-        self._model = _SINDy(native_lib, self.optimizer.native, self._time_diff(xs[0].ndim))
+        self._model = _SINDy(native_lib, self.optimizer._fit_native(),
+                             self._time_diff(xs[0].ndim))
         with _reemit():
             self._model.fit(xs if multi else xs[0], x_dot=xd, feature_names=names, u=u,
                             grid=grid, **kw)
@@ -1175,7 +1402,7 @@ class SINDy(_Base):
         us, n_u = self._controls(u, xs, multi)
         names, cnames = _split_names(feature_names, xs[0].shape[1], n_u)
         lib = _native_lib(self.feature_library)
-        self._model = _SINDy(lib, self.optimizer.native, self._time_diff(2))
+        self._model = _SINDy(lib, self.optimizer._fit_native(), self._time_diff(2))
         kw = {"dt": times} if all(np.ndim(h) == 0 for h in times) else \
             {"t": [h if np.ndim(h) else h * np.arange(xi.shape[0]) for h, xi in zip(times, xs)]}
         if not multi:
@@ -1321,7 +1548,8 @@ class DiscreteSINDy(_Base):
         nx = None if x_next is None else (
             [np.asarray(v, dtype=np.float64).reshape(len(v), -1) for v in x_next] if multi
             else np.asarray(x_next, dtype=np.float64).reshape(len(x_next), -1))
-        self._model = _DiscreteSINDy(_native_lib(self.feature_library), self.optimizer.native)
+        self._model = _DiscreteSINDy(_native_lib(self.feature_library),
+                                     self.optimizer._fit_native())
         with _reemit():
             self._model.fit(xs if multi else xs[0], x_next=nx, feature_names=names, u=us,
                             control_names=cnames)

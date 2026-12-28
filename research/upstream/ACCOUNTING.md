@@ -43,13 +43,13 @@ Accounting = classified unique in-scope IDs / enumerated unique IDs. A record is
 | Replay strategy | Tests |
 |---|---:|
 | unchanged replay via import bridge | 1 |
-| adapted (module shim) | 335 |
-| adapted assertion | 27 |
+| adapted (module shim) | 339 |
+| adapted assertion | 19 |
 | skip-preserved | 14 |
 | intentional exclusion | 92 |
-| reference-only | 202 |
+| reference-only | 206 |
 
-Strategy rules (first match): an upstream skip without `skipif` is `skip-preserved`; a primary capability that is omitted or deferred is `intentional exclusion`; a benchmark-only primary is `reference-only`; a test body that uses private helpers, private attributes or AxesArray metadata is `adapted assertion`; a test whose module imports a blocking symbol at module level, or that requests a fixture needing one, is `adapted (module shim)` (assertions and inputs unchanged, but a documented shim must supply or stub the symbol; never upstream); everything else is `unchanged replay via import bridge`. Manual link corrections: `research/upstream/test_link_overrides.jsonl` (360 tests).
+Strategy rules (first match): an upstream skip without `skipif` is `skip-preserved`; a primary capability that is omitted or deferred is `intentional exclusion`; a benchmark-only primary is `reference-only`; a test body that uses private helpers, private attributes or AxesArray metadata is `adapted assertion`; a test whose module imports a blocking symbol at module level, or that requests a fixture needing one, is `adapted (module shim)` (assertions and inputs unchanged, but a documented shim must supply or stub the symbol; never upstream); everything else is `unchanged replay via import bridge`. Manual link corrections: `research/upstream/test_link_overrides.jsonl` (393 tests).
 
 ### Module-level replay feasibility (review M-1)
 
@@ -71,11 +71,11 @@ An import *blocks* unchanged replay when it is a private upstream symbol, a pysi
 | `test/utils/test_odes.py` | pysindy.utils.odes.bacterial (capability UTL-16 is benchmark-only); pysindy.utils.odes.burgers_galerkin (capability UTL-15 is benchmark-only); pysindy.utils.odes.cubic_damped_SHO (capability UTL-13 is benchmark-only); pysindy.utils.odes.cubic_oscillator (capability UTL-13 is benchmark-only); pysindy.utils.odes.double_pendulum (capability UTL-17 is benchmark-only); pysindy.utils.odes.duffing (capability UTL-13 is benchmark-only); pysindy.utils.odes.enzyme (capability UTL-16 is benchmark-only); pysindy.utils.odes.hopf (capability UTL-13 is benchmark-only); pysindy.utils.odes.kinematic_commonroad (capability UTL-17 is benchmark-only); pysindy.utils.odes.linear_3D (capability UTL-13 is benchmark-only); pysindy.utils.odes.linear_damped_SHO (capability UTL-13 is benchmark-only); pysindy.utils.odes.lorenz (capability UTL-14 is benchmark-only); pysindy.utils.odes.lorenz_control (capability UTL-14 is benchmark-only); pysindy.utils.odes.lotka (capability UTL-13 is benchmark-only); pysindy.utils.odes.meanfield (capability UTL-15 is benchmark-only); pysindy.utils.odes.mhd (capability UTL-15 is benchmark-only); pysindy.utils.odes.oscillator (capability UTL-15 is benchmark-only); pysindy.utils.odes.pendulum_on_cart (capability UTL-17 is benchmark-only); pysindy.utils.odes.rossler (capability UTL-13 is benchmark-only); pysindy.utils.odes.van_der_pol (capability UTL-13 is benchmark-only); pysindy.utils.odes.yeast (capability UTL-16 is benchmark-only) | none |
 | `test/utils/test_utils.py` | pysindy.utils.validate_control_variables (capability UTL-08 is intentionally omitted) | none |
 
-Of the 335 `adapted (module shim)` tests, 292 are blocked by their own module's imports and 43 only by conftest fixtures (uses logistic_map_control: 8, uses logistic_map_multicontrol: 4, uses lorenz: 3, uses lorenz_control: 28). Each module's blocking imports are recorded per test in `module_blocking_imports`, and the fixtures in `blocked_fixtures`.
+Of the 339 `adapted (module shim)` tests, 296 are blocked by their own module's imports and 43 only by conftest fixtures (uses logistic_map_control: 8, uses logistic_map_multicontrol: 4, uses lorenz: 3, uses lorenz_control: 28). Each module's blocking imports are recorded per test in `module_blocking_imports`, and the fixtures in `blocked_fixtures`.
 
 **Suite-level conftest shim.** `test/conftest.py` is imported for every test module. Its module-level imports block: jax (heavy extra outside the candidate environment: JAX (SBR/numpyro backend)); pysindy.utils.odes.logistic_map (capability UTL-18 is benchmark-only); pysindy.utils.odes.logistic_map_control (capability UTL-18 is benchmark-only); pysindy.utils.odes.logistic_map_multicontrol (capability UTL-18 is benchmark-only); pysindy.utils.odes.lorenz (capability UTL-14 is benchmark-only); pysindy.utils.odes.lorenz_control (capability UTL-14 is benchmark-only); and it calls jax at import time. A single documented suite shim (stub `jax.config`, resolve the example ODEs from the SINDy-Bench registry rather than upstream) is therefore needed before *any* upstream test can be collected against the candidate. Tests that request a fixture which uses one of these symbols are counted as `adapted (module shim)`. The remaining 1 `unchanged replay via import bridge` tests consume nothing from that shim; under the strictest reading (any collection shim at all disqualifies a test) the unchanged count is 0.
 
-Test → capability link methods (heuristic; per test the set of methods used): manual-override=182, manual-override+matrix-cites-test-location=4, manual-override+matrix-cites-test-location+symbol-overlap=4, manual-override+module-default=7, manual-override+symbol-overlap=151, manual-override+via-example=4, module-default=13, module-default+symbol-overlap=3, none=1, symbol-overlap=294, via-example=8
+Test → capability link methods (heuristic; per test the set of methods used): manual-override=213, manual-override+matrix-cites-test-location=4, manual-override+matrix-cites-test-location+symbol-overlap=4, manual-override+module-default=7, manual-override+symbol-overlap=153, manual-override+via-example=4, module-default=13, module-default+symbol-overlap=3, none=1, symbol-overlap=261, via-example=8
 
 ### Capability dispositions (plan vocabulary)
 

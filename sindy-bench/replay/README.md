@@ -102,13 +102,13 @@ The first rule that matches decides the outcome:
 
 Milestone gates (`run_replay.py`, `PENDING` / `IMPLEMENTED`): native-M3, compat-shim and native-M4
 rows are implemented. M5 is merged per capability: a native-M5 row in `M5_MERGED` (the M5b PDE
-capabilities DAT-09/10, DIF-08/10, PDE-01..04/06..09/11/M1/M2/M4) is reclassified to
-`native-M5 (merged)` and counts as implemented; one in `M5_NOT_MERGED` (the M5c variants OPT-10,
-OPT-13, OPT-17, ENS-01..03, LIB-17, UTL-11 and PR-29) stays `native-M5` and pending. When an M5c
-branch lands, move its IDs from `M5_NOT_MERGED` to `M5_MERGED`; the run refuses to start if a
-native-M5 row is in neither set or in both. Links: validated ids from
-`test_link_validation_m3.jsonl`, then `_m4`, then `_m5` (later files win), otherwise the
-inventory links of `tests.jsonl`.
+capabilities DAT-09/10, DIF-08/10, PDE-01..04/06..09/11/M1/M2/M4, and since the M5c merge the
+variants OPT-10, OPT-13, OPT-17, ENS-01..03, LIB-17 and UTL-11) is reclassified to
+`native-M5 (merged)` and counts as implemented; one in `M5_NOT_MERGED` (now only PR-29, a
+plan-only row with no upstream test) stays `native-M5` and pending. To merge or unmerge a
+capability, move its ID between the two sets; the run refuses to start if a native-M5 row is in
+neither set or in both. Links: validated ids from `test_link_validation_m3.jsonl`, then `_m4`,
+`_m5` and `_m5c` (later files win), otherwise the inventory links of `tests.jsonl`.
 
 `adapted pass` is never produced. Adapted assertions belong in separate behavioural tests (§4.1 C).
 `failure` rows get a root-cause label from `diagnoses.py`. The categories are: (a) candidate bug, (b) compat
@@ -123,7 +123,8 @@ against the copy, and reports how many `unchanged pass` tests stop passing. The 
 never modified. The breaks are:
 - `coef-scale`: model coefficients ×1.01.
 - `fd-scale`: finite-difference output ×1.01.
-- `stlsq-threshold-x2`: the STLSQ threshold is doubled.
+- `stlsq-threshold-x2`: the STLSQ threshold is doubled (single-problem path; the line was updated
+  after the M5c rewrite of the STLSQ loop).
 - `pde-dx-scale` (M5): spatial finite-difference derivatives on non-periodic grid axes ×1.01
   (`sindy.pde.derivative_along`; PDE libraries).
 - `pde-spectral-scale` (M5): the spectral spatial derivative ×1.01 (`SpectralDerivative`,
