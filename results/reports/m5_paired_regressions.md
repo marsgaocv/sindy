@@ -31,7 +31,9 @@ review fixes. Re-run on the clean commit 15aac422 (`./h diff`, rtol 1e-6, atol 1
 | m5b-pde-v1 | M5b candidate R20261227-171555-…-1ea2 | R20261227-193915-…-799c | 75 strong agree; 75 weak `coef_mismatch` (M5-R1 quadrature change, F-0015), 0 support mismatch |
 
 So the M5c and review changes leave every M3/M4 path unchanged. The weak-form coefficients move by
-the quadrature correction only (for example the median coefficient error for clean Burgers is 0.00125 → 0.00127 with the protocol's long
+the quadrature correction only: at most 2.7e-3 absolute, with derivative predictions a median of 2.3e-5 and at most 6.0e-3
+relative in norm. The `./h diff` column `deriv` reports a pointwise max relative difference,
+which reaches about 2 at zero crossings and is not a size measure here (for example the median coefficient error for clean Burgers is 0.00125 → 0.00127 with the protocol's long
 windows; `results/reports/m5b_pde_after_review.md`). The quadrature-only errors in
 `m5b_verification.json` drop from 1e-4–3e-4 to 1e-8–1e-10, except the semi-weak `u u_xx`
 column, which is limited by its pointwise finite difference (9.1e-3, unchanged). The
