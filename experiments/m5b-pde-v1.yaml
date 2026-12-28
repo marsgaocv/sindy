@@ -1,0 +1,108 @@
+protocol_id: m5b-pde-v1
+description: 'M5b PDE science gates (preregistration research/m5/M5B_PROTOCOL.md): known
+  1-D Burgers recovery, per-trajectory viscosity (shared / independent / shared_support), 2-D
+  lambda-omega reaction-diffusion; strong vs weak form on matched clean and noisy observations
+  (0, 1, 5 % of the per-channel std), 5 seeds. Candidate (src/sindy) and pinned PySINDy 2.1.0
+  on the matched 1-D cases (parity reported separately from accuracy). Field-derivative
+  metrics only; no PDE state forecasts.'
+purpose: differential
+suite: standard
+dtype: float64
+splits: by_trajectory (train/valid/test fields from disjoint IC seeds; one clean test field per
+  training member for derivative-level scoring)
+selection: default
+hardware: cpu
+threads: 1
+allow_paid_jobs: false
+sandbox: true
+frozen: true
+timeout_s: 1800
+statistical_unit: dataset-seed (paired across forms, modes and adapters)
+scoring_version: score-v1
+failure_handling: record every case
+allowed_adapters:
+- reference
+- candidate
+systems:
+- burgers_pde
+- burgers_nu
+- lambda_omega
+tasks:
+- discovery
+seeds:
+- 11
+- 29
+- 37
+- 41
+- 53
+max_concurrent_jobs: 12
+params:
+  generator_cache: true
+  timing:
+    warmups: 1
+    repeats: 3
+  method:
+    differentiation:
+      type: finite_difference
+      order: 2
+    optimizer:
+      type: stlsq
+      threshold: 0.05
+      alpha: 1.0e-05
+      max_iter: 20
+      normalize_columns: false
+    library:
+      type: pde
+      degree: 2
+      derivative_order: 3
+      include_bias: true
+      include_interaction: true
+      space_method: finite_difference
+      space_order: 2
+    weak:
+      n_windows: 200
+      window:
+      - 31
+      - 51
+      p: 4
+      seed: 0
+case_params:
+  lambda_omega:
+    method:
+      library:
+        degree: 3
+        derivative_order: 2
+        include_interaction: false
+      weak:
+        window:
+        - 21
+        - 17
+        - 17
+presets:
+  strong:
+    method:
+      form: strong
+  weak:
+    method:
+      form: weak
+grid:
+  preset:
+  - strong
+  - weak
+  system.noise:
+  - 0.0
+  - 0.01
+  - 0.05
+  method.mode:
+  - shared
+  - independent
+  - shared_support
+exclude:
+- system: burgers_pde
+  method.mode: independent
+- system: burgers_pde
+  method.mode: shared_support
+- system: lambda_omega
+  method.mode: independent
+- system: lambda_omega
+  method.mode: shared_support

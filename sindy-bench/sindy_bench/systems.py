@@ -36,6 +36,7 @@ class System:
     description: str
     units: str = "dimensionless"
     known_limitations: str = ""
+    member_truth: Callable[..., list] | None = None   # M5b PDE systems: params -> truth per member
 
 
 # ----------------------------------------------------------------------------- ODE helpers
@@ -332,6 +333,182 @@ HENON = System(
     known_limitations="chaotic: iterated forecasts diverge after ~20-30 steps")
 
 REGISTRY.update({s.name: s for s in (FORCED_OSCILLATOR, HENON)})
+
+
+# ----------------------------------------------------------------------------- M5b PDE systems
+# kind "pde": fields (B, T, *space, D) with explicit grid metadata (grid_0.. coordinates,
+# periodic flags). Canonical PDE terms: ("pde", f, alpha, c) = (prod_j u_j^f_j) * d^alpha u_c,
+# with alpha = () and c = -1 when there is no derivative factor. One test field per training
+# member (same parameters, different initial condition) for derivative-level scoring.
+def _burgers_nu_generate(p, seed):
+    """Burgers with per-member viscosity: member k of every split uses nus[k % len(nus)]."""
+    t = np.arange(p["n_steps"]) * p["dt"]
+    out: dict[str, Any] = {"t": t}
+    stride = p["nx_fine"] // p["nx"]
+    nus = list(p["nus"])
+    for split in ("train", "valid", "test"):
+        us, dus = [], []
+        for kk in range(len(nus)):
+            rng = _ic_rng(seed, split, kk)
+            c, w = rng.uniform(-3, 3), rng.uniform(0.7, 1.3)
+            nu = float(nus[kk % len(nus)])
+            x, u, ux, uxx = _burgers_solve(nu, p["L"], p["nx_fine"], t,
+                                           lambda xx: np.exp(-((xx - c) / w) ** 2))
+            u, ux, uxx = u[:, ::stride], ux[:, ::stride], uxx[:, ::stride]
+            us.append(u[..., None])
+            dus.append((-u * ux + nu * uxx)[..., None])
+        out[f"x_{split}"] = np.stack(us)
+        out[f"dx_{split}"] = np.stack(dus)
+    out["grid_0"] = x[::stride]
+    out["periodic"] = np.array([True])
+    return out
+
+
+def _burgers_truth(p):
+    return [{(0, ("pde", (1,), (1,), 0)): -1.0, (0, ("pde", (0,), (2,), 0)): float(nu)}
+            for nu in p["nus"]]
+
+
+_BURGERS_PDE_DEFAULTS = dict(nus=[0.1], L=16.0, nx=256, nx_fine=512, dt=0.1, n_steps=101)
+BURGERS_PDE = System(
+    name="burgers_pde", kind="pde", dim=1, state_names=["u"],
+    truth=_burgers_truth(_BURGERS_PDE_DEFAULTS)[0], defaults=dict(_BURGERS_PDE_DEFAULTS),
+    generate=_burgers_nu_generate, tasks=["discovery"], member_truth=_burgers_truth,
+    description="viscous Burgers u_t=-u u_x+nu u_xx on periodic [-8,8), 256 points (spectral "
+                "solve on 512, 2/3 dealiased, DOP853 rtol=1e-10), Gaussian ICs; one member per "
+                "entry of nus (default [0.1])",
+    known_limitations="periodic domain; same solver as burgers_small (gen-v1)")
+BURGERS_NU = System(
+    name="burgers_nu", kind="pde", dim=1, state_names=["u"],
+    truth=_burgers_truth({"nus": [0.1]})[0],
+    defaults={**_BURGERS_PDE_DEFAULTS, "nus": [0.1, 0.2, 0.3]},
+    generate=_burgers_nu_generate, tasks=["discovery"], member_truth=_burgers_truth,
+    description="three Burgers trajectories with nu = 0.1, 0.2, 0.3 (common support "
+                "{u u_x, u_xx}, varying coefficient); otherwise as burgers_pde",
+    known_limitations="the shared mode cannot represent three viscosities (by design)")
+
+
+def etdrk4_coefficients(lin: np.ndarray, h: float, n_contour: int = 32):
+    """Kassam & Trefethen (2005) ETDRK4 coefficients for a diagonal linear operator `lin`,
+    via a contour integral (avoids cancellation for small h*lin)."""
+    e, e2 = np.exp(h * lin), np.exp(h * lin / 2)
+    r = np.exp(1j * np.pi * (np.arange(1, n_contour + 1) - 0.5) / n_contour)
+    lr = h * lin[..., None] + r
+    q = h * np.real(np.mean((np.exp(lr / 2) - 1) / lr, axis=-1))
+    f1 = h * np.real(np.mean((-4 - lr + np.exp(lr) * (4 - 3 * lr + lr ** 2)) / lr ** 3, axis=-1))
+    f2 = h * np.real(np.mean((2 + lr + np.exp(lr) * (-2 + lr)) / lr ** 3, axis=-1))
+    f3 = h * np.real(np.mean((-4 - 3 * lr - lr ** 2 + np.exp(lr) * (4 - lr)) / lr ** 3, axis=-1))
+    return e, e2, q, f1, f2, f3
+
+
+def lambda_omega_solve(u0, v0, L, t, d, beta, h):
+    """Integrate the lambda-omega reaction-diffusion system on a periodic square
+    (pseudo-spectral in space, ETDRK4 in time with step h; independent of every fitter):
+        u_t = (1 - A^2) u + beta A^2 v + d lap u,  v_t = -beta A^2 u + (1 - A^2) v + d lap v.
+    Returns u, v and their exact (spectral) time derivatives at the sample times t."""
+    n = u0.shape[0]
+    k = 2 * np.pi * np.fft.fftfreq(n, d=L / n)
+    kx, ky = np.meshgrid(k, k, indexing="ij")
+    lin = -d * (kx ** 2 + ky ** 2)
+    e, e2, q, f1, f2, f3 = etdrk4_coefficients(lin, h)
+
+    def nonlin(uh, vh):
+        u, v = np.real(np.fft.ifft2(uh)), np.real(np.fft.ifft2(vh))
+        a2 = u * u + v * v
+        return np.fft.fft2((1 - a2) * u + beta * a2 * v), np.fft.fft2(-beta * a2 * u + (1 - a2) * v)
+
+    steps = np.rint(np.diff(t) / h).astype(int)
+    if np.any(np.abs(steps * h - np.diff(t)) > 1e-9 * h):
+        raise ValueError("sample interval must be a multiple of the solver step")
+    w = [np.fft.fft2(u0), np.fft.fft2(v0)]
+    us, vs, uts, vts = [], [], [], []
+
+    def record(w):
+        nu_, nv_ = nonlin(*w)
+        us.append(np.real(np.fft.ifft2(w[0])))
+        vs.append(np.real(np.fft.ifft2(w[1])))
+        uts.append(np.real(np.fft.ifft2(lin * w[0] + nu_)))
+        vts.append(np.real(np.fft.ifft2(lin * w[1] + nv_)))
+    record(w)
+    for m in steps:
+        for _ in range(m):
+            nw = nonlin(*w)
+            a = [e2 * wi + q * ni for wi, ni in zip(w, nw)]
+            na = nonlin(*a)
+            b = [e2 * wi + q * ni for wi, ni in zip(w, na)]
+            nb = nonlin(*b)
+            c = [e2 * ai + q * (2 * nbi - ni) for ai, nbi, ni in zip(a, nb, nw)]
+            nc = nonlin(*c)
+            w = [e * wi + f1 * ni + 2 * f2 * (nai + nbi) + f3 * nci
+                 for wi, ni, nai, nbi, nci in zip(w, nw, na, nb, nc)]
+        record(w)
+    return [np.stack(z) for z in (us, vs, uts, vts)]
+
+
+def _lambda_omega_ic(rng, n, L, n_modes):
+    """Smooth periodic random field per channel (Fourier modes |k| <= n_modes), scaled so that
+    max |A| = 1 on a fixed 128 x 128 reference grid (the IC is the same function at every
+    resolution n)."""
+    coefs = [[(i, j, rng.standard_normal(), rng.uniform(0, 2 * np.pi))
+              for i in range(-n_modes, n_modes + 1) for j in range(-n_modes, n_modes + 1)
+              if (i, j) != (0, 0)] for _ in range(2)]
+
+    def ev(m):
+        x = L * np.arange(m) / m
+        X, Y = np.meshgrid(x, x, indexing="ij")
+        return [sum(a * np.cos(2 * np.pi * (i * X + j * Y) / L + ph) for i, j, a, ph in cs)
+                for cs in coefs]
+    ref = ev(128)
+    amp = np.sqrt(ref[0] ** 2 + ref[1] ** 2).max()
+    u, v = ev(n)
+    return u / amp, v / amp
+
+
+def _lambda_omega_generate(p, seed):
+    t = np.arange(p["n_steps"]) * p["dt"]
+    out: dict[str, Any] = {"t": t}
+    stride = p["n_fine"] // p["n"]
+    for split in ("train", "valid", "test"):
+        xs, dxs = [], []
+        for kk in range(p["n_members"]):
+            rng = _ic_rng(seed, split, kk)
+            u0, v0 = _lambda_omega_ic(rng, p["n_fine"], p["L"], p["ic_modes"])
+            u, v, ut, vt = lambda_omega_solve(u0, v0, p["L"], t, p["d"], p["beta"], p["h"])
+            sl = (slice(None), slice(None, None, stride), slice(None, None, stride))
+            xs.append(np.stack([u[sl], v[sl]], axis=-1))
+            dxs.append(np.stack([ut[sl], vt[sl]], axis=-1))
+        out[f"x_{split}"] = np.stack(xs)                 # (B, T, X, Y, 2)
+        out[f"dx_{split}"] = np.stack(dxs)
+    x = -p["L"] / 2 + p["L"] * np.arange(p["n"]) / p["n"]
+    out["grid_0"], out["grid_1"] = x, x.copy()
+    out["periodic"] = np.array([True, True])
+    return out
+
+
+def _lambda_omega_truth(p):
+    b, d = float(p["beta"]), float(p["d"])
+    f = lambda e: ("pde", e, (), -1)                        # noqa: E731
+    der = lambda a, c: ("pde", (0, 0), a, c)                # noqa: E731
+    one = {(0, f((1, 0))): 1.0, (0, f((3, 0))): -1.0, (0, f((1, 2))): -1.0,
+           (0, f((2, 1))): b, (0, f((0, 3))): b, (0, der((2, 0), 0)): d, (0, der((0, 2), 0)): d,
+           (1, f((0, 1))): 1.0, (1, f((0, 3))): -1.0, (1, f((2, 1))): -1.0,
+           (1, f((3, 0))): -b, (1, f((1, 2))): -b, (1, der((2, 0), 1)): d, (1, der((0, 2), 1)): d}
+    return [dict(one) for _ in range(p["n_members"])]
+
+
+_LO_DEFAULTS = dict(L=20.0, n=64, n_fine=128, d=0.1, beta=1.0, dt=0.05, n_steps=81, h=0.005,
+                    ic_modes=2, n_members=1)
+LAMBDA_OMEGA = System(
+    name="lambda_omega", kind="pde", dim=2, state_names=["u", "v"],
+    truth=_lambda_omega_truth(_LO_DEFAULTS)[0], defaults=dict(_LO_DEFAULTS),
+    generate=_lambda_omega_generate, tasks=["discovery"], member_truth=_lambda_omega_truth,
+    description="lambda-omega reaction-diffusion (beta=1, d=0.1) on periodic [-10,10)^2, 64x64 "
+                "(pseudo-spectral ETDRK4 on 128x128, h=0.005, subsampled), smooth random "
+                "periodic ICs (|k| <= 2 modes, max amplitude 1), t in [0, 4], dt=0.05",
+    known_limitations="no dealiasing (cubic terms on 128^2; verified by refinement, "
+                      "tests/bench/test_m5b_generators.py)")
+
+REGISTRY.update({s.name: s for s in (BURGERS_PDE, BURGERS_NU, LAMBDA_OMEGA)})
 
 
 # ----------------------------------------------------------------------------- observation

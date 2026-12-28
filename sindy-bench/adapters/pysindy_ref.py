@@ -177,8 +177,133 @@ def _fit_ref(m, kind, xs, fit, us, dtype, x_grid, t):
     return models
 
 
+_PDE_DERIV = re.compile(r"x(\d+)_(\d+)$")
+
+
+def _pde_canon(name, n_ch, n_ax):
+    """PySINDy PDE feature name -> ["pde", exponents, alpha, c] (M5b canonical form): "1",
+    "x0^2", "x0_11" (d^2/dx^2 of x0), "x0x0_1" (x0 times x0_1), "x0 x1x1_2"."""
+    if name == "1":
+        return ["pde", [0] * n_ch, [], -1]
+    m = _PDE_DERIV.search(name)
+    func = name[:m.start()] if m else name
+    fe = _parse_ode_name(func.strip(), n_ch) if func.strip() else [0] * n_ch
+    if not m:
+        return ["pde", fe, [], -1]
+    alpha = [m.group(2).count(str(k + 1)) for k in range(n_ax)]
+    if sum(alpha) != len(m.group(2)):
+        raise RuntimeError(f"cannot parse PDE feature name {name!r}")
+    return ["pde", fe, alpha, int(m.group(1))]
+
+
+def run_pde_ref(inp):
+    """M5b PDE cases (1-D grids; shared and independent modes; strong and weak forms) on
+    PySINDy 2.1.0. Layout (X, T, D). Strong: PDELibrary with periodic FiniteDifference spatial
+    derivatives (diff_kwargs periodic=True, order 2) and FiniteDifference(order=2, axis=-2) in
+    time. Weak: WeakPDELibrary on the (X, T) spatiotemporal grid with K windows of half-widths
+    H_xt matched to the candidate's window size (H = w/2 grid steps), cells drawn from the
+    global RNG seeded with the window seed (np.random.seed). Derivative-level predictions of a
+    weak model use a strong PDELibrary with the same terms (PySINDy's weak predict returns
+    weak-form features)."""
+    import resource
+    spec = inp["spec"]
+    m = spec["method"]
+    if spec["space_dims"] != 1:
+        raise NotImplementedError("reference PDE comparison is preregistered for 1-D grids only")
+    mode = m.get("mode", "shared")
+    if mode not in ("shared", "independent"):
+        raise NotImplementedError(f"mode {mode} has no PySINDy counterpart")
+    fit = np.load(spec["fit_path"])
+    query = np.load(spec["query_path"])
+    x, t = fit["grid_0"], fit["t"]
+    if not bool(fit["periodic"][0]):
+        raise NotImplementedError("only periodic 1-D grids are matched")
+    dt = float(t[1] - t[0])
+    L = m["library"]
+    if L.get("space_method", "finite_difference") != "finite_difference":
+        raise NotImplementedError("spectral spatial derivatives are not matched")
+    xs = [np.ascontiguousarray(np.swapaxes(f, 0, 1)) for f in fit["x_train"]]    # (X, T, D)
+
+    def strong_lib(grid=x):
+        return ps.PDELibrary(
+            function_library=ps.PolynomialLibrary(degree=L["degree"], include_bias=False),
+            derivative_order=L["derivative_order"], spatial_grid=grid,
+            include_bias=L.get("include_bias", True),
+            include_interaction=L.get("include_interaction", True),
+            differentiation_method=ps.FiniteDifference,
+            diff_kwargs={"order": L.get("space_order", 2), "periodic": True})
+
+    def weak_lib():
+        w = m["weak"]
+        X, T = np.meshgrid(x, t, indexing="ij")
+        np.random.seed(int(w.get("seed", 0)))
+        hx, ht = (w["window"][1] / 2) * (x[1] - x[0]), (w["window"][0] / 2) * dt
+        return ps.WeakPDELibrary(
+            function_library=ps.PolynomialLibrary(degree=L["degree"], include_bias=False),
+            derivative_order=L["derivative_order"], spatiotemporal_grid=np.stack([X, T], -1),
+            include_bias=L.get("include_bias", True),
+            include_interaction=L.get("include_interaction", True),
+            K=int(w["n_windows"]), H_xt=[hx, ht], p=int(w["p"]),
+            differentiation_method=ps.FiniteDifference,
+            diff_kwargs={"order": L.get("space_order", 2), "periodic": True})
+
+    def fit_all():
+        groups = [[i] for i in range(len(xs))] if mode == "independent" else [list(range(len(xs)))]
+        models = []
+        for g in groups:
+            lib = strong_lib() if m["form"] == "strong" else weak_lib()
+            mdl = ps.SINDy(feature_library=lib, optimizer=_optimizer(m["optimizer"]),
+                           differentiation_method=_differentiation(m.get("differentiation", {})))
+            xg = [xs[i] for i in g]
+            mdl.fit(xg if len(xg) > 1 else xg[0], t=dt)
+            models.append(mdl)
+        return models
+    timing = spec.get("timing") or {}
+    warm, reps = int(timing.get("warmups", 0)), int(timing.get("repeats", 1))
+    fit_times = []
+    with warnings.catch_warnings(record=True) as wlist:
+        warnings.simplefilter("always")
+        for i in range(warm + reps):
+            t0 = time.perf_counter()
+            models = fit_all()
+            if i >= warm:
+                fit_times.append(time.perf_counter() - t0)
+    n_ch = xs[0].shape[-1]
+    names = models[0].get_feature_names()
+    terms = [_pde_canon(n, n_ch, 1) for n in names]
+    coef = np.concatenate([np.asarray(md.coefficients(), dtype=np.float64).T for md in models],
+                          axis=1)
+    out = {"coef": coef, "terms_json": np.array(json.dumps(terms)),
+           "feature_names_json": np.array(json.dumps(names))}
+    preds = []
+    t0 = time.perf_counter()
+    for b, xq in enumerate(query["x_query"]):
+        md = models[b if mode == "independent" else 0]
+        xr = np.ascontiguousarray(np.swapaxes(xq, 0, 1))
+        if m["form"] == "strong":
+            p = np.asarray(md.predict(xr))
+        else:
+            lib = strong_lib()
+            th = np.asarray(lib.fit_transform(xr))
+            if lib.get_feature_names() != names:
+                raise RuntimeError("weak and strong PySINDy feature orders differ")
+            p = th @ np.asarray(md.coefficients()).T
+        preds.append(np.swapaxes(p, 0, 1))
+    timings = {"fit_s_median": float(np.median(fit_times)), "fit_s_all": fit_times,
+               "fit_repeats": reps, "fit_warmups": warm, "predict_s": time.perf_counter() - t0}
+    out["deriv_pred"] = np.stack(preds).astype(np.float64)
+    np.savez(spec["output_path"], **out)
+    extra = {"warnings": sorted({f"{w.category.__name__}: {str(w.message)[:160]}" for w in wlist}),
+             "n_features": int(coef.shape[0]), "feature_names": names,
+             "forecast": "unsupported: PySINDy 2.1.0 SINDy.simulate has no PDE path"}
+    return {"metrics": {"peak_rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0},
+            "timings": timings, "extra": extra, "artifacts": {"output": spec["output_path"]}}
+
+
 def run_case(inp):
     spec = inp["spec"]
+    if spec["kind"] == "pde":                                   # M5b
+        return run_pde_ref(inp)
     kind, m = spec["kind"], spec["method"]
     fit = np.load(spec["fit_path"])
     query = np.load(spec["query_path"])

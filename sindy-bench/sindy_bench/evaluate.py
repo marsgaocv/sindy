@@ -27,6 +27,8 @@ def _canon(term) -> tuple:
 
 
 def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
+    if systems.REGISTRY[case["system"]].kind == "pde":       # M5b (additive; other kinds unchanged)
+        return prepare_pde(case, artifact_dir)
     p = dict(case["params"])
     sys_overrides = p.pop("system", {})
     method = p.pop("method", {})
@@ -133,6 +135,8 @@ def scale_truth(truth: dict, s: np.ndarray) -> dict:
 
 
 def score(prep: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    if prep["spec"]["kind"] == "pde":
+        return score_pde(prep, result)
     spec, ev, truth = prep["spec"], prep["evaluator"], prep["truth"]
     out: dict[str, Any] = {"scoring_version": metrics.SCORING_VERSION}
     out_path = Path(spec["output_path"])
@@ -243,3 +247,108 @@ def score_q08(o, terms, truth, ev, D) -> dict[str, Any]:
         "min_true_physical": float(min(phys)), "min_true_normalized": float(min(normd)),
         "col_norm_min": float(np.min(norms)), "col_norm_max": float(np.max(norms))}
     return res
+
+
+# ----------------------------------------------------------------------------- M5b PDE cases
+def prepare_pde(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
+    """Fields with explicit grid metadata. The adapter receives the observed training fields,
+    the time grid, the spatial coordinates and periodic flags (fit.npz) and the clean test
+    fields (query.npz, one per training member, for derivative-level scoring). True time
+    derivatives of the test fields and the truth per member stay in the evaluator."""
+    p = dict(case["params"])
+    sys_overrides = p.pop("system", {})
+    method = p.pop("method", {})
+    cache = bool(p.pop("generator_cache", False))
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    sysm = systems.REGISTRY[case["system"]]
+    data = systems.generate(case["system"], case["seed"], sys_overrides, cache=cache)
+    ndim = int(data["periodic"].size)
+    grid = {f"grid_{k}": data[f"grid_{k}"] for k in range(ndim)}
+    np.savez(artifact_dir / "fit.npz", x_train=data["obs_train"], t=data["t"],
+             periodic=data["periodic"], **grid)
+    np.savez(artifact_dir / "query.npz", x_query=data["clean_test"])
+    w = np.ones(())
+    for k in range(ndim):                    # spatial cell weights (plan 8.4)
+        c = data[f"grid_{k}"]
+        if bool(data["periodic"][k]):
+            wk = np.full(c.size, c[1] - c[0])
+        else:
+            dc = np.diff(c)
+            wk = np.zeros(c.size)
+            wk[:-1] += dc / 2
+            wk[1:] += dc / 2
+        w = np.multiply.outer(w, wk)
+    ev = {"dx_test": data["dx_test"], "cell_weights": w}
+    spec = {"system": case["system"], "kind": "pde", "dim": sysm.dim, "space_dims": ndim,
+            "state_names": sysm.state_names, "method": method, "task": case["task"],
+            "n_members": int(data["obs_train"].shape[0]),
+            "dtype": case.get("dtype", "float64"), "timing": p.get("timing", {}),
+            "fit_path": str(artifact_dir / "fit.npz"),
+            "query_path": str(artifact_dir / "query.npz"),
+            "output_path": str(artifact_dir / "output.npz"),
+            "data_hash": systems.data_hash(data), "generator": systems.GENERATOR_VERSION}
+    (artifact_dir / "spec.json").write_text(json.dumps(spec, indent=1))
+    return {"spec": spec, "evaluator": ev, "truth": sysm.member_truth(data["params"])}
+
+
+def _canon_pde(term) -> tuple:
+    if not (isinstance(term, (list, tuple)) and term and term[0] == "pde" and len(term) == 4):
+        raise ValueError(f"not a canonical PDE term: {term!r}")
+    return ("pde", tuple(int(v) for v in term[1]), tuple(int(v) for v in term[2]), int(term[3]))
+
+
+def weighted_derivative_error(pred, true, w) -> dict[str, float]:
+    """Cell-weighted nRMSE of field time derivatives (plan 8.4): per channel
+    sqrt(sum w (p - t)^2 / sum w) / weighted std(t), averaged over channels; pred/true
+    (B, T, *space, D), w (*space) broadcast over members and times."""
+    if pred.shape != true.shape:
+        return {"deriv_nrmse": float("nan"), "deriv_finite": 0.0, "deriv_shape_mismatch": 1.0}
+    if not np.all(np.isfinite(pred)):
+        return {"deriv_nrmse": float("nan"), "deriv_finite": 0.0}
+    ww = np.broadcast_to(w[None, None, ..., None], true.shape)
+    sw = ww.sum(axis=tuple(range(true.ndim - 1)))
+    mse = (ww * (pred - true) ** 2).sum(axis=tuple(range(true.ndim - 1))) / sw
+    mean = (ww * true).sum(axis=tuple(range(true.ndim - 1))) / sw
+    var = (ww * (true - mean) ** 2).sum(axis=tuple(range(true.ndim - 1))) / sw
+    sd = np.maximum(np.sqrt(var), metrics.SCALE_FLOOR)
+    return {"deriv_nrmse": float((np.sqrt(mse) / sd).mean()), "deriv_finite": 1.0}
+
+
+PDE_SUPPORT_KEYS = ("exact_recovery", "support_f1", "support_precision", "support_recall",
+                    "n_active", "false_pos", "false_neg", "coef_rel_error")
+
+
+def score_pde(prep: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    """Support and coefficient metrics per member (a shared model is scored against every
+    member's truth), averaged over members; per-member values are kept. Derivative error of
+    the predicted field time derivative on the clean test fields (member i's model on member
+    i's test field), cell-weighted."""
+    spec, ev, truths = prep["spec"], prep["evaluator"], prep["truth"]
+    out: dict[str, Any] = {"scoring_version": metrics.SCORING_VERSION}
+    out_path = Path(spec["output_path"])
+    if result.get("status") != "completed" or not out_path.exists():
+        return out
+    o = np.load(out_path, allow_pickle=False)
+    terms = [_canon_pde(tm) for tm in json.loads(str(o["terms_json"]))]
+    coef, D, B = o["coef"], spec["dim"], spec["n_members"]
+    if coef.shape[0] != len(terms) or coef.shape[1] not in (D, B * D):
+        out["adapter_contract_error"] = f"coef shape {coef.shape} vs {len(terms)} terms"
+        return out
+    per = []
+    for b in range(B):
+        blk = 0 if coef.shape[1] == D else b
+        est = {}
+        for i, tm in enumerate(terms):
+            for d in range(D):
+                est[(d, tm)] = est.get((d, tm), 0.0) + float(coef[i, blk * D + d])
+        per.append(metrics.support_metrics(est, truths[b]))
+    for k in PDE_SUPPORT_KEYS:
+        out[k] = float(np.mean([m[k] for m in per]))
+    out["representable"] = float(min(m["representable"] for m in per))
+    out["n_true"] = per[0]["n_true"]
+    if B > 1:
+        out["members"] = {k: [m[k] for m in per] for k in PDE_SUPPORT_KEYS}
+    out["shared_model"] = float(coef.shape[1] == D and B > 1)
+    if "deriv_pred" in o:
+        out.update(weighted_derivative_error(o["deriv_pred"], ev["dx_test"], ev["cell_weights"]))
+    return out
