@@ -77,7 +77,7 @@ Documented differences from PySINDy 2.1.0:
 * WeakPDELibrary windows are native index boxes, drawn from a native seed that is taken from
   NumPy's global RNG at construction (upstream draws its cells from the global RNG there too);
   `K` is the number of windows; `H_xt` half-widths (physical units, (*space, t) order) become
-  2·H/h + 1 grid points per axis; `H_xt=None` uses the native default window (about a tenth
+  2·H/h + 1 grid points per axis (widened with a warning to at least 2p + 1, review M5-R5); `H_xt=None` uses the native default window (about a tenth
   of each axis, at least 2p + 1 points) instead of upstream's L/20 half-widths; windows stay
   inside the grid (they never wrap a periodic boundary). `p` is raised to the derivative
   order as upstream, and must be at least 1 (p = 0 raises ValueError; upstream returns a zero
@@ -1128,7 +1128,8 @@ class WeakPDELibrary(_FieldLib):
     """PySINDy 2.1.0 WeakPDELibrary (PDE-08/09/11) over the native `sindy.WeakPDELibrary`.
     `spatiotemporal_grid` (*space, time, n_dims + 1) gives the native spatial Grid and the
     sample times; K -> n_windows; H_xt (half-widths, physical units, order (*space, t)) ->
-    window points 2 H / h + 1 per axis (H_xt=None: the native default window); p is raised to
+    window points 2 H / h + 1 per axis, widened with a warning to at least 2p+1 points (H_xt=None:
+    the native default window); p is raised to
     the derivative order as upstream. Windows come from a native seed drawn from NumPy's
     global RNG at construction (upstream also draws its cells from the global RNG there)."""
 
@@ -1194,6 +1195,13 @@ class WeakPDELibrary(_FieldLib):
         if H is not None:          # native order (t, *space); upstream H_xt order (*space, t)
             h = np.array([(c[-1] - c[0]) / (c.size - 1) for c in coords])
             pts = [int(round(2 * Hk / hk)) + 1 for Hk, hk in zip(H, h)]
+            lo = 2 * int(p) + 1     # native minimum (review M5-R5); upstream interpolates inside
+            if min(pts) < lo:       # each subdomain instead, so small H_xt is legal upstream
+                wide = [min(c.size, max(k, lo)) for k, c in zip(pts, coords)]
+                warnings.warn(f"H_xt gives {pts} grid points per window (order (*space, t)); "
+                              f"widened to {wide} (at least 2p+1 = {lo} points, the native "
+                              "quadrature minimum)", UserWarning, stacklevel=2)
+                pts = wide
             window = tuple([pts[-1]] + pts[:-1])
         self.native = _weak.WeakPDELibrary(
             _native_lib(function_library), derivative_order, include_bias, include_interaction,

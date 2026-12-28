@@ -169,3 +169,23 @@ def test_r4_ensemble_reports_constraint_residual_of_aggregate():
         warnings.simplefilter("error", UserWarning)
         mean = Ensemble(base, n_models=21, seed=0, aggregator="mean").fit(th, y)
     assert mean.status.constraint_residual < 1e-12
+
+
+@cap("PDE-08", "UTL-11")
+def test_r5_compat_small_h_xt_is_widened_with_a_warning():
+    """Upstream test_1D_weak_pdes: 10 x 10 grid, H_xt=2 (5 points), derivative_order=4 (p=4).
+    Upstream accepts it (it interpolates inside each subdomain); compat widens to 2p+1 = 9."""
+    from sindy.compat import pysindy as ps
+    n = 10
+    t = np.linspace(0, 10, n)
+    X, T = np.meshgrid(np.linspace(0, 10, n), t, indexing="ij")
+    lib = None
+    with pytest.warns(UserWarning, match="widened to \\[9, 9\\]"):
+        lib = ps.WeakPDELibrary(function_library=ps.PolynomialLibrary(degree=2, include_bias=False),
+                                derivative_order=4, spatiotemporal_grid=np.stack([X, T], -1),
+                                H_xt=2, include_bias=True)
+    assert lib.native.window == (9, 9)
+    u = np.random.default_rng(0).normal(size=(n, n, 1))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ps.SINDy(feature_library=lib).fit(u, t=t)

@@ -25,8 +25,9 @@ method and on where the jumps lie relative to the forecast times `t`:
 - **`method="rk4"`** (fixed step on the forecast grid): a jump that coincides with a forecast time
   (up to rounding, e.g. `cumsum` versus `linspace` grids) is handled exactly: every stage of the step
   `[t_k, t_{k+1})` sees the value held on that step. **A jump strictly between two forecast times
-  cannot be respected by a fixed step**: the step then integrates a single value and the result
-  has a first-order local error. The forecast emits a `RuntimeWarning` in that case. Put the jumps
+  cannot be respected by a fixed step**: the step then integrates a single value (the hold
+  evaluated at the step midpoint) and makes an O(h·Δu) error per jump, which is first order
+  globally. The forecast emits a `RuntimeWarning` in that case. Put the jumps
   on the forecast grid (include the control sample times in `t`) or use an adaptive method.
 - In a batched `rk4` forecast mixing held and continuous controls, the held members are treated
   as above and the continuous members are evaluated exactly as in their own forecasts.

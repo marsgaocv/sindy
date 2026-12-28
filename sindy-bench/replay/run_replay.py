@@ -507,13 +507,13 @@ def write_report(outdir, primary, rows, extra, cerr, disp, negs=None, diag_rows=
                   f"({len(dfl)} stop passing)."]
     if diag_rows is not None:
         L += ["", "## DIAGNOSTIC ONLY: test_pysindy.py with a lazy WrappedOptimizer (not counted)", "",
-              "The primary run cannot collect `test/test_pysindy.py`: its `@parametrize` list builds "
-              "`WrappedOptimizer(ElasticNet(...))` at import, and the compat layer raises "
-              "NotImplementedError (OPT-29) in the constructor. This diagnostic run (bridge env "
-              "`REPLAY_DIAGNOSTIC=lazy-wrapped`) defers that error to first use, only to show what "
-              "the module's tests would do. These outcomes are NOT replay results: the official "
-              "outcome of every test in the module stays `collection error`. Raw: "
-              "`diagnostic_lazy_wrapped/`.", ""]
+              "`test/test_pysindy.py` builds `WrappedOptimizer(...)` objects in `@parametrize` "
+              "lists at import. Up to M4 the compat layer raised NotImplementedError (OPT-29) in "
+              "the constructor, so the primary run could not collect the module; since M5 the "
+              "refusal is deferred to `fit` and the module collects (its primary outcomes are "
+              "the official ones). This diagnostic run (bridge env "
+              "`REPLAY_DIAGNOSTIC=lazy-wrapped`) is kept for continuity with earlier runs. Its "
+              "outcomes are NOT replay results. Raw: `diagnostic_lazy_wrapped/`.", ""]
         L += table(["subset", "n", *OUTCOMES], [["test_pysindy.py (diagnostic)", len(diag_rows),
                                                 *counts(diag_rows).values()]])
         L += ["", "Would-be `unchanged pass`: " + ", ".join(
