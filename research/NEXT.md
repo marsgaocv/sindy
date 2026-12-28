@@ -1,18 +1,16 @@
 # Next
 
-State: M0–M6 verified. M5 is pushed to github.com/marsgaocv/sindy (main + tag
-checkpoint/m5-verified = 477beadc; research/push/M5_PUSH_AUDIT.md). **M6 verified** on branch
-`work/m6` (D-0028), tag `checkpoint/m6-verified` — local only. **Do NOT push M6** and **do NOT
-start M7** until the user authorizes them. Push via SSH needs
-`GIT_SSH_COMMAND="ssh -F /dev/null -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes"`
-(the global ~/.ssh/config is broken here; do not edit it).
+State: M0–M6 verified. M6 pushed: github main = tag checkpoint/m6-verified = 2642ffe1
+(research/push/M6_PUSH_AUDIT.md, fresh clone verified). **M6.5 + M7 active** on branch `work/m7`
+(D-0029; plan docs/plans/M6.5.md). Stop before M8, before pushing M7, and before touching sealed
+data (no `purpose: test`, never read /home/mars/sindy_private). Push needs the per-command
+`GIT_SSH_COMMAND="ssh -F /dev/null -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes"`.
 
-Waiting on the user:
-- M6 acceptance, push of `checkpoint/m6-verified`, and M7 authorization.
-- Preregistered follow-up on the discovery rule under noise (m6c_findings.md §3) and on rollout
-  horizons for chaotic systems.
-- M7 freeze items (end-of-M6 report §8): drop x_query/x0 under observed_test; equivalence margin
-  over completed cases (Addendum C); upstream bug entry for WrappedOptimizer.predict; n-4, n-5,
-  n-11..n-13; context n_bootstrap; direct vs recursive equal-budget comparison; wall-time budget.
+In flight (worktree agents): M6.5a selection adapter/analysis; M6.5b stability adapter/analysis
+(+ tune_context horizons passthrough); M6.5c constraint check, evaluator clean-state fix,
+m6c-pilot-v1r replication protocol, WrappedOptimizer bug entry; RSI-I design draft (research/rsi/).
 
-On resume: `./h ci`; `git branch | grep worktree`; read research/upstream/reviews/M6-rereview.md.
+Then: merge → write preregistrations research/m6_5/M65A_PROTOCOL.md, M65B_PROTOCOL.md → freeze
+m65a-selection-v1, m65b-stability-v1, m6c-pilot-v1r → run → analyse → findings + recommended
+defaults (user decision) → M7 freeze package (docs/plans/M7.md) → review + re-review → tag → report.
+On resume: `./h ci`; `git branch | grep worktree`; re-brief from docs/plans/M6.5.md.
