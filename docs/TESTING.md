@@ -5,9 +5,9 @@ MASTER_PLAN §8.2 sets the budgets: Quick < 1 min, Standard < 30 min, Full hours
 
 | suite | command | marker expression | tests | measured wall |
 |---|---|---|---|---|
-| Quick | `./h test --suite quick` (also the test step of `./h ci` and of CI) | `not standard and not slow and not reference` | 743 | 25.5 s |
-| Standard | `./h test --suite standard` | `not slow and not reference` | 759 | 89.1 s |
-| Full | `./h test --suite full` | none (every test) | 763 | 143.4 s |
+| Quick | `./h test --suite quick` (also the test step of `./h ci` and of CI) | `not standard and not slow and not reference` | 798 | 40.1 s |
+| Standard | `./h test --suite standard` | `not slow and not reference` | 824 | 115.6 s |
+| Full | `./h test --suite full` | none (every test) | 830 | 405.8 s |
 
 Tests = collected (passed + skipped). Measured at commit 358fb275 on 2026-12-27, sequentially, on a clean tree (junit records in
 `results/tests/`, events `test_start`/`test_end` in `research/EXPERIMENT_LOG.jsonl`). Each run also
@@ -77,3 +77,10 @@ A new test lands in Quick by default. Mark it `@pytest.mark.standard` if it take
 a second and Quick already covers its path; `@pytest.mark.slow` if it is a long end-to-end check;
 `@pytest.mark.reference` if it needs `sindy-ref`. Keep Quick under 60 s on this machine: measure
 with `pytest --durations=0` and the `./h test` wall time.
+
+Measured again on the integrated M6 tree after merging the tutorials and the M6 negative controls
+(2026-12-27, host shared with no other job of this project): Quick 797 passed + 1 skipped in
+40.1 s; Standard 823 + 1 in 115.6 s; Full 829 + 1 in 405.8 s. Full now includes the M6 negative
+controls (`tests/bench/test_negative_controls_m6.py`, about 4 min). The skip is the sklearn-only
+compat test, which passes in `sindy-replay`.
+
