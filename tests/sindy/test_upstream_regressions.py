@@ -54,6 +54,7 @@ def test_bug0001_no_silent_truncation():
 
 @_tested("BUG-0002")
 @_tested("BUG-0003")
+@pytest.mark.cap("SIM-02")
 def test_bug0002_0003_compat_odeint_is_explicit():
     t = np.linspace(0, 0.5, 201)
     x = (1 / (1 - t))[:, None]

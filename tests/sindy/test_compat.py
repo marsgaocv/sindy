@@ -302,3 +302,15 @@ def test_compat_sklearn_conformance_is_optional():
         ps.SINDy(optimizer=opt).fit(np.cumsum(x, 0), t=0.1)
     opt.set_params(threshold=0.01)
     assert opt.native.threshold == 0.01
+
+
+@cap("LIB-13")
+def test_identity_library_is_degree_one_polynomial_without_bias():
+    """LIB-13: upstream IdentityLibrary() is a factory for PolynomialLibrary(1, include_bias=False)."""
+    x = np.random.default_rng(0).standard_normal((20, 3))
+    lib = ps.IdentityLibrary()
+    ref = ps.PolynomialLibrary(degree=1, include_bias=False)
+    assert lib.fit(x).get_feature_names() == ref.fit(x).get_feature_names() == ["x0", "x1", "x2"]
+    np.testing.assert_array_equal(lib.transform(x), x)
+    m = ps.SINDy(feature_library=ps.IdentityLibrary()).fit(x, t=0.1)
+    assert m.coefficients().shape == (3, 3)
