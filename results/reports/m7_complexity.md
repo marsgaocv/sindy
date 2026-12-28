@@ -1,6 +1,6 @@
 # M7 complexity report (per module, §8.4 Simplicity)
 
-Commit `034dca0f68` (src dirty: False), generated 2026-12-28T02:17:49-08:00 by `sindy-bench/tools/complexity_report.py`. Counting rules: sindy-bench/tools/code_counts.py (sloc, logical, ast, cc); duplication: token shingles, K=40, exact and identifier-normalized, within the measured component; coupling: intra-package import graph incl. lazy imports. The same rules are applied to PySINDy v2.1.0 below and in `m7_matched_comparison.md`.
+Commit `1714708733` (src dirty: False), generated 2026-12-28T03:49:35-08:00 by `sindy-bench/tools/complexity_report.py`. Counting rules: sindy-bench/tools/code_counts.py (sloc, logical, ast, cc); duplication: token shingles, K=40, exact and identifier-normalized, within the measured component; coupling: intra-package import graph incl. lazy imports. The same rules are applied to PySINDy v2.1.0 below and in `m7_matched_comparison.md`.
 
 ## sindy core (`src/sindy`)
 
@@ -16,12 +16,12 @@ Commit `034dca0f68` (src dirty: False), generated 2026-12-28T02:17:49-08:00 by `
 | `io.py` | 157 | 126 | 87 | 1297 | 8 | 0 | 52 | 6.5 | 10 | 15 | 1 | 0.0 | 0.0 |
 | `libraries.py` | 468 | 340 | 324 | 3964 | 53 | 8 | 177 | 3.34 | 6 | 10 | 0 | 4.04 | 12.21 |
 | `model.py` | 1069 | 827 | 715 | 9913 | 77 | 5 | 401 | 5.21 | 9 | 39 | 7 | 3.05 | 8.09 |
-| `optimizers.py` | 1006 | 708 | 654 | 9655 | 49 | 9 | 271 | 5.53 | 11 | 47 | 6 | 0.0 | 6.14 |
+| `optimizers.py` | 1101 | 767 | 712 | 10653 | 53 | 9 | 284 | 5.36 | 10 | 47 | 6 | 1.01 | 6.72 |
 | `pde.py` | 571 | 442 | 394 | 5846 | 33 | 2 | 236 | 7.15 | 16 | 26 | 7 | 2.2 | 5.2 |
 | `select.py` | 1311 | 1060 | 902 | 13549 | 53 | 5 | 462 | 8.72 | 17 | 82 | 13 | 0.0 | 1.61 |
 | `simulate.py` | 282 | 210 | 194 | 2932 | 14 | 3 | 79 | 5.64 | 12 | 18 | 3 | 5.64 | 11.12 |
 | `weak.py` | 411 | 276 | 253 | 3658 | 26 | 2 | 109 | 4.19 | 8 | 22 | 2 | 0.0 | 1.32 |
-| **core total** | 6953 | 5184 | 4589 | 64842 | 435 | 50 | 2288 | 5.26 | 11 | 82 | 51 | 2.25 | 7.33 |
+| **core total** | 7048 | 5243 | 4647 | 65840 | 439 | 50 | 2301 | 5.24 | 11 | 82 | 51 | 2.37 | 7.41 |
 
 ## sindy compat (`src/sindy`/compat)
 
@@ -33,7 +33,7 @@ Commit `034dca0f68` (src dirty: False), generated 2026-12-28T02:17:49-08:00 by `
 
 Optional-extension component: no optional-extension modules exist: pyproject declares no extras (C9); scikit-learn is used lazily/optionally by compat only.
 
-**Shipped total (core + compat):** physical 8707, sloc 6415, logical 5676, ast_nodes 77618, functions 566, classes 83, cc_sum 2819, cc_mean 4.98, cc_p90 11, cc_max 82, funcs_cc_gt_10 63, dup_exact_pct 2.56, dup_normalized_pct 7.74.
+**Shipped total (core + compat):** physical 8802, sloc 6474, logical 5734, ast_nodes 78616, functions 570, classes 83, cc_sum 2832, cc_mean 4.97, cc_p90 11, cc_max 82, funcs_cc_gt_10 63, dup_exact_pct 2.66, dup_normalized_pct 7.79.
 
 ## Coupling (import graph inside `sindy`, lazy imports included)
 
@@ -65,15 +65,15 @@ Import cycles (strongly connected components): ensemble <-> optimizers; forecast
 
 | component | files | physical | sloc | logical | ast_nodes | functions | cc_mean | cc_max | funcs_cc_gt_10 | dup_exact_pct | dup_normalized_pct |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| tests | 60 | 9951 | 7783 | 6856 | 112311 | 737 | 4.48 | 27 | 48 | 4.36 | 13.3 |
-| bench (sindy-bench/) | 59 | 13971 | 11132 | 8603 | 142535 | 659 | 5.31 | 75 | 82 | 12.92 | 24.36 |
+| tests | 65 | 10613 | 8300 | 7287 | 118887 | 781 | 4.58 | 27 | 55 | 4.29 | 13.22 |
+| bench (sindy-bench/) | 66 | 16721 | 13325 | 10288 | 167398 | 776 | 5.55 | 75 | 106 | 11.41 | 22.78 |
 | harness (harness/) | 13 | 1847 | 1483 | 1272 | 15741 | 91 | 5.52 | 48 | 11 | 1.68 | 4.88 |
 | docs (executable .py under docs/) | 10 | 703 | 426 | 393 | 6583 | 14 | 1.14 | 2 | 0 | 0.0 | 3.73 |
 | examples (examples/) | 2 | 78 | 55 | 52 | 983 | 1 | 1.0 | 1 | 0 | 0.0 | 0.0 |
-| research scripts (research/) | 259 | 26795 | 18300 | 14594 | 208547 | 699 | 5.62 | 107 | 96 | 8.9 | 20.19 |
+| research scripts (research/) | 261 | 27215 | 18622 | 14880 | 213212 | 719 | 5.59 | 107 | 97 | 8.88 | 20.44 |
 | prototypes (not production) | 14 | 1089 | 898 | 903 | 13572 | 66 | 3.06 | 28 | 2 | 13.42 | 22.53 |
 
-Prose: {"docs/ (markdown)": {"files": 28, "physical": 5238, "nonblank": 4570}, "top-level markdown": {"files": 6, "physical": 1180}}.
+Prose: {"docs/ (markdown)": {"files": 30, "physical": 6263, "nonblank": 5470}, "top-level markdown": {"files": 6, "physical": 1184}}.
 
 ## PySINDy v2.1.0, same rules (whole package; matched subsets in `m7_matched_comparison.md`)
 
