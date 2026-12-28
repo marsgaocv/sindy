@@ -1,0 +1,468 @@
+{
+ "schema": "run_config/v1",
+ "run_id": "R20261227-225154-m6c-pilot-draft-v0-m6c_pilot-3455",
+ "created": "2026-12-27T22:51:54.461-08:00",
+ "host": "rackjesh",
+ "protocol_path": "experiments/m6c-pilot-draft-v0.yaml",
+ "protocol": {
+  "protocol_id": "m6c-pilot-draft-v0",
+  "stage": "M6c",
+  "description": "DRAFT (not evidence): harness smoke of the M6c pilot adapter on two non-pilot development seeds before freezing m6c-pilot-v1. Same design as research/m6/M6C_PROTOCOL.md.\n",
+  "purpose": "development",
+  "suite": "full",
+  "dtype": "float64",
+  "splits": "by_trajectory (train / valid / test from disjoint IC seeds; observed test forecast-set trajectories give origins and contexts; clean futures evaluator-only)",
+  "selection": "validation",
+  "hardware": "cpu",
+  "threads": 1,
+  "allow_paid_jobs": false,
+  "sandbox": true,
+  "frozen": false,
+  "timeout_s": 3600,
+  "statistical_unit": "dataset (system, view, noise, seed); clusters (cell, seed)",
+  "scoring_version": "score-v1",
+  "failure_handling": "record every case and arm; failed/timeout cases are final",
+  "allowed_adapters": [
+   "m6c_pilot"
+  ],
+  "systems": [
+   "oscillator",
+   "lorenz"
+  ],
+  "tasks": [
+   "forecasting"
+  ],
+  "seeds": [
+   9101,
+   9102
+  ],
+  "max_concurrent_jobs": 8,
+  "params": {
+   "observed_test": true,
+   "system": {
+    "n_test": 4
+   },
+   "method": {
+    "m6c": {
+     "integrator": {
+      "method": "LSODA",
+      "rtol": 1e-08,
+      "atol": 1e-08
+     },
+     "pool_grid": 50,
+     "context_fraction": 0.6,
+     "horizon_steps": 500,
+     "horizons": [
+      1,
+      10,
+      100,
+      500
+     ]
+    }
+   }
+  },
+  "case_params": {
+   "lorenz": {
+    "method": {
+     "m6c": {
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ]
+     }
+    }
+   }
+  },
+  "presets": {
+   "full": {
+    "method": {
+     "m6c": {
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "partial": {
+    "method": {
+     "m6c": {
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   }
+  },
+  "grid": {
+   "preset": [
+    "full",
+    "partial"
+   ],
+   "system.noise": [
+    0.01
+   ]
+  }
+ },
+ "protocol_sha256": "61fb1cc6a70ca161022d59bcbf937a6eca3202d0ae1a217dce85456f24b3c81c",
+ "adapter": "m6c_pilot",
+ "adapter_spec": {
+  "env": "sindy-dev",
+  "script": "sindy-bench/adapters/m6c_pilot.py",
+  "bench": true,
+  "description": "M6c pilot (discovery- vs forecasting-selected models on equal pools; state, history, direct, context forecasting; persistence and LinearAR baselines)"
+ },
+ "env": {
+  "env": "sindy-dev",
+  "python": "3.11.13",
+  "freeze_sha256": "26747457afa514f9"
+ },
+ "code": {
+  "commit": "c5b18f76a587d907a6e41e42cba14e8b4282b95e",
+  "dirty": false,
+  "dirty_hash": null,
+  "branch": "work/m6"
+ },
+ "budget_id": "local-2026-12-v1",
+ "note": "M6c draft harness smoke (not evidence; non-pilot seeds)",
+ "cases": [
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 9101,
+   "replicate": 0,
+   "grid": {
+    "preset": "full",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s9101/r0/preset=full/system.noise=0.01",
+   "task_key": "ff3413f3443d2cf9"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 9101,
+   "replicate": 0,
+   "grid": {
+    "preset": "partial",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s9101/r0/preset=partial/system.noise=0.01",
+   "task_key": "76133ca79d2d9288"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 9102,
+   "replicate": 0,
+   "grid": {
+    "preset": "full",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s9102/r0/preset=full/system.noise=0.01",
+   "task_key": "fb9fdb4ac7d38b96"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 9102,
+   "replicate": 0,
+   "grid": {
+    "preset": "partial",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s9102/r0/preset=partial/system.noise=0.01",
+   "task_key": "abe72d011d6aa9d6"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 9101,
+   "replicate": 0,
+   "grid": {
+    "preset": "full",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s9101/r0/preset=full/system.noise=0.01",
+   "task_key": "310ee78f139178fd"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 9101,
+   "replicate": 0,
+   "grid": {
+    "preset": "partial",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s9101/r0/preset=partial/system.noise=0.01",
+   "task_key": "ca9492d19b04803c"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 9102,
+   "replicate": 0,
+   "grid": {
+    "preset": "full",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s9102/r0/preset=full/system.noise=0.01",
+   "task_key": "2016f637fbf41146"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 9102,
+   "replicate": 0,
+   "grid": {
+    "preset": "partial",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s9102/r0/preset=partial/system.noise=0.01",
+   "task_key": "3d9a2bdcbed2791d"
+  }
+ ]
+}
