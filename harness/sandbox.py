@@ -40,13 +40,14 @@ def masked_paths() -> list[Path]:
 
 
 def default_readonly() -> list[Path]:
-    """$HOME plus the runs tree and journal if they live elsewhere (e.g. test overrides)."""
-    from .config import GLOBAL_LOG, RUNS
+    """$HOME plus the repository, runs tree and journal if they live elsewhere (a checkout
+    outside $HOME, e.g. a fresh verification clone in /tmp, F-0014; test overrides)."""
+    from .config import GLOBAL_LOG, ROOT, RUNS
     home = Path.home().resolve()
     out = [home]
-    for p in (RUNS, Path(GLOBAL_LOG).parent):
+    for p in (ROOT, RUNS, Path(GLOBAL_LOG).parent):
         p = Path(p).resolve()
-        if p.exists() and not p.is_relative_to(home) and p not in out:
+        if p.exists() and not any(p.is_relative_to(o) for o in out):
             out.append(p)
     return out
 
