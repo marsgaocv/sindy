@@ -102,6 +102,9 @@ EXTRA = [
     ("PR-17 (M6 models)", "`sindy.save` of HistoryModel, DirectForecaster, baselines, and of "
      "`model.selection`", "deferred", "not serialized yet", "refit from the recorded "
      "configuration (`model.selection.chosen_config`)", "docs/guide/forecasting.md"),
+    ("PR-31", "general missing-data inference (masks, gaps inside trajectories)", "deferred",
+     "not implemented; non-finite input is refused (DAT-08)", "`ValueError` on non-finite "
+     "input; split the trajectory at gaps (multi-trajectory input)", "FEATURE_MATRIX PR-31"),
     ("PR-26", "DMD and reservoir-computing forecast baselines", "deferred",
      "M6 provides persistence and linear AR; others belong to the benchmark (M7+)",
      "`sindy.baselines.Persistence`, `LinearAR`", "docs/plans/M6.md"),

@@ -1,4 +1,4 @@
-# First public contracts: CONTRACTS-v0.4 (frozen at M2; C9 frozen under D-0009; C5 clarified by D-0011, amended by D-0016)
+# Public contracts: CONTRACTS-v0.5 (frozen at M2; C9 frozen under D-0009; C5 clarified by D-0011, amended by D-0016; wording aligned and C8 frozen at M7 by D-0031)
 
 Status: frozen at the M2 gate (plan §4 M2: "Freeze first public contracts and dependency policy").
 Changing a frozen item requires a new decision record (D-xxxx) and a version bump here. M3 implements
@@ -113,6 +113,22 @@ engineering decision. The preregistered rule's Torch-first outcome is preserved 
 
 C1–C8 are unchanged by this version.
 
+## v0.5 amendments (M7, D-0031) — these supersede the corresponding sentences above; the original text is kept
+- **C2 term order:** no longer *provisional*. The order-parity test exists and passes
+  (`tests/sindy/test_libraries.py::test_polynomial_order_matches_upstream`, docs/contracts/CONTRACT_TESTS.md C2.3).
+- **C2 PDE term form:** since M5 the canonical PDE term is `("pde", exps, ((axes), channel))`
+  (state exponents, then the derivative's axis multi-index and the differentiated channel), which
+  generalises `("pde", a, k)` to several channels and dimensions. Display names are still derived
+  from the machine form.
+- **C6 float32:** float32 and integer inputs are promoted to float64; no float32 fitting path
+  exists (so nothing needs refusing). float32 rollout/prediction "on request" is a permission, not an
+  obligation; no `dtype=` option exists and every path computes in float64.
+- **C8 serialization:** frozen at format version 2 (version 1 still read). Models that are not
+  serialized (fields/PDE, HistoryModel, DirectForecaster, baselines, `model.selection`) raise an
+  actionable error naming FEATURE_MATRIX PR-17.
+- **C9 devices/extras:** no `device=` argument and no optional extras exist in v1; the clauses about
+  them apply when such options are introduced.
+
 ## Changelog
 - **v0 → v0.1 (2026-12-26, D-0007).** These are edits after the M2 freeze, made from the M2 review (M-3, m-12, N-4):
   - C5 now requires rank-revealing solves and rank in the status.
@@ -129,3 +145,7 @@ C1–C8 are unchanged by this version.
   Cholesky solution is refined once, diagnostics come from the unregularized block, and the
   acceptance criterion and its verification are recorded. The v0.3 text above is kept unchanged.
   C1–C4, C6–C9 unchanged.
+- **v0.4 → v0.5 (2026-12-28, D-0031, M7 freeze).** Wording aligned with the implementation (C2
+  term order no longer provisional; C2 PDE term form; C6 float32 promotion) and C8 frozen at format
+  version 2; C9 device/extra clauses scoped. No behaviour change. Clause → test map:
+  docs/contracts/CONTRACT_TESTS.md; public API snapshot docs/contracts/API_v1.json.

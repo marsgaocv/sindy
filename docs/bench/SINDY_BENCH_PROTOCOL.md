@@ -1,6 +1,6 @@
 # SINDy-Bench protocol v1
 
-**Status: FROZEN at M7 — candidate.** Written for the M7 freeze (MASTER_PLAN §4 M7, §8, §10;
+**Status: FROZEN at M7.** Written for the M7 freeze (MASTER_PLAN §4 M7, §8, §10;
 docs/plans/M7.md workstreams 2 and 3). The lead freezes it: until then every number below is a
 proposal. After the freeze, a change to anything listed in the freeze manifest (§12) needs a new
 protocol version and a decision record; earlier results are never rescored silently.
@@ -507,3 +507,21 @@ counted as an engineering gain.
   setting only).
 - **O-8 Noise in the history cases.** The partial-observation and context cases use all four
   noise levels (M6c used 0–5 %), for a balanced noise axis.
+
+### 14.1 Resolution at the M7 freeze (lead, D-0031; user decisions marked)
+- **O-1** (user decision pending): the frozen revision keeps the current production selection
+  defaults (D-0030: the user instructed that defaults are not changed automatically). If the user
+  approves the M6.5 recommendations, a versioned re-freeze (`-v2` selected/history protocols,
+  M7.1) regenerates and re-runs the validation-selected and history settings only.
+- **O-2** adopted as proposed: `degrees: case` (the search space keeps the case library degree);
+  the departure from the shipped degree search is part of the registered search space.
+- **O-3** adopted: default setting fits train + validation.
+- **O-4** adopted: 5 development seeds (7001–7005) per row.
+- **O-5** adopted as a declared **known-initial-state track** for the main panel (forecast origins
+  are clean test states given to the adapter; targets evaluator-only); observations-only
+  forecasting is measured by the partial-observation/context rows. The two tracks are reported
+  separately and never pooled.
+- **O-6** adopted: keep; small true coefficients at the default threshold are a documented
+  property of the default setting.
+- **O-7** adopted: reference rollout stalls are charged as timeouts (consumed budget, failed).
+- **O-8** adopted: all four noise levels in the history rows.

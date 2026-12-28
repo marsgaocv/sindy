@@ -18,7 +18,7 @@ Accounting and unmapped-symbol findings: `research/upstream/ACCOUNTING.md`. Gene
 | Governing spec | `MASTER_PLAN.md` §4.1, §5, §6.1–6.3, §7, §8.3 |
 | Inputs | `docs/reference/audit/{core_api,libraries_differentiation,optimizers,tests_examples_history}.md`, plus an independent re-enumeration of the public surface (see "Method") |
 
-PySINDy is an external reference, not mathematical ground truth. A row's disposition is a scope proposal. It does not claim that anything has been implemented. No package code exists yet.
+PySINDy is an external reference, not mathematical ground truth. A row's disposition is a scope proposal. It does not claim that anything has been implemented by itself; implementation status is recorded in the milestone status notes and, at M7, in docs/reports/M7_FUNCTIONALITY_AUDIT.md (171 upstream rows: native 97, compat 6, adapter-only 33, omitted 32, deferred 3; generated from capability_rows.jsonl).
 
 ## Legend
 
