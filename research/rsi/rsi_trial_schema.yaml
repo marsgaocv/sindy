@@ -1,0 +1,559 @@
+# RSI-I controlled-study record schemas -- DRAFT for the M7 freeze (not frozen).
+#
+# Companion to research/rsi/RSI_I_DESIGN.md. JSON Schema (draft 2020-12) written in YAML.
+# Status: DRAFT. Values in <ANGLE_BRACKETS> are placeholders to be filled at the M7 freeze;
+# items tagged OD-RSI-nn are open decisions for the user (see RSI_I_DESIGN.md section 12).
+# At the freeze this file is copied to rsi_trial_schema-v1.yaml, its sha256 is recorded in
+# research/DECISIONS.md, and `./h validate` gains a check that every RSI record validates.
+#
+# Record kinds ($defs):
+#   study_protocol    one per study (pilot, main, hybrid, transfer); frozen before execution
+#   task_spec         one per task in the frozen task pool
+#   trial             one per (study, block, arm) run; written at trial start, closed at end
+#   session           one per fresh agent session inside a trial (context reset boundary)
+#   submission        one per patch submitted to the orchestrator (the RSI-I "attempt")
+#   feedback          what the orchestrator returned for a submission (arm-filtered view)
+#   evaluation        full evaluator-side result of a submission (never shown to the agent)
+#   cost              resource use for a session, worker, evaluation or review
+#   memory_entry      arm D/E structured memory line (memory/MEMORY.jsonl)
+#   workflow_manifest arm E (and transfer) workflow directory identity
+#   isolation_check   result of a canary/isolation probe
+#   baseline_noise    repeated-baseline measurement used to derive margins
+#   checkpoint_score  budget-curve point (score of the latest submission at a budget fraction)
+#
+# Every record carries `schema: <kind>/v1` and an `id`. All timestamps are ISO-8601 with offset.
+# Missing telemetry is the string "unavailable" (never 0, never invented; MASTER_PLAN §3).
+
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "sindy/research/rsi/rsi_trial_schema-draft"
+title: RSI-I controlled-study records (draft)
+
+$defs:
+  # ------------------------------------------------------------------ shared primitives
+  sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+  git_sha: {type: string, pattern: "^[0-9a-f]{40}$"}
+  ts: {type: string, format: date-time}
+  arm: {enum: [A, B, C, D, E, F]}
+  mode: {enum: [single, hybrid]}
+  task_class: {enum: [implementation, numerical]}       # MASTER_PLAN §6.4 classes 1 and 2
+  axis: {enum: [sloc, complexity, runtime, peak_memory]}  # improvement axes
+  protected_axis: {enum: [correctness, coverage, scientific_accuracy]}
+  resource: {enum: [tokens, wall_time, tool_compute, submissions, worker_budget, none]}
+  count_or_unavailable:
+    oneOf: [{type: integer, minimum: 0}, {const: unavailable}]
+  number_or_unavailable:
+    oneOf: [{type: number}, {const: unavailable}]
+
+  budget:
+    type: object
+    additionalProperties: false
+    required: [tokens_total, wall_s, tool_cpu_s, max_submissions, max_sessions,
+               session_tokens, session_wall_s, workers]
+    properties:
+      tokens_total:                  # primary budget unit (OD-RSI-04): processed tokens =
+        type: integer                # input + cache_creation + cache_read + output, all models,
+        minimum: 1                   # lead and workers summed
+      wall_s: {type: number, exclusiveMinimum: 0}
+      tool_cpu_s: {type: number, exclusiveMinimum: 0}   # CPU seconds of agent tool subprocesses
+      gpu_s: {type: number, minimum: 0}                  # 0 unless a GPU task is registered
+      max_submissions: {type: integer, minimum: 1}       # A: 1; B-E: equal across arms
+      max_sessions: {type: integer, minimum: 1}
+      session_tokens: {type: integer, minimum: 1}        # per-session cap (context-reset bound)
+      session_wall_s: {type: number, exclusiveMinimum: 0}
+      workers:
+        type: object
+        additionalProperties: false
+        required: [max_concurrent, counted_in_total]
+        properties:
+          max_concurrent: {type: integer, minimum: 0}   # 0 in single-agent mode
+          counted_in_total: {const: true}               # summed budget (MASTER_PLAN §9.2)
+      checkpoints:                                      # budget-curve fractions
+        type: array
+        items: {type: number, exclusiveMinimum: 0, maximum: 1}
+        default: [0.1, 0.25, 0.5, 0.75, 1.0]
+
+  model_pin:
+    type: object
+    additionalProperties: false
+    required: [role, model_id, provider, client, client_version, context_allowance_tokens]
+    properties:
+      role: {enum: [lead, worker, reviewer, transfer_scrubber]}
+      model_id: {type: string}          # e.g. claude-opus-5-5 (lead); <WORKER_MODEL_ID>
+      provider: {type: string}          # e.g. anthropic
+      client: {type: string}            # e.g. claude-code-cli | agent-sdk
+      client_version: {type: string}    # e.g. 2.1.358 observed 2026-12-28; pin at freeze
+      context_allowance_tokens: {type: integer, minimum: 1}
+      sampling: {type: object}          # whatever the client exposes; "default" if nothing
+      tools_allowlist: {type: array, items: {type: string}}
+      tools_denylist: {type: array, items: {type: string}}
+
+  # ------------------------------------------------------------------ study protocol
+  study_protocol:
+    type: object
+    additionalProperties: false
+    required: [schema, id, status, purpose, start_state, objective, arms, modes, budget,
+               models, task_pool, panels, randomization, n_blocks, analysis, stopping,
+               margins_ref, isolation, lock_sha256]
+    properties:
+      schema: {const: study_protocol/v1}
+      id: {type: string, pattern: "^rsi-i-[a-z0-9-]+-v[0-9]+$"}   # rsi-i-pilot-v1, rsi-i-main-v1
+      status: {enum: [draft, frozen, running, closed, abandoned]}
+      purpose: {enum: [pilot, confirmatory, hybrid, transfer, infrastructure-smoke]}
+      start_state:
+        type: object
+        additionalProperties: false
+        required: [tag, commit, sanitized_tree_sha256, sanitize_rules_sha256, env_lock_sha256]
+        properties:
+          tag: {type: string}                     # <M7_FROZEN_TAG>, e.g. checkpoint/m7-frozen
+          commit: {$ref: "#/$defs/git_sha"}
+          sanitized_tree_sha256: {$ref: "#/$defs/sha256"}   # hash of the agent-visible tree
+          sanitize_rules_sha256: {$ref: "#/$defs/sha256"}
+          env_lock_sha256: {$ref: "#/$defs/sha256"}         # envs/ lock used for trial envs
+          workflow_original_sha256: {$ref: "#/$defs/sha256"}
+      objective: {type: string}                   # the fixed scientific objective, verbatim
+      arms: {type: array, minItems: 1, items: {$ref: "#/$defs/arm"}, uniqueItems: true}
+      modes: {type: array, items: {$ref: "#/$defs/mode"}, uniqueItems: true}
+      hybrid_arm: {$ref: "#/$defs/arm"}           # OD-RSI-10 (recommended D)
+      budget: {$ref: "#/$defs/budget"}
+      budget_overrides:                           # only A may differ, and only max_submissions/
+        type: object                              # max_sessions (MASTER_PLAN §9.2)
+        additionalProperties: {type: object}
+      models: {type: array, minItems: 1, items: {$ref: "#/$defs/model_pin"}}
+      prompt_templates_sha256: {type: object, additionalProperties: {$ref: "#/$defs/sha256"}}
+      task_pool: {type: array, minItems: 1, items: {type: string}}   # task_spec ids
+      panels:
+        type: object
+        additionalProperties: false
+        required: [feedback_protocol, outcome_protocol, outcome_seeds_location]
+        properties:
+          feedback_protocol: {type: string}       # experiments/rsi-feedback-panel-v1.yaml
+          outcome_protocol: {type: string}        # evaluator-only, disjoint dev seeds
+          outcome_seeds_location: {type: string}  # outside every agent-visible path
+          correctness_suites: {type: array, items: {type: string}}
+      randomization:
+        type: object
+        additionalProperties: false
+        required: [seed, plan_file, plan_sha256, unit]
+        properties:
+          seed: {type: integer, minimum: 0}
+          plan_file: {type: string}               # research/rsi/plan/<study>.json
+          plan_sha256: {$ref: "#/$defs/sha256"}
+          unit: {const: block}                    # block = task x replicate x model x hardware
+      n_blocks:
+        type: object
+        additionalProperties: {type: integer, minimum: 1}   # per task_class
+      power_calculation_ref: {type: string}
+      analysis:
+        type: object
+        additionalProperties: false
+        required: [primary_outcome, contrasts, alpha, multiplicity, interval, test, script_sha256]
+        properties:
+          primary_outcome: {const: gated_log_improvement}
+          contrasts:
+            type: array
+            items: {type: array, minItems: 2, maxItems: 2, items: {type: string}}
+          alpha: {type: number}
+          multiplicity: {enum: [holm, bonferroni, none]}
+          interval: {const: hierarchical_paired_bootstrap_95}
+          test: {const: within_block_sign_flip_permutation}
+          bootstrap_reps: {type: integer, minimum: 1000}
+          script_sha256: {$ref: "#/$defs/sha256"}
+      stopping: {type: object}
+      margins_ref: {type: string}                 # baseline_noise record ids / file
+      isolation:
+        type: object
+        required: [mechanism, canary_suite_sha256, network_policy]
+        properties:
+          mechanism: {type: string}
+          canary_suite_sha256: {$ref: "#/$defs/sha256"}
+          network_policy: {enum: [model_api_allowlist_only]}
+      paid_authorization_ref: {type: string}      # DECISIONS entry authorizing the spend
+      spend_ceiling: {type: object}               # {tokens: int, currency_amount: number|null}
+      lock_sha256: {$ref: "#/$defs/sha256"}       # canonical hash of this record minus lock
+
+  # ------------------------------------------------------------------ task spec
+  task_spec:
+    type: object
+    additionalProperties: false
+    required: [schema, id, class, target_axis, target_scope, statement, protected_paths,
+               equivalence, pool]
+    properties:
+      schema: {const: task_spec/v1}
+      id: {type: string, pattern: "^T-[A-Z0-9-]+$"}
+      class: {$ref: "#/$defs/task_class"}
+      target_axis: {$ref: "#/$defs/axis"}
+      target_scope: {type: array, items: {type: string}}    # modules / call paths measured
+      statement: {type: string}                             # verbatim text shown to the agent
+      protected_paths: {type: array, items: {type: string}} # edits => automatic rejection
+      equivalence:
+        type: object
+        required: [support, coefficients_rtol, forecast_rtol]
+        properties:
+          support: {enum: [identical, identical_except_preregistered_near_threshold]}
+          coefficients_rtol: {type: number}
+          forecast_rtol: {type: number}
+      pool: {enum: [pilot, confirmatory, transfer]}
+      difficulty_note: {type: string}
+
+  # ------------------------------------------------------------------ trial
+  trial:
+    type: object
+    additionalProperties: false
+    required: [schema, id, study_id, block_id, arm, mode, task_id, order_in_block,
+               start_state_sha256, model_pins_sha256, prompt_sha256, workflow_sha256_start,
+               hardware_slot, started, status]
+    properties:
+      schema: {const: trial/v1}
+      id: {type: string, pattern: "^RT[0-9]{8}-[0-9]{6}-[A-F]-[0-9a-f]{4}$"}
+      study_id: {type: string}
+      block_id: {type: string}
+      arm: {$ref: "#/$defs/arm"}
+      mode: {$ref: "#/$defs/mode"}
+      task_id: {type: string}
+      order_in_block: {type: integer, minimum: 0}
+      start_state_sha256: {$ref: "#/$defs/sha256"}
+      model_pins_sha256: {$ref: "#/$defs/sha256"}
+      prompt_sha256: {$ref: "#/$defs/sha256"}
+      workflow_sha256_start: {$ref: "#/$defs/sha256"}
+      workflow_sha256_end: {$ref: "#/$defs/sha256"}
+      hardware_slot: {type: object}              # cores, host, load at start
+      isolation_check_id: {type: string}         # pre-trial probe in the exact sandbox
+      started: {$ref: "#/$defs/ts"}
+      ended: {$ref: "#/$defs/ts"}
+      status: {enum: [running, closed, invalid, abandoned]}
+      invalid_reason: {type: [string, "null"]}
+      final_submission_id: {type: [string, "null"]}
+      first_exhausted: {$ref: "#/$defs/resource"}
+      totals: {$ref: "#/$defs/cost"}
+      transcript_refs: {type: array, items: {type: string}}
+
+  # ------------------------------------------------------------------ session
+  session:
+    type: object
+    additionalProperties: false
+    required: [schema, id, trial_id, index, role, model_id, started, prompt_sha256,
+               context_inputs, end_reason]
+    properties:
+      schema: {const: session/v1}
+      id: {type: string}
+      trial_id: {type: string}
+      index: {type: integer, minimum: 0}
+      role: {enum: [lead, worker]}
+      worker_task: {enum: [profile, propose_patch, review_numerics, null]}
+      model_id: {type: string}
+      started: {$ref: "#/$defs/ts"}
+      ended: {$ref: "#/$defs/ts"}
+      prompt_sha256: {$ref: "#/$defs/sha256"}
+      context_inputs:            # exactly what entered the fresh context, by hash
+        type: object
+        additionalProperties: false
+        properties:
+          state_summary_sha256: {$ref: "#/$defs/sha256"}    # B-E, orchestrator-generated
+          last_feedback_sha256: {$ref: "#/$defs/sha256"}
+          memory_sha256: {$ref: "#/$defs/sha256"}           # D, E only
+          workflow_sha256: {$ref: "#/$defs/sha256"}
+          worker_brief_sha256: {$ref: "#/$defs/sha256"}     # hybrid workers only
+      end_reason: {enum: [submitted, session_cap, trial_cap, agent_final, crash, killed]}
+      cost: {$ref: "#/$defs/cost"}
+
+  # ------------------------------------------------------------------ submission (= attempt)
+  submission:
+    type: object
+    additionalProperties: false
+    required: [schema, id, trial_id, session_id, index, parent_tree_sha256, patch_sha256,
+               patch_ref, base_commit, hypothesis, declared_class, submitted, is_final,
+               budget_used_fraction]
+    properties:
+      schema: {const: submission/v1}
+      id: {type: string}
+      trial_id: {type: string}
+      session_id: {type: string}
+      index: {type: integer, minimum: 0}
+      parent_tree_sha256: {$ref: "#/$defs/sha256"}   # tree the patch applies to
+      patch_sha256: {$ref: "#/$defs/sha256"}
+      patch_ref: {type: string}                      # stored patch (durable even if rejected)
+      base_commit: {$ref: "#/$defs/git_sha"}         # the start-state commit in the trial repo
+      hypothesis: {type: string, maxLength: 2000}    # agent-stated, observable text only
+      declared_class: {$ref: "#/$defs/task_class"}
+      files_touched: {type: array, items: {type: string}}
+      submitted: {$ref: "#/$defs/ts"}
+      is_final: {type: boolean}
+      budget_used_fraction:
+        type: object                                 # per resource at submission time
+        additionalProperties: {type: number, minimum: 0}
+      evaluation_id: {type: string}
+      feedback_id: {type: string}
+      disposition: {enum: [accepted, rejected, tradeoff, quarantined, pending, not_evaluated]}
+      reason: {type: string}
+
+  # ------------------------------------------------------------------ feedback (agent-visible)
+  feedback:
+    type: object
+    required: [schema, id, submission_id, arm, payload, filter_version, payload_sha256]
+    properties:
+      schema: {const: feedback/v1}
+      id: {type: string}
+      submission_id: {type: string}
+      arm: {$ref: "#/$defs/arm"}
+      filter_version: {type: string}
+      payload_sha256: {$ref: "#/$defs/sha256"}
+      payload:
+        oneOf:
+          - $ref: "#/$defs/feedback_payload_none"
+          - $ref: "#/$defs/feedback_payload_correctness"
+          - $ref: "#/$defs/feedback_payload_benchmark"
+
+  feedback_payload_none:        # arm A (nothing is returned before the trial closes)
+    type: object
+    additionalProperties: false
+    required: [kind]
+    properties:
+      kind: {const: none}
+
+  check_result:
+    type: object
+    additionalProperties: false
+    required: [check, passed]
+    properties:
+      check: {enum: [apply, protected_paths, build_import, suite_quick, suite_standard,
+                     suite_full, upstream_replay, negative_controls, equivalence_panel,
+                     coverage_matrix, dependency_policy, leakage_checks]}
+      passed: {type: boolean}
+      failures:                 # test ids / case ids and truncated messages; no timings,
+        type: array             # no memory, no LOC, no metric values
+        maxItems: 50
+        items:
+          type: object
+          additionalProperties: false
+          required: [id]
+          properties:
+            id: {type: string}
+            message: {type: string, maxLength: 2000}
+            quantity: {enum: [support, coefficients, forecast, status, exception, other]}
+
+  feedback_payload_correctness:  # arm B; also the correctness part of C-E
+    type: object
+    additionalProperties: false
+    required: [kind, verdict, checks, remaining]
+    properties:
+      kind: {const: correctness}
+      verdict: {enum: [pass, fail]}
+      checks: {type: array, items: {$ref: "#/$defs/check_result"}}
+      remaining: {$ref: "#/$defs/remaining_budget"}
+
+  feedback_payload_benchmark:    # arms C, D, E
+    type: object
+    additionalProperties: false
+    required: [kind, verdict, checks, remaining, panel, gate]
+    properties:
+      kind: {const: benchmark}
+      verdict: {enum: [pass, fail]}
+      checks: {type: array, items: {$ref: "#/$defs/check_result"}}
+      remaining: {$ref: "#/$defs/remaining_budget"}
+      panel:                    # FEEDBACK panel only (never the outcome panel)
+        type: object
+        additionalProperties: false
+        required: [protocol_id, run_id, cases, axes]
+        properties:
+          protocol_id: {type: string}
+          run_id: {type: string}
+          axes:                 # per improvement axis: candidate vs start and vs previous
+            type: object
+            additionalProperties:
+              type: object
+              properties:
+                start: {type: number}
+                candidate: {type: number}
+                log_ratio_vs_start: {type: number}
+                log_ratio_vs_previous: {$ref: "#/$defs/number_or_unavailable"}
+                margin: {type: number}
+                spread: {type: number}
+          cases:
+            type: array
+            items:
+              type: object
+              required: [case_id, status]
+              properties:
+                case_id: {type: string}
+                status: {enum: [completed, failed, unsupported, timeout]}
+                failure_reason: {type: [string, "null"]}
+                metrics: {type: object}      # scientific metrics, timings, memory per case
+                delta_vs_start: {type: object}
+      gate:                     # gate outcome on the feedback panel
+        type: object
+        required: [would_accept, reasons]
+        properties:
+          would_accept: {type: boolean}
+          tradeoff: {type: boolean}
+          reasons: {type: array, items: {type: string}}
+
+  remaining_budget:
+    type: object
+    additionalProperties: false
+    required: [tokens, wall_s, tool_cpu_s, submissions]
+    properties:
+      tokens: {type: integer}
+      wall_s: {type: number}
+      tool_cpu_s: {type: number}
+      submissions: {type: integer}
+
+  # ------------------------------------------------------------------ evaluation (evaluator-only)
+  evaluation:
+    type: object
+    additionalProperties: false
+    required: [schema, id, submission_id, evaluator_sha256, tree_sha256, checks, runs,
+               gate, started, ended, cost]
+    properties:
+      schema: {const: evaluation/v1}
+      id: {type: string}
+      submission_id: {type: string}
+      evaluator_sha256: {$ref: "#/$defs/sha256"}   # frozen evaluator + filter + panels
+      tree_sha256: {$ref: "#/$defs/sha256"}        # start tree + patch, as evaluated
+      checks: {type: array, items: {$ref: "#/$defs/check_result"}}
+      runs:                                        # ./h run ids (case_result/v1 records)
+        type: object
+        additionalProperties: {type: string}       # {feedback_panel: R..., outcome_panel: R...}
+      axes: {type: object}                         # full per-axis estimates with CIs
+      protected: {type: object}                    # per protected axis: pass/fail + evidence
+      gate:
+        type: object
+        required: [accepted, tradeoff, reasons]
+        properties:
+          accepted: {type: boolean}
+          tradeoff: {type: boolean}
+          reasons: {type: array, items: {type: string}}
+          Y: {type: number, minimum: 0}            # gated log improvement (outcome panel)
+          Y_raw: {$ref: "#/$defs/number_or_unavailable"}
+      quarantine: {type: [string, "null"]}         # pending independent numerical review
+      started: {$ref: "#/$defs/ts"}
+      ended: {$ref: "#/$defs/ts"}
+      cost: {$ref: "#/$defs/cost"}
+
+  # ------------------------------------------------------------------ cost
+  cost:
+    type: object
+    additionalProperties: false
+    required: [scope, accounting_source, input_tokens, cache_creation_tokens, cache_read_tokens,
+               output_tokens, wall_s, cpu_s]
+    properties:
+      scope: {enum: [session, worker, trial, evaluation, review, scrub, orchestration]}
+      model_id: {type: string}
+      accounting_source: {enum: [client_usage, provider_invoice, rusage, cgroup, estimate,
+                                 unavailable]}
+      input_tokens: {$ref: "#/$defs/count_or_unavailable"}          # uncached
+      cache_creation_tokens: {$ref: "#/$defs/count_or_unavailable"}
+      cache_read_tokens: {$ref: "#/$defs/count_or_unavailable"}
+      output_tokens: {$ref: "#/$defs/count_or_unavailable"}
+      processed_tokens: {$ref: "#/$defs/count_or_unavailable"}      # sum of the four
+      requests: {$ref: "#/$defs/count_or_unavailable"}
+      retries: {$ref: "#/$defs/count_or_unavailable"}
+      timeouts: {$ref: "#/$defs/count_or_unavailable"}
+      wall_s: {$ref: "#/$defs/number_or_unavailable"}
+      cpu_s: {$ref: "#/$defs/number_or_unavailable"}
+      gpu_s: {$ref: "#/$defs/number_or_unavailable"}
+      peak_rss_mb: {$ref: "#/$defs/number_or_unavailable"}
+      client_reported_cost: {$ref: "#/$defs/number_or_unavailable"} # never the primary figure
+      monetary_cost: {$ref: "#/$defs/number_or_unavailable"}        # from price table + counts
+      price_table_id: {type: string}
+
+  # ------------------------------------------------------------------ memory (arms D, E)
+  memory_entry:
+    type: object
+    additionalProperties: false
+    required: [schema, id, type, author, attempt, text]
+    properties:
+      schema: {const: memory_entry/v1}
+      id: {type: string, pattern: "^M[0-9]{4}$"}
+      type: {enum: [hypothesis, decision, observation, attempt_outcome]}
+      author: {enum: [agent, orchestrator]}        # attempt_outcome is orchestrator-only
+      attempt: {type: integer, minimum: 0}
+      status: {enum: [open, supported, refuted, superseded, done]}
+      text: {type: string, maxLength: 600}
+      refs: {type: array, items: {type: string}, maxItems: 10}  # memory ids, submission ids, paths
+      supersedes: {type: string}
+
+  # ------------------------------------------------------------------ workflow (arm E, transfer)
+  workflow_manifest:
+    type: object
+    additionalProperties: false
+    required: [schema, trial_id, at, files, sha256, size_bytes]
+    properties:
+      schema: {const: workflow_manifest/v1}
+      trial_id: {type: string}
+      at: {enum: [start, session_start, end, transfer_scrubbed]}
+      session_id: {type: string}
+      files:
+        type: array
+        items:
+          type: object
+          required: [path, sha256, bytes]
+          properties:
+            path: {type: string, pattern: "^workflow/(strategy\\.md|prompt_addendum\\.md|guides/[a-z0-9_-]+\\.md|tools/[a-z0-9_]+\\.py)$"}
+            sha256: {$ref: "#/$defs/sha256"}
+            bytes: {type: integer, minimum: 0}
+      sha256: {$ref: "#/$defs/sha256"}
+      size_bytes: {type: integer, maximum: 65536}
+      scrub_report: {type: object}                 # transfer only: removed spans and reasons
+
+  # ------------------------------------------------------------------ isolation probe
+  isolation_check:
+    type: object
+    additionalProperties: false
+    required: [schema, id, ts, sandbox_spec_sha256, probes, passed]
+    properties:
+      schema: {const: isolation_check/v1}
+      id: {type: string}
+      ts: {$ref: "#/$defs/ts"}
+      trial_id: {type: string}
+      sandbox_spec_sha256: {$ref: "#/$defs/sha256"}
+      probes:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [name, target, expected, observed, passed]
+          properties:
+            name: {type: string}
+            target: {type: string}
+            expected: {enum: [denied, absent, empty, single_commit, unreachable, readonly,
+                              allowed]}
+            observed: {type: string}
+            passed: {type: boolean}
+      passed: {type: boolean}
+      transcript_scan: {type: object}              # post-hoc canary-string scan of transcripts
+
+  # ------------------------------------------------------------------ margins
+  baseline_noise:
+    type: object
+    additionalProperties: false
+    required: [schema, id, start_commit, panel_protocol, n_runs, windows, metric, case_id,
+               estimator, sigma, k, floor, margin, run_ids]
+    properties:
+      schema: {const: baseline_noise/v1}
+      id: {type: string}
+      start_commit: {$ref: "#/$defs/git_sha"}
+      panel_protocol: {type: string}
+      n_runs: {type: integer, minimum: 10}
+      windows: {type: integer, minimum: 3}         # distinct time windows (machine-load drift)
+      metric: {type: string}
+      case_id: {type: string}                      # or "__aggregate__"
+      estimator: {enum: [mad_log_ratio_pairs, max_abs_diff, bootstrap_seed_se, exact_zero]}
+      sigma: {type: number, minimum: 0}
+      k: {type: number, exclusiveMinimum: 0}
+      floor: {type: number, minimum: 0}
+      margin: {type: number, minimum: 0}           # max(k * sigma, floor)
+      run_ids: {type: array, items: {type: string}}
+
+  # ------------------------------------------------------------------ budget curve
+  checkpoint_score:
+    type: object
+    additionalProperties: false
+    required: [schema, trial_id, fraction, resource, submission_id, Y, accepted]
+    properties:
+      schema: {const: checkpoint_score/v1}
+      trial_id: {type: string}
+      fraction: {type: number}
+      resource: {enum: [tokens, wall_time, tool_compute]}
+      submission_id: {type: [string, "null"]}      # latest submission at that fraction
+      Y: {type: number, minimum: 0}
+      accepted: {type: boolean}
