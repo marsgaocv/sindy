@@ -11,7 +11,8 @@ Done: M6.5 (D-0030); M7 freeze v1 → independent review NOT VERIFIED (research/
 (ef8f3867, results/reports/m7_baseline_v2.md), RSI-I design v1 frozen, audits regenerated, perf
 repeated baseline, F-0021/F-0022. docs/plans/M8.md is a PROPOSAL (not authorized).
 
-Next: independent re-review of the fixes (same reviewer) → fix any findings → tag
-`checkpoint/m7-frozen` locally (no push) → end-of-M7 report with user decisions (O-1 / M7.1 re-freeze,
-RSI-I spend + model versions, M8 authorization). Then STOP.
-On resume: `./h ci`; `git branch | grep worktree`; read research/upstream/reviews/M7*.md.
+M7 VERIFIED (D-0032; reviews/M7-rereview.md, M7-response.md); tag `checkpoint/m7-frozen` (local, not pushed).
+STOPPED before M8 (user instruction). Awaiting the user: O-1 (M6.5 defaults → M7.1 re-freeze of
+selected + history settings), RSI-I spend authorization and model versions, M8 authorization, M7 push.
+M8 binding conditions: docs/plans/M8.md (RSI-I v1.1, perf H-8, OPT-16 erratum, INT-03 CI).
+On resume: `./h ci`; read research/upstream/reviews/M7-response.md and docs/plans/M8.md.

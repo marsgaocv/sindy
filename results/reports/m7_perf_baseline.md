@@ -1,6 +1,6 @@
 # M7 performance and memory baseline (standard profile)
 
-Tool: sindy-bench/tools/perf_baseline.py (MASTER_PLAN §8.4: isolated subprocess per method, 1 BLAS/OMP thread, workers pinned to CPUs 70–71, 2 warm-ups + 7 measured repeats, alternating method order, median, unstable flag when the relative IQR exceeds the tool's limit). Raw: results/perf/m7-standard-v1.json/perf.json. Host load at start/end: None / None. Shared host: other users' jobs may run on other cores; 'unstable' flags mark spreads above the limit. Quality fields show the matched-quality check (same task, float64 both).
+Tool: sindy-bench/tools/perf_baseline.py (MASTER_PLAN §8.4: isolated subprocess per method, 1 BLAS/OMP thread, workers pinned to CPUs 70–71, 2 warm-ups + 7 measured repeats, alternating method order, median, unstable flag when the relative IQR exceeds the tool's limit). Raw: results/perf/m7-standard-v1.json/perf.json. Host load at start/end: not recorded by the tool in this run (review M7-R2-5); the repeated baseline in the addendum records per-case load. Shared host: other users' jobs may run on other cores; 'unstable' flags mark spreads above the limit. Quality fields show the matched-quality check (same task, float64 both).
 
 | case | op | sindy median | pysindy median | ratio py/sindy | flags | quality (sindy / pysindy) | peak RSS MB (sindy / py) |
 |---|---|---|---|---|---|---|---|
@@ -73,11 +73,15 @@ half-width is reported so no ratio is read more precisely than it is measured.
 | pde_grid_X256 | 0.90, 0.90, 0.90 | 0.90 | 1.11× | yes | ±1 % |
 | pde_grid_X512 | 0.75, 0.92, 0.65 | 0.76 | 1.31× | yes | ±139 % |
 
-Claims supported by all three runs: ours is faster on rollout (≈ 37×, ±7 %), multi-system fits
-(≈ 3×), state dimension 48 (≈ 2×), predict (≈ 5×, wide interval), solve (≈ 1.2×) and PDE grids
-(1.1–1.4×); ours is **slower** on degree ≥ 3 libraries (0.92× → 0.60× at degree 5), on the
-derivative step (≈ 0.7×) and on long series (T ≥ 16,000: 0.88–0.93×). These are the RSI-I
-performance targets. Cases with half-widths above ±100 % support only the direction.
+**Status of these numbers (re-review M7-R2-1, R2-2): direction-only pilot measurements, not
+claims.** The timing noise is bimodal within single runs and undiagnosed (CPUs 70/72 share
+physical cores with 30/32; CPU governor `ondemand`); 22, 18 and 15 of 28 cases are flagged
+unstable in the three runs. The "same direction in all three runs" reading above was not a
+registered rule. Directions observed (no magnitude is claimed): ours faster on rollout,
+multi-system fits, large state dimension, predict, solve and PDE grids; ours slower at degree 5
+and on the derivative step; degree 3 and long series are within noise. These directions only
+guide where RSI-I may look; the RSI-I margins need the design's N = 10 runs in ≥ 3 windows on
+isolated physical cores with a fixed governor (M8 stage 0, H-8).
 
 **Memory.** Peak RSS is dominated by the import footprint (ours ≈ 80–100 MB, PySINDy ≈ 300 MB with
 scikit-learn). The workload's own memory is the peak minus the RSS after setup (data and imports
@@ -115,5 +119,5 @@ larger case, the delta is a lower bound. From run_00:
 | pde_grid_X256 | 100 / 100 | 0 | 301 / 334 | 32 |
 | pde_grid_X512 | 100 / 115 | 15 | 303 / 364 | 61 |
 
-Workload deltas are comparable or smaller for ours in every case where both are measured (largest:
+Workload deltas (lower bounds, no tracemalloc; review M7-R2-3) are comparable or smaller for ours in every case where both are measured (largest:
 D = 48, 183 MB vs 206 MB; PDE X512, 15 MB vs 61 MB).
