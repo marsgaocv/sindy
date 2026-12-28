@@ -484,7 +484,7 @@ class _Model:
         """(M initial states, (M, P, D) coefficients, single?)."""
         coef = self._get("coef")
         x0 = np.asarray(x0, dtype=np.float64)
-        single = x0.ndim == 1 or (x0.ndim == 2 and x0.shape[0] == 1 and coef.ndim == 2)
+        single = x0.ndim == 1           # a 2-D x0, even (1, D), gives a batch (review M4 n-2)
         x0 = np.atleast_2d(x0)
         if x0.ndim != 2:
             raise ValueError(f"initial states must be (D,) or (M, D), got shape {x0.shape}")
@@ -497,7 +497,7 @@ class _Model:
                 raise ValueError("trajectory= applies to per-trajectory models only")
             return x0, np.broadcast_to(coef, (m,) + coef.shape), single
         if trajectory is None:
-            if m != coef.shape[0] or x0.shape[0] == 1 and np.ndim(np.asarray(x0)) == 1:
+            if m != coef.shape[0]:
                 raise ValueError(f"this model has one coefficient matrix per trajectory "
                                  f"({coef.shape[0]}); pass {coef.shape[0]} initial states (one "
                                  "per trajectory) or trajectory=i")
@@ -663,6 +663,10 @@ class SINDy(_Model):
         per member allowed, interpolated by `control` ("linear", "zoh" or "cubic") and never
         extrapolated. method="rk4" on a common grid integrates all members in one vectorized
         loop; adaptive methods integrate each member separately (per-member status).
+        x0 of shape (D,) returns a Forecast, any (M, D) a BatchForecast.
+        Zero-order-hold controls: adaptive methods restart at every forecast and control sample
+        time (exact jumps); rk4 is exact only for jumps on the forecast grid and warns about
+        jumps between forecast times (first-order error), see docs/guide/controls.md.
         By default only future states are returned (PR-08)."""
         x0m, coefs, single = self._members(x0, trajectory)
         m = x0m.shape[0]
@@ -699,8 +703,10 @@ class SINDy(_Model):
             hold = bool(ufs) and any(getattr(f, "kind", None) == "zoh" for f in ufs)
             if hold:
                 _warn_off_grid(ufs, t)
-                ufs = [_ctl.held_on(f, t) if getattr(f, "kind", None) == "zoh" else f
-                       for f in ufs]
+                # zoh members hold their sample; the others see the grid time at the left-limit
+                # stage that rk4 uses for the hold (review M4 re-review 3 nit)
+                ufs = [_ctl.held_on(f, t) if getattr(f, "kind", None) == "zoh"
+                       else _ctl.at_grid(f, t) for f in ufs]
             out = rk4_batch(self._batch_rhs(coefs, ufs), x0m, t, max_abs, left_end=hold)
         else:
             fs = [self._one(x0m[i], coefs[i], t, us[i], True, **kw) for i in range(m)]

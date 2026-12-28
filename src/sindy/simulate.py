@@ -149,12 +149,16 @@ def simulate(rhs, x0, t, method: str = "LSODA", rtol: float = 1e-12, atol: float
     else:
         states, nfev, msg = _adaptive(rhs, x0, t, method, rtol, atol, max_abs, max_steps,
                                       solver_options)
-    states[np.any(np.abs(states) > max_abs, axis=1)] = np.nan
+    with np.errstate(invalid="ignore"):
+        over = np.any(np.abs(states) > max_abs, axis=1) & np.all(np.isfinite(states), axis=1)
+    states[over] = np.nan
     finite = np.all(np.isfinite(states), axis=1)
     n_valid = int(np.argmin(finite)) if not finite.all() else t.size
     if n_valid < t.size:
         states[n_valid:] = np.nan
-        msg = msg or f"non-finite state at t={t[n_valid]:.6g}"
+        # same wording as rk4_batch (review M4 n-1)
+        msg = msg or (f"state left the bound |x| <= {max_abs:.3g} at t={t[n_valid]:.6g} "
+                      "(divergence)" if over[n_valid] else f"non-finite state at t={t[n_valid]:.6g}")
     status = RolloutStatus(ok=n_valid == t.size and not msg, message=msg or "success",
                            t_last_valid=float(t[n_valid - 1]), n_valid=n_valid, nfev=nfev)
     return Forecast(t, states, status)

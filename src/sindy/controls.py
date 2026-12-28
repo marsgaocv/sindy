@@ -99,6 +99,19 @@ def held_on(f, t):
     return g
 
 
+def at_grid(f, t):
+    """f, but a stage time at the left limit of a grid point (rk4 with a held control in the
+    same batch) is evaluated at the grid point itself."""
+    t = np.asarray(t, dtype=np.float64)
+
+    def g(tt):
+        k = int(np.searchsorted(t, tt))
+        return f(t[k] if k < t.size and tt == np.nextafter(t[k], -np.inf) else tt)
+    g.kind, g.knots, g.n_inputs = getattr(f, "kind", None), getattr(f, "knots", None), \
+        getattr(f, "n_inputs", None)
+    return g
+
+
 def as_function(u, n_u: int, t=None, kind: str = "linear"):
     """Normalize a forecast control to a checked callable u(t) -> (n_u,).
 
