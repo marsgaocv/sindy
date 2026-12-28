@@ -236,3 +236,13 @@ equivalence margin of §6, which makes "supported" easier to reach. Example from
 probe: marking one duffing/full/0 case as failed moves that cell's margin from about 4e-9 to 0.05.
 v1 has 0 failed cases, so its verdicts are unaffected. Future protocols should compute the margin
 over completed cases only (M7 freeze item).
+
+## Addendum D (M6.5c, 2026-12-28): replication under the corrected evaluator
+
+The Addendum A item is implemented (M6.5c, commit f7b5a4d5): under `observed_test` the
+adapter-visible query file holds only the observed forecast data; no clean state (`x_query`,
+`x0`) is written, and a test checks every adapter-visible array against the clean data. The v1
+protocol is replicated unchanged as `m6c-pilot-v1r-v1` (same 180 cases and seeds, frozen before
+its run) and compared case by case with R20261227-230132 using `sindy-bench/tools/compare_runs.py`;
+v1 results stand unless the comparison finds an adapter-output difference, which would be
+reported here.
