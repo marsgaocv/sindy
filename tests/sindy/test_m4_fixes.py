@@ -10,7 +10,7 @@ from sindy import optimizers as O
 from sindy.compat import pysindy as ps
 
 
-@pytest.mark.cap("OPT-03")
+@pytest.mark.cap("OPT-03", "C5")
 def test_d0011_rank_knife_edge_goes_to_svd():
     # exact κ(Θ_S) = 10000.00001 > 1e4: the old gate took Cholesky (criterion D1)
     rng = np.random.default_rng(100)
@@ -21,7 +21,7 @@ def test_d0011_rank_knife_edge_goes_to_svd():
     assert O._solve_block(A, y, O._gram(A, y), np.ones(6, bool), [0], 0.05)[3] == "svd"
 
 
-@pytest.mark.cap("OPT-03")
+@pytest.mark.cap("OPT-03", "C5")
 def test_d0011_cond_knife_edge_goes_to_svd():
     # exact cond(G) = 1e6·(1 + 1e-14) at α = 0, N = k = 3 (criterion D1)
     rng = np.random.default_rng(0)
@@ -32,7 +32,7 @@ def test_d0011_cond_knife_edge_goes_to_svd():
     assert O._solve_block(B, y, O._gram(B, y), np.ones(3, bool), [0], 0.0)[3] == "svd"
 
 
-@pytest.mark.cap("OPT-03")
+@pytest.mark.cap("OPT-03", "C5")
 def test_d0011_well_conditioned_still_uses_cholesky():
     rng = np.random.default_rng(1)
     A = rng.standard_normal((500, 5))
@@ -42,7 +42,7 @@ def test_d0011_well_conditioned_still_uses_cholesky():
     np.testing.assert_allclose(x[:, 0], np.arange(1.0, 6.0), rtol=0, atol=1e-13)
 
 
-@pytest.mark.cap("OPT-03", "DSC-01")
+@pytest.mark.cap("OPT-03", "DSC-01", "C5")
 def test_ci5_gram_path_accuracy_logistic_map():
     """Upstream test_simulate_discrete_time: the plain Gram solve was ~1e-12 off and the
     97-step chaotic rollout missed 0.874363 by 2.7e-5; refinement restores SVD accuracy."""
@@ -142,6 +142,7 @@ def _diverging_model(lib):
 @pytest.mark.parametrize("make", [lambda: sindy.Polynomial(2) + sindy.Fourier(1),
                                   lambda: sindy.Polynomial(1) * sindy.Polynomial(1),
                                   lambda: sindy.Polynomial(2).on([0, 1])])
+@pytest.mark.cap("C3")
 @pytest.mark.standard
 def test_m1_batch_member_isolation_any_library(make):
     m = _diverging_model(make())
@@ -221,7 +222,7 @@ def test_m4_compat_discrete_simulate_no_bound_and_warns():
     assert np.isfinite(y[:9]).all() and abs(y[5, 0]) > 1e10      # beyond the native bound
 
 
-@pytest.mark.cap("PR-19")
+@pytest.mark.cap("PR-19", "C8")
 def test_m6_reads_format_v1_written_by_m3():
     """tests/sindy/data/model_v1_m3.json was written by the M3 package (checkpoint/m3-verified,
     format_version 1); the M4 reader (version 2) must load it with identical coefficients."""

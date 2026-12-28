@@ -73,6 +73,7 @@ def test_inputs_never_mutated():
     (lambda: sindy.SINDy(optimizer=sindy.SR3()).fit([np.random.rand(20, 2)] * 2, dt=0.1,
                                                      mode="shared_support"), "PR-02"),
 ])
+@cap("C7")
 def test_unsupported_requests_name_capability(call, cap_id):
     with pytest.raises(NotImplementedError, match=cap_id):
         call()

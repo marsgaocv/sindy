@@ -26,6 +26,10 @@ def main():
     res["ode"]["lorenz96"]["energy_budget"] = R.lorenz96_energy_budget()
     res["ode"]["fitzhugh_nagumo"]["fixed_point"] = R.fhn_fixed_point()
     res["ode"]["henon_heiles"]["energy_drift"] = R.henon_heiles_energy_drift()
+    res["ode"]["forced_duffing"]["energy_balance"] = R.forced_duffing_energy_balance()
+    res["truth_under_overrides"] = {
+        f"{n}:{json.dumps(o, sort_keys=True)}": R.ode_truth_residual(n, o)
+        for n, o in R.OVERRIDE_CASES}
     for name in R.PDE_SYSTEMS:
         res["pde"][name] = {"truth_residual": R.pde_truth_residual(name),
                             "time_refinement": R.pde_time_refinement(name),

@@ -121,7 +121,7 @@ def test_history_recovers_exact_delay_recursion_of_partially_observed_oscillator
     assert np.max(np.abs(one.states - y[200:300])) > 1e-2
 
 
-@cap("PR-09", "PR-06")
+@cap("PR-09", "PR-06", "C3")
 def test_history_windows_never_cross_trajectories():
     # disjoint value ranges: a window crossing the boundary would mix small and large values
     a = np.linspace(0.0, 1.0, 20)[:, None]
@@ -145,7 +145,7 @@ def test_history_windows_never_cross_trajectories():
     assert bad.status.n_samples == good.status.n_samples + 2      # the two junction windows
 
 
-@cap("PR-09", "PR-08")
+@cap("PR-09", "PR-08", "C3")
 def test_history_batch_equals_per_member_loop_and_reports_divergence():
     rng = np.random.default_rng(0)
     y = [np.cumsum(rng.standard_normal((80, 2)) * 0.1, axis=0) for _ in range(2)]

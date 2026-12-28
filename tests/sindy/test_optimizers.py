@@ -16,7 +16,7 @@ def _problem(n=200, p=8, seed=0, noise=0.0):
     return theta, theta @ xi + noise * rng.standard_normal((n, 3)), xi
 
 
-@cap("OPT-08", "OPT-01", "OPT-06")
+@cap("OPT-08", "OPT-01", "OPT-06", "C4")
 def test_stlsq_exact_recovery():
     theta, y, xi = _problem()
     r = sindy.STLSQ(threshold=0.3).fit(theta, y)
@@ -44,7 +44,7 @@ def test_complexity_threshold_zero_not_off_by_one():
     assert m.complexity == 24
 
 
-@cap("OPT-08", "DIA-01")
+@cap("OPT-08", "DIA-01", "C5")
 def test_stlsq_eliminates_everything_and_max_iter():
     theta, y, _ = _problem()
     r = sindy.STLSQ(threshold=100.0).fit(theta, y)
@@ -53,7 +53,7 @@ def test_stlsq_eliminates_everything_and_max_iter():
     assert r.status.state == "max_iter" and not r.status.ok
 
 
-@cap("OPT-08", "PR-18")
+@cap("OPT-08", "PR-18", "C5")
 def test_rank_deficiency_is_reported():
     """Duplicate columns: LU-based solves do not flag this (H-0003); the SVD path does."""
     theta, y, _ = _problem()
@@ -64,7 +64,7 @@ def test_rank_deficiency_is_reported():
     np.testing.assert_allclose(theta @ r.coef, y, atol=1e-10)  # still a least-squares solution
 
 
-@cap("OPT-08")
+@cap("OPT-08", "C5")
 def test_svd_solve_accurate_when_normal_equations_fail():
     """cond(Θ) ~ 1e9: normal equations square it (1e18 > 1/eps); the SVD solve stays accurate."""
     rng = np.random.default_rng(3)
@@ -173,7 +173,7 @@ def test_lasso_kkt():
     assert r.status.ok
 
 
-@cap("OPT-01")
+@cap("OPT-01", "C1")
 def test_inputs_not_mutated_and_validated():
     theta, y, _ = _problem()
     t0, y0 = theta.copy(), y.copy()
@@ -204,7 +204,7 @@ def test_params_replace_round_trip():
         assert from_params(opt.params()) == opt
 
 
-@pytest.mark.cap("OPT-08", "DIA-01")
+@pytest.mark.cap("OPT-08", "DIA-01", "C5")
 def test_gram_gate_uses_svd_when_ill_conditioned_and_matches_it_when_not():
     """Normal equations only below GRAM_COND_MAX; result equals the SVD path to ~eps·cond."""
     from sindy.optimizers import GRAM_COND_MAX, lstsq_svd
@@ -223,7 +223,7 @@ def test_gram_gate_uses_svd_when_ill_conditioned_and_matches_it_when_not():
     assert r.status.cond[0] == pytest.approx(1e5, rel=1e-6)
 
 
-@pytest.mark.cap("OPT-08", "DIA-01")
+@pytest.mark.cap("OPT-08", "DIA-01", "C5")
 @pytest.mark.parametrize("seed", range(40))
 def test_gram_gate_never_certifies_rank_deficient_ridge_block(seed):
     """Review M3-M-1: duplicated columns with α > 0 must go to the SVD and report deficiency."""
@@ -234,7 +234,7 @@ def test_gram_gate_never_certifies_rank_deficient_ridge_block(seed):
     assert r.status.solve_method == ("svd",) and r.status.rank_deficient
 
 
-@pytest.mark.cap("OPT-08", "DIA-01")
+@pytest.mark.cap("OPT-08", "DIA-01", "C5")
 def test_poly_plus_identity_reports_rank_deficiency():
     x = np.random.default_rng(0).standard_normal((200, 2))
     lib = sindy.Polynomial(2) + sindy.Polynomial(1, include_bias=False)

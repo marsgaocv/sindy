@@ -12,12 +12,12 @@ cap = pytest.mark.cap
 UPSTREAM_D2_DEG3 = ["1", "x0", "x1", "x0^2", "x0 x1", "x1^2", "x0^3", "x0^2 x1", "x0 x1^2", "x1^3"]
 
 
-@cap("LIB-07", "LIB-16", "PR-07")
+@cap("LIB-07", "LIB-16", "PR-07", "C2")
 def test_polynomial_order_matches_upstream():
     assert sindy.Polynomial(3).names(["x0", "x1"]) == UPSTREAM_D2_DEG3
 
 
-@cap("LIB-07", "LIB-11")
+@cap("LIB-07", "LIB-11", "C2", "C4")
 def test_polynomial_columns_match_exponents():
     rng = np.random.default_rng(0)
     x = rng.standard_normal((50, 3))
@@ -90,7 +90,7 @@ def test_concat_and_column_subsets():
     np.testing.assert_array_equal(lib.transform(x, cols), full[:, cols])
 
 
-@cap("MOD-11", "LIB-01")
+@cap("MOD-11", "LIB-01", "C4")
 def test_function_library_duck_typed():
     lib = sindy.FunctionLibrary(lambda x: np.column_stack([x[:, 0], x[:, 0] * x[:, 1]]), ("x", "xy"))
     x = np.ones((5, 2))
@@ -99,7 +99,7 @@ def test_function_library_duck_typed():
     assert m.term_names == ["x", "xy"]
 
 
-@cap("LIB-07")
+@cap("LIB-07", "C6")
 def test_integer_input_promoted_to_float():
     """Integer in → integer out upstream (LD-C21); here always float64."""
     out = sindy.Polynomial(2).transform(np.array([[1, 2], [3, 4]]))

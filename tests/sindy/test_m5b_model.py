@@ -53,7 +53,7 @@ def test_burgers_recovered_and_summary():
     assert "u u_x" in m.summary() and m.score(u, dt=t[1] - t[0]) > 0.999
 
 
-@cap("PR-02", "PDE-01", "PDE-08")
+@cap("PR-02", "PDE-01", "PDE-08", "C3")
 @pytest.mark.parametrize("weak", [False, True])
 def test_shared_support_with_varying_viscosity(weak):
     """Burgers with nu = 0.15, 0.25, 0.4 per trajectory: shared support {u u_x, u_xx} with
@@ -78,7 +78,7 @@ def test_shared_support_with_varying_viscosity(weak):
     assert pred.shape == (3,) + us[0].shape
 
 
-@cap("PDE-01", "PR-04")
+@cap("PDE-01", "PR-04", "C3")
 @pytest.mark.parametrize("weak", [False, True])
 def test_independent_equals_separate_fits_and_permutes(weak):
     fields = [advdiff(nx=48, nt=41, c=c, nu=nu)[2] for c, nu in ((0.5, 0.1), (-0.3, 0.2),
@@ -97,7 +97,7 @@ def test_independent_equals_separate_fits_and_permutes(weak):
     assert np.array_equal(ind_p, ind[perm])
 
 
-@cap("DAT-09", "PDE-01")
+@cap("DAT-09", "PDE-01", "C1")
 def test_space_time_swap_is_detected_or_visibly_wrong():
     g, t, u = burgers(0.2)                              # (T=41, X=64, 1)
     dt = t[1] - t[0]
@@ -138,7 +138,7 @@ def test_time_sampling_options():
     assert drop.status.n_dropped == 2 * 32
 
 
-@cap("PDE-07", "PDE-M1")
+@cap("PDE-07", "PDE-M1", "C7")
 def test_unsupported_combinations_raise_actionable_errors():
     g, t, u, ut = advdiff(nx=16, nt=11)
     m = sindy.SINDy(sindy.PDELibrary(sindy.Polynomial(1, include_bias=False), 1,
