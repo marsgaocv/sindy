@@ -224,8 +224,12 @@ def _run(tmp, poison):
         q = dict(np.load(prep["spec"]["query_path"]))
         rng = np.random.default_rng(5)
         q["obs_forecast"] = 1e3 * rng.standard_normal(q["obs_forecast"].shape)
-        q["x_query"] = np.full_like(q["x_query"], np.nan)
-        q["x0"] = np.full_like(q["x0"], np.nan)
+        # since M6.5c the evaluator writes no clean states under observed_test; poison any
+        # that would appear, and require their absence
+        assert "x_query" not in q and "x0" not in q
+        for k in ("x_query", "x0"):
+            if k in q:
+                q[k] = np.full_like(q[k], np.nan)
         np.savez(prep["spec"]["query_path"], **q)
         prep["truth"] = {k: 1e6 for k in prep["truth"]}         # poisoned evaluator truth
     A.run_case({"spec": prep["spec"]})

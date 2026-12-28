@@ -158,8 +158,10 @@ def test_poisoned_clean_and_future_test_data_change_nothing(tmp_path, system, pr
     q = dict(np.load(qp))
     T = q["obs_forecast"].shape[1]
     last = max(A.origins(T, 100))
-    q["x_query"] = np.full_like(q["x_query"], np.nan)          # clean states: never read
-    q["x0"] = np.full_like(q["x0"], 1e6)
+    # clean states: not written since M6.5c under observed_test (and never read)
+    assert "x_query" not in q and "x0" not in q
+    q["x_query"] = np.full((1, 1), np.nan)                     # planted garbage: never read
+    q["x0"] = np.full((1, 1), 1e6)
     q["obs_forecast"][:, last + 1:] = np.nan                   # test futures: never read
     np.savez(qp, **q)
     a1, p1, _ = _outputs(prep)
