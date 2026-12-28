@@ -112,13 +112,16 @@ def per_cell(rows, cell, arms, rng):
 
 def cell_p1(rows, cell, seeds, rng):
     """Per-cell P1 (bootstrap over seeds), same-model rate, median relative difference and the
-    preregistered interpretation."""
-    rs = [r for r in rows if r["cell"] == cell and r["status"] == "completed" and r["m"]]
+    preregistered interpretation. Failed cases and arms are charged through val() (score 10),
+    as in the primary contrasts (protocol §6; review M6 n-7: they used to be dropped here);
+    the same-model rate needs both picks, so it counts completed cases only."""
+    rs = [r for r in rows if r["cell"] == cell]
     d = [val(r, "SD", "score") - val(r, "SF", "score") for r in rs]
     rel = [(val(r, "SD", "score") - val(r, "SF", "score")) / max(val(r, "SF", "score"), 1e-12)
            for r in rs]
     same = [r["m"].get("pool", {}).get("chosen", {}).get("SD") ==
-            r["m"].get("pool", {}).get("chosen", {}).get("SF") for r in rs if "pool" in r["m"]]
+            r["m"].get("pool", {}).get("chosen", {}).get("SF") for r in rs
+            if r["status"] == "completed" and r["m"] and "pool" in r["m"]]
     t = np.array([d], dtype=float) if d else np.full((1, 1), np.nan)
     ci = boot_ci(t, rng)
     same_rate = float(np.mean(same)) if same else float("nan")

@@ -69,7 +69,8 @@ models. `summary()` reports L, D and the feature count P together with its growt
 lags=None, tune=False, library=None, optimizer=None, differentiation=None, **fit_kw)`
 
 For each context independently: fit a model of the chosen `kind` (`"state"`: SINDy;
-`"discrete"`: DiscreteSINDy, no dt; `"history"`: HistoryModel, default `lags=4`) on the context
+`"discrete"`: DiscreteSINDy, no dt; `"history"`: HistoryModel, default `lags=4` with
+`tune=False`) on the context
 **only**, then forecast `horizon` steps after its last sample. Times are absolute
 (`t_last + j·dt`; step indices for `"discrete"`). With controls, `u` covers the context and
 `u_future` (horizon, n_u) gives the known controls at the forecast times.
@@ -78,6 +79,12 @@ For each context independently: fit a model of the chosen `kind` (`"state"`: SIN
   Nothing is selected on the data.
 - `tune=True` calls context-internal validation-based selection (`sindy.select.tune_context`, M6b). Selection sees only the context. When the context is too short
   for a reliable split, the frozen defaults are used and `fallback=True` with a `message`.
+- History length with `kind="history"`: `tune=True, lags=None` selects L from (1, 2, 4, 8) on
+  the context (pairs too large for the training block are skipped); the chosen L is
+  `pred.model.lags` and `pred.selection.settings["lags_chosen"]` (the L values searched are in
+  `settings["lags"]`). An explicit `lags=L` fixes L; `tune=False, lags=None` uses
+  `DEFAULT_LAGS = 4`. `sindy.fit(tune=True)` does not select L (it fits state-space models)
+  and refuses `lags=`.
 - `latency` (`fit`, `tune`, `rollout`, `total`, seconds by `time.perf_counter`) is measured per
   context and includes identification; with `tune=True` the refit is part of `tune`.
 - A batch of contexts returns a `BatchContextForecast` (one model per context; per-member
@@ -102,8 +109,10 @@ equations). Both use the `fit / forecast(window, steps)` interface and return ty
 A forecast is never silently truncated. A member whose state becomes non-finite or leaves
 `|x| <= max_abs` (default 1e10) is NaN from that sample on; its `RolloutStatus` has `ok=False`,
 a message, `n_valid` (valid future samples) and `t_last_valid` (time, or step index, of the
-last valid sample; for a context, absolute). Other members of a batch are unaffected. For the
-direct forecaster the status marks the first invalid horizon.
+last valid sample; for a context, absolute, and so are the times in a context's status
+message: "at t=…" is absolute and "at step k" adds "after the context end (t=…)"). Other
+members of a batch are unaffected. For the direct forecaster the status marks the first
+invalid horizon.
 
 ## Limitations
 - History and direct models are discrete-time maps on a regular grid; irregular sampling is

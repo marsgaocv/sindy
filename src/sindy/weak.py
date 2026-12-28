@@ -166,14 +166,17 @@ class _WeightCache:
         self.bytes = self.hits = self.misses = 0
 
     def __call__(self, p, m, s):
-        key = (p, m, (np.round(s, 12) + 0.0).tobytes())       # + 0.0: -0.0 and 0.0 share a key
+        # the weights are computed from the same rounded nodes that form the key, so a cached
+        # value does not depend on which window filled it (review M6-R6: call-order dependence)
+        s = np.round(np.asarray(s, dtype=np.float64), 12) + 0.0   # + 0.0: -0.0 and 0.0 alike
+        key = (p, m, s.tobytes())
         hit = self._d.get(key)
         if hit is not None:
             self._d.move_to_end(key)
             self.hits += 1
             return hit
         self.misses += 1
-        val = _compute_weights(p, m, np.asarray(s, dtype=np.float64))
+        val = _compute_weights(p, m, s)
         size = len(key[2]) + val[0].nbytes + 200
         if size <= self.max_bytes:
             self._d[key] = val

@@ -336,6 +336,13 @@ def _rows(data, segs, differentiation, library):
     return np.vstack(thetas), np.vstack(ys)
 
 
+_LAGS_MSG = ("history-length selection is for delay models (sindy.HistoryModel), not for the "
+             "state-space SINDy fitted by sindy.fit / sindy.select.tune: use "
+             "sindy.forecast(context, horizon, dt=..., kind='history', tune=True) (lags=None "
+             "tunes L over 1, 2, 4, 8) or sindy.select.tune_context(context, kind='history', "
+             "lags=None, ...)")
+
+
 def candidate_pool(data, train_segments, *, library, optimizer, differentiation,
                    n_thresholds: int = 10, thresholds=None, alphas=None, degrees=None,
                    differentiations=None, lags=None, budget: int | None = None):
@@ -350,9 +357,10 @@ def candidate_pool(data, train_segments, *, library, optimizer, differentiation,
     the grid alpha_max·geomspace(1e-4, 1, n) with alpha_max = max|Θᵀẏ|/N.
     Axes: differentiations (default: the base, plus FiniteDifference(order=4) and
     SmoothedFiniteDifference windows 7 and 15 that fit the training block), degrees (Polynomial
-    base only; default 1, 2, 3), alphas (STLSQ ridge; default the base alpha only), lags
-    (history length; only with sindy.HistoryModel). Budget: the pool is thinned
-    deterministically (base kept, evenly spaced entries of the rest) to `budget` entries.
+    base only; default 1, 2, 3), alphas (STLSQ ridge; default the base alpha only). lags is
+    refused (history length is a delay-model axis: tune_context(kind="history")). Budget:
+    the pool is thinned deterministically (base kept, evenly spaced entries of the rest) to
+    `budget` entries.
     Returns (pool, info)."""
     base = {"differentiation": _params(differentiation), "library": _params(library),
             "optimizer": _params(optimizer), "sparsity": _sparsity_param(optimizer),
@@ -372,11 +380,7 @@ def candidate_pool(data, train_segments, *, library, optimizer, differentiation,
          _lib.Polynomial(int(g), library.include_bias, library.interaction_only,
                          library.include_interaction) for g in degrees]
     if lags is not None:
-        import sindy as _s
-        if not hasattr(_s, "HistoryModel"):
-            raise NotImplementedError("the history-length axis needs sindy.HistoryModel "
-                                      "(M6a stream); it is not available in this build")
-        raise NotImplementedError("history-model candidates are wired at integration (M6 lead)")
+        raise ValueError(_LAGS_MSG)
     if alphas is None:
         alphas = (getattr(optimizer, "alpha", None),)
     pool, seen = [base], {repr(_key(base))}
@@ -929,6 +933,8 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
                                   "options of sindy.select.tune)")
     if objective not in OBJECTIVES:
         raise ValueError(f"objective must be 'discovery' or 'forecasting', got {objective!r}")
+    if lags is not None:
+        raise ValueError(_LAGS_MSG)
     if budget is not None and (isinstance(budget, bool) or not isinstance(budget, (int, np.integer))
                                or budget < 1):
         raise ValueError("budget must be a positive integer (number of candidate fits)")
@@ -942,6 +948,16 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
     data, _ = _data(x, dt, t, u, feature_names, control_names, time_unit)
     n_train_traj = len(data.xs)
     if validation is not None:
+        # review M6-R8: the internal-split options do not apply to explicit validation data
+        ignored = [f"{k}={val!r}" for k, val, default in (
+            ("test_fraction", test_fraction, 0.0), ("scheme", scheme, "block"),
+            ("n_valid_blocks", n_valid_blocks, 1)) if val != default]
+        if ignored:
+            raise ValueError(f"validation= was given, so {', '.join(ignored)} would be ignored: "
+                             "with explicit validation data all of x trains and every "
+                             "validation trajectory is one unit (nothing is sealed or cut into "
+                             "blocks); drop these options, or omit validation= to use the "
+                             "internal split")
         v = _validation_data(validation, dt, t, data.us is not None)
         if v.n_state != data.n_state:
             raise ValueError("validation data have a different number of state variables")
@@ -975,6 +991,9 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
                 "n_origins": n_origins, "n_bootstrap": n_bootstrap, "seed": seed,
                 "budget": budget if budget is not None else DEFAULT_BUDGET,
                 "refit": refit, "max_error": MAX_ERROR}
+    if n_explicit:                  # explicit validation: the internal-split options are unused
+        settings.update(dict.fromkeys(("valid_fraction", "test_fraction", "scheme", "n_folds",
+                                       "n_valid_blocks")))
     budget = DEFAULT_BUDGET if budget is None else int(budget)
     # fallback: too little data for a reliable split → the frozen defaults, flagged
     p_base = len(library.terms(data.n_state + (0 if data.us is None else data.us[0].shape[1])))
@@ -1175,6 +1194,9 @@ def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw):
 
     def finish(model, pool, table, chosen, info, n_fits, fallback, msg):
         model.fit(x, **({} if kind == "discrete" else {"dt": dt}), u=uu, **fit_kw)
+        if kind == "history":       # review M6-R3: the history length searched and chosen
+            settings["lags"] = sorted({int(c["lags"]) for c in pool})
+            settings["lags_chosen"] = int(model.lags)
         rep = SelectionReport(
             objective="forecasting", criterion="rollout", rule=info.get("rule"), pool=pool,
             table=table, chosen=chosen, selection=info, split=split_d, n_fits=n_fits + 1,
