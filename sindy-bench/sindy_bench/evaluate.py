@@ -155,6 +155,9 @@ def score(prep: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
     if "m6c_json" in o:                          # M6c pilot adapter (adapters/m6c_pilot.py)
         out.update(score_m6c(o, ev, truth, spec))
         return out
+    if "m65a_json" in o:                         # M6.5a selection adapter (m65a_selection.py)
+        out.update(score_m65a(o, ev, truth, spec))
+        return out
     terms = [_canon(tm) for tm in json.loads(str(o["terms_json"]))]
     coef = o["coef"]                                    # (P, D) canonical convention
     D = spec["dim"]
@@ -306,6 +309,104 @@ def score_m6c(o, ev, truth, spec) -> dict[str, Any]:
                        "identity_refit_equals_tuned": pool["identity_refit_equals_tuned"]}
     res["timings"] = meta["timings"]
     return {"m6c": res}
+
+
+# ----------------------------------------------------------------------------- M6.5a selection
+M65A_SELECTORS = ("S1", "S2", "S3d", "S3r", "S4d", "S4r", "S5d", "S5r")
+
+
+def _m65a_completed(pred, target, scale, idx, horizons):
+    """Completed-case errors: per horizon the mean capped error over the forecasts that never
+    failed (no non-finite step); NaN when every forecast failed."""
+    e = _m6c_errors(pred, target[:, idx - 1], scale)
+    good = np.all(np.isfinite(e), axis=1)
+    pos = {int(s): i for i, s in enumerate(idx)}
+    if not good.any():
+        return {"score_completed": float("nan"), "n_completed": 0}
+    ec = np.minimum(e[good], M6C_CAP)
+    nr = [float(ec[:, pos[h]].mean()) for h in horizons if h in pos]
+    return {"score_completed": float(np.mean(nr)), "n_completed": int(good.sum()),
+            **{f"nrmse_completed_h{h}": v for h, v in zip([h for h in horizons if h in pos],
+                                                          nr)}}
+
+
+def _m65a_metrics(pred, ok, coef, terms, target, scale, idx, hz, dt, H, truth, D):
+    # a failed rollout is NaN from its first invalid step on (the package convention); a
+    # forecast whose status is not ok but whose saved states are all finite is charged whole
+    pred = np.array(pred, dtype=np.float64)
+    n_incons = 0
+    if ok is not None:
+        bad = ~np.asarray(ok, dtype=bool) & np.all(np.isfinite(pred), axis=(1, 2))
+        pred[bad] = np.nan
+        n_incons = int(bad.sum())
+    r = _m6c_forecast(pred, target, scale, idx, hz, dt, H)
+    # divergence: a forecast with any non-finite step (or a failed solver status)
+    e = _m6c_errors(pred, target[:, idx - 1], scale)
+    r["divergence_rate"] = float((~np.all(np.isfinite(e), axis=1)).mean())
+    r["status_inconsistent"] = n_incons
+    r.update(_m65a_completed(pred, target, scale, idx, hz))
+    if coef is not None:
+        r.update(_m6c_support(coef, [tuple(t) for t in terms], truth, D))
+        r["n_terms"] = r["n_active"]
+    else:
+        r.update({"support_f1": 0.0, "support_precision": 0.0, "support_recall": 0.0,
+                  "exact_recovery": 0.0, "coef_rel_error": float("nan"), "n_terms": None,
+                  "refit_failed": True})
+    return r
+
+
+def m65a_oracles(cand) -> dict:
+    """Evaluator-only oracles over the pool: O-F1 = max test support F1, ties -> min coefficient
+    error, then pool order; O-fc = min test forecast score, ties -> pool order."""
+    def ce(r):
+        v = r.get("coef_rel_error")
+        return v if isinstance(v, float) and np.isfinite(v) else float("inf")
+    of1 = min(range(len(cand)), key=lambda i: (-cand[i]["support_f1"], ce(cand[i]), i))
+    ofc = min(range(len(cand)), key=lambda i: (cand[i]["score"], i))
+    return {"O-F1": of1, "O-fc": ofc}
+
+
+def score_m65a(o, ev, truth, spec) -> dict[str, Any]:
+    """Scores every pool candidate, every selector pick and the untuned defaults of the M6.5a
+    adapter against the clean futures and the registry truth, and adds the evaluator-only
+    oracles (docs/plans/M6.5.md §M6.5a 4, 5, 10). Failed forecasts are charged the cap from
+    their first non-finite step and counted as divergent; completed-case errors are separate."""
+    meta = json.loads(str(o["m65a_json"]))
+    pairs, H, hz, dt = meta["pairs"], meta["H"], meta["horizons"], meta["dt"]
+    clean = ev["clean_test"]
+    D = clean.shape[-1]
+    scale = np.maximum(np.asarray(ev["scale"]), metrics.SCALE_FLOOR)
+    target = np.stack([clean[b, k + 1:k + 1 + H] for b, k in pairs])
+    idx = np.asarray(o["pool_idx"], dtype=int)
+    cand = []
+    for i in range(meta["n_pool"]):
+        cand.append(_m65a_metrics(o["pool_pred"][i], meta["ok"][i], meta["coef"][i],
+                                  meta["terms"][i], target, scale, idx, hz, dt, H, truth, D))
+        cand[-1]["refit_error"] = meta["errors"][i]
+    sels: dict[str, Any] = {}
+    for k in M65A_SELECTORS:
+        p = meta["picks"].get(k, {})
+        i = p.get("index")
+        if not isinstance(i, int):
+            sels[k] = {"error": p.get("error") or "no pick", "index": None}
+            continue
+        sels[k] = {"index": i, **cand[i], "wall_s": p.get("wall_s"),
+                   "margin": (p.get("info") or {}).get("margin"),
+                   "n_eligible": (p.get("info") or {}).get("n_eligible")}
+    s6 = meta["S6"]
+    if "pred_S6" in o and "coef" in s6:
+        sels["S6"] = {"index": None, **_m65a_metrics(o["pred_S6"], s6["ok"], s6["coef"],
+                                                     s6["terms"], target, scale, idx, hz, dt,
+                                                     H, truth, D)}
+    else:
+        sels["S6"] = {"error": s6.get("error", "missing"), "index": None}
+    orc = m65a_oracles(cand)
+    for k, i in orc.items():
+        sels[k] = {"index": i, **cand[i]}
+    return {"m65a": {"n_pool": meta["n_pool"], "selectors": sels, "candidates": cand,
+                     "identity": meta["identity"], "costs": meta["costs"],
+                     "timings": meta["timings"],
+                     "pool_exact_any": float(any(r["exact_recovery"] == 1.0 for r in cand))}}
 
 
 Q08_SUPPORT_KEYS = ("exact_recovery", "support_f1", "support_precision", "support_recall",
