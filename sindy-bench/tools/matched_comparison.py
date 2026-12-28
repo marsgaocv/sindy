@@ -330,7 +330,10 @@ def render(r):
              "`IdentityLibrary`, OPT-27/OPT-29 `WrappedOptimizer`), our implementation in "
              "`compat/pysindy.py` is counted too (groups B and D); the rest of `compat/` is "
              "unmatched. The report at 034dca0f counted these upstream units but listed our "
-             "compat units as unmatched (matched SLOC ratio 0.94, group B 340 vs 786).")
+             "compat units as unmatched (matched SLOC ratio 0.94, group B 340 vs 786). The rule "
+             "change adds 114 SLOC on our side (B +44, D +70), which gives (3421 + 114) / 3645 "
+             "= 0.97 for the 034dca0f code; later commits add the M7-R5 constraint check "
+             "(optimizers.py 708 → 767 SLOC).")
     w.append("")
     w.append("Both sides are counted with the same function (`code_counts.sloc` / `cc`). Upstream "
              "units are whole files or named top-level classes/functions; matched units keep "
