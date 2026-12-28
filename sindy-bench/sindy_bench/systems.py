@@ -37,6 +37,10 @@ class System:
     units: str = "dimensionless"
     known_limitations: str = ""
     member_truth: Callable[..., list] | None = None   # M5b PDE systems: params -> truth per member
+    # M7 (truth under parameter overrides; see truth_for): parameters the truth depends on, and
+    # an optional params -> truth recomputation. Every other default must be truth-neutral.
+    truth_params: tuple[str, ...] = ()
+    truth_fn: Callable[..., dict] | None = None
 
 
 # ----------------------------------------------------------------------------- ODE helpers
@@ -578,11 +582,30 @@ def _lorenz96_rhs(_t, x, forcing):
 
 
 def _lorenz96_generate(p, seed):
+    """ICs x_i = F + U(-ic_spread, ic_spread) (same draws per seed/split/k as without burn-in),
+    then integrated for t_burn time units with the same solver and tolerances; the state at
+    t_burn is the first sample (t = 0 of the returned trajectory)."""
     n, f = int(p["n_dim"]), float(p["F"])
 
+    def rhs(t, x):
+        return _lorenz96_rhs(t, x, f)
+
     def ic(rng):
-        return f + rng.uniform(-p["ic_spread"], p["ic_spread"], size=n)
-    return _ode_splits(lambda t, x: _lorenz96_rhs(t, x, f), ic, p, seed)
+        x0 = f + rng.uniform(-p["ic_spread"], p["ic_spread"], size=n)
+        if p["t_burn"] <= 0:
+            return x0
+        return _integrate(rhs, x0, np.array([0.0, float(p["t_burn"])]), p["rtol"], p["atol"])[-1]
+    return _ode_splits(rhs, ic, p, seed)
+
+
+def _lorenz96_truth_fn(n: int):
+    def fn(p):
+        if int(p["n_dim"]) != n:
+            raise TruthUnavailable(f"lorenz96: n_dim={p['n_dim']} changes the state dimension of "
+                                   f"a registry entry declared with N={n}; register "
+                                   f"lorenz96_n{int(p['n_dim'])} via _lorenz96_system instead")
+        return _lorenz96_truth(n, float(p["F"]))
+    return fn
 
 
 def _lorenz96_system(n: int) -> System:
@@ -590,16 +613,20 @@ def _lorenz96_system(n: int) -> System:
     return System(
         name=name, kind="ode", dim=n, state_names=[f"x{i}" for i in range(n)],
         truth=_lorenz96_truth(n, 8.0),
-        defaults=dict(n_dim=n, F=8.0, ic_spread=4.0, dt=0.01, n_steps=1000, n_train=1,
-                      n_valid=1, n_test=2, rtol=1e-12, atol=1e-12),
+        defaults=dict(n_dim=n, F=8.0, ic_spread=4.0, t_burn=10.0, dt=0.01, n_steps=1000,
+                      n_train=1, n_valid=1, n_test=2, rtol=1e-12, atol=1e-12),
         generate=_lorenz96_generate, tasks=["discovery", "forecasting", "timing"],
         description=f"Lorenz-96, N={n}, F=8: x_i'=(x_(i+1)-x_(i-2)) x_(i-1) - x_i + F (cyclic "
-                    "indices); DOP853 rtol=atol=1e-12; ICs x_i = F + U(-4,4); t in [0, 10), "
-                    "dt=0.01; degree-2 polynomial truth with a constant term",
+                    "indices); DOP853 rtol=atol=1e-12; ICs x_i = F + U(-4,4) integrated for a "
+                    "burn-in of t_burn=10 time units (discarded) before sampling; t in [0, 10) "
+                    "after burn-in, dt=0.01; degree-2 polynomial truth with a constant term",
         known_limitations="chaotic (largest Lyapunov exponent ~1 for N=6, F=8): long-horizon "
-                          "pointwise forecasts are not meaningful, use VPT; no burn-in, so early "
-                          "samples are transient; n_dim is fixed per registry entry (dimension "
-                          "studies register lorenz96_n<N>); truth is declared at F=8")
+                          "pointwise forecasts are not meaningful, use VPT; the 10-unit burn-in "
+                          "removes the initial transient (~10 Lyapunov times) but sampled ICs "
+                          "are then uncontrolled points on the attractor; n_dim is fixed per "
+                          "registry entry (dimension studies register lorenz96_n<N>); truth "
+                          "recomputed from F under overrides",
+        truth_params=("F", "n_dim"), truth_fn=_lorenz96_truth_fn(n))
 
 
 LORENZ96 = _lorenz96_system(6)
@@ -636,7 +663,59 @@ FITZHUGH_NAGUMO = System(
     known_limitations="slow-fast: the w equation has small coefficients (0.08, 0.056, -0.064) "
                       "next to O(1) terms in v', so thresholds scaled to v' remove w' terms; "
                       "needs a constant column; trajectories converge to one limit cycle, so "
-                      "the sampled state space is nearly one-dimensional after the transient")
+                      "the sampled state space is nearly one-dimensional after the transient",
+    truth_params=("a", "b", "eps", "I"),
+    truth_fn=lambda p: _fhn_truth(p["a"], p["b"], p["eps"], p["I"]))
+
+
+def _forced_duffing_truth(delta, alpha, beta) -> dict:
+    # terms are exponents over [x0, x1, u0]
+    return {(0, (0, 1, 0)): 1.0, (1, (0, 1, 0)): -float(delta), (1, (1, 0, 0)): -float(alpha),
+            (1, (3, 0, 0)): -float(beta), (1, (0, 0, 1)): 1.0}
+
+
+def _forced_duffing_generate(p, seed):
+    """x0' = x1, x1' = -delta x1 - alpha x0 - beta x0^3 + u, with the forced_oscillator known
+    input u(t) = sin(1.3t+a) + 0.5cos(2.9t+b) (phases from stream 100 + k, `_forced_u`). States
+    from DOP853 with the analytic u(t); u sampled with x; dx is the vector field at the samples."""
+    dl, al, be = p["delta"], p["alpha"], p["beta"]
+    t = np.arange(p["n_steps"]) * p["dt"]
+    out: dict[str, Any] = {"t": t}
+
+    def field(x, u):
+        return np.stack([x[..., 1], -dl * x[..., 1] - al * x[..., 0] - be * x[..., 0] ** 3 + u],
+                        axis=-1)
+    for split in ("train", "valid", "test"):
+        xs, dxs, us = [], [], []
+        for k in range(p[f"n_{split}"]):
+            ph = _ic_rng(seed, split, 100 + k).uniform(0, 2 * np.pi, size=2)
+
+            def rhs(tt, x, ph=ph):
+                return field(x, np.sin(1.3 * tt + ph[0]) + 0.5 * np.cos(2.9 * tt + ph[1]))
+            x0 = _ic_rng(seed, split, k).uniform(-1.5, 1.5, size=2)
+            x = _integrate(rhs, x0, t, p["rtol"], p["atol"])
+            u = _forced_u(t, seed, split, k)
+            xs.append(x); us.append(u)
+            dxs.append(field(x, u[:, 0]))
+        out[f"x_{split}"], out[f"dx_{split}"], out[f"u_{split}"] = map(np.stack, (xs, dxs, us))
+    return out
+
+
+FORCED_DUFFING = System(
+    name="forced_duffing", kind="ode", dim=2, state_names=["x", "y"],
+    truth=_forced_duffing_truth(0.2, 1.0, 1.0),
+    defaults=dict(delta=0.2, alpha=1.0, beta=1.0, dt=0.01, n_steps=2000, n_train=2, n_valid=1,
+                  n_test=2, rtol=1e-12, atol=1e-12),
+    generate=_forced_duffing_generate, tasks=["discovery", "forecasting"],
+    description="Duffing x'=y, y'=-0.2y-x-x^3+u forced by the known input of forced_oscillator, "
+                "u(t)=sin(1.3t+a)+0.5cos(2.9t+b) with per-trajectory phases; DOP853 "
+                "rtol=atol=1e-12; ICs U(-1.5,1.5)^2; t in [0, 20), dt=0.01; data arrays "
+                "u_train/u_valid/u_test (B, T, 1); terms are exponents over [x, y, u]",
+    known_limitations="forecasts need the known future input (u_forecast); the input has two "
+                      "fixed frequencies, so excitation is narrow-band; the cubic term is "
+                      "weakly excited for small-amplitude trajectories",
+    truth_params=("delta", "alpha", "beta"),
+    truth_fn=lambda p: _forced_duffing_truth(p["delta"], p["alpha"], p["beta"]))
 
 
 def henon_heiles_energy(x: np.ndarray) -> np.ndarray:
@@ -851,8 +930,86 @@ KURAMOTO_SIVASHINSKY = System(
                       "u_xxxx (truth residual ~2%, hence 256); bench PDE path is discovery-only "
                       "at gen-v1")
 
-REGISTRY.update({s.name: s for s in (LORENZ96, FITZHUGH_NAGUMO, HENON_HEILES, KDV,
-                                     KURAMOTO_SIVASHINSKY)})
+REGISTRY.update({s.name: s for s in (LORENZ96, FITZHUGH_NAGUMO, FORCED_DUFFING, HENON_HEILES,
+                                     KDV, KURAMOTO_SIVASHINSKY)})
+
+
+# ----------------------------------------------------------------------------- truth accessor (M7)
+# Scoring must never compare data generated under overridden physical parameters with the truth
+# declared at the defaults. Every default parameter of every system is either truth-neutral
+# (sampling, solver, initial conditions, grid, member counts) or listed in the system's
+# `truth_params`; truth_for recomputes the truth from the parameters where the system provides a
+# recomputation (`truth_fn` for ODEs/maps, `member_truth` for PDE systems) and otherwise refuses.
+# Unclassified parameters are refused too (default deny). Data generation is unaffected.
+class TruthUnavailable(ValueError):
+    """The declared truth does not apply to data generated with these parameters."""
+
+
+TRUTH_NEUTRAL = frozenset({
+    "dt", "n_steps", "n_train", "n_valid", "n_test", "rtol", "atol", "noise",   # sampling/solver
+    "n", "n_fine", "nx", "nx_fine", "h", "L", "n_members",                     # grids, members
+    "burn_in", "t_burn", "ic_spread", "ic_modes", "e_low", "e_high", "n_solitons",   # ICs
+    "mus",              # hopf_mu: mu is a data (control) column; the truth does not depend on it
+})
+
+
+def _drop_zero(tr: dict) -> dict:
+    return {k: v for k, v in tr.items() if v != 0}
+
+
+# Pre-M7 systems: truth dependencies attached here so their records (and data) stay unchanged.
+_PRE_M7_TRUTH = {
+    "oscillator": (("damping", "omega"), lambda p: _drop_zero(
+        {(0, (1, 0)): -float(p["damping"]), (0, (0, 1)): float(p["omega"]),
+         (1, (1, 0)): -float(p["omega"]), (1, (0, 1)): -float(p["damping"])})),
+    "lorenz": (("sigma", "rho", "beta"), lambda p: _drop_zero(
+        {(0, (1, 0, 0)): -float(p["sigma"]), (0, (0, 1, 0)): float(p["sigma"]),
+         (1, (1, 0, 0)): float(p["rho"]), (1, (0, 1, 0)): -1.0, (1, (1, 0, 1)): -1.0,
+         (2, (1, 1, 0)): 1.0, (2, (0, 0, 1)): -float(p["beta"])})),
+    "henon": (("a", "b"), lambda p: _drop_zero(
+        {(0, (0, 0)): 1.0, (0, (2, 0)): -float(p["a"]), (0, (0, 1)): 1.0,
+         (1, (1, 0)): float(p["b"])})),
+    "burgers_small": (("nu",), lambda p: _drop_zero(
+        {(0, ("pde", 1, 1)): -1.0, (0, ("pde", 0, 2)): float(p["nu"])})),
+    "burgers_pde": (("nus",), None),          # member_truth recomputes
+    "burgers_nu": (("nus",), None),
+    "lambda_omega": (("beta", "d"), None),
+}
+for _name, (_deps, _fn) in _PRE_M7_TRUTH.items():
+    REGISTRY[_name].truth_params, REGISTRY[_name].truth_fn = _deps, _fn
+
+
+def _param_changed(a, b) -> bool:
+    try:
+        return not bool(np.array_equal(np.asarray(a, dtype=float), np.asarray(b, dtype=float)))
+    except (TypeError, ValueError):
+        return a != b
+
+
+def truth_for(name: str, params: dict | None = None):
+    """Truth for data generated with `params` (defaults merged with overrides, e.g. the
+    `params` entry returned by generate). ODE/map: coefficient dict; PDE systems with
+    member_truth: list of dicts, one per member. Raises TruthUnavailable when a parameter the
+    truth depends on (or an unclassified parameter) differs from the default and the system
+    cannot recompute its truth."""
+    sysm = REGISTRY[name]
+    p = {**sysm.defaults, **(params or {})}
+    changed = sorted(k for k in p if k not in sysm.defaults or
+                     _param_changed(p[k], sysm.defaults[k]))
+    unclassified = [k for k in changed if k not in TRUTH_NEUTRAL and k not in sysm.truth_params]
+    if unclassified:
+        raise TruthUnavailable(f"{name}: overridden parameter(s) {unclassified} are not "
+                               "classified as truth-neutral or truth parameters; no truth")
+    if sysm.member_truth is not None:
+        return sysm.member_truth(p)
+    deps = [k for k in changed if k in sysm.truth_params]
+    if not deps:
+        return sysm.truth
+    if sysm.truth_fn is None:
+        raise TruthUnavailable(f"{name}: the truth depends on overridden parameter(s) {deps} "
+                               "and this system does not recompute it; register a new system "
+                               "or score without support/coefficient metrics")
+    return sysm.truth_fn(p)
 
 
 # ----------------------------------------------------------------------------- observation

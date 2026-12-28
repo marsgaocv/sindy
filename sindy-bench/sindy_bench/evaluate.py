@@ -59,7 +59,9 @@ def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
         sys_overrides = {**sys_overrides, "n_steps": int(round(
             sysm.defaults["n_steps"] * float(transform["n_steps_factor"])))}
     data = systems.generate(case["system"], case["seed"], sys_overrides, cache=cache)
-    truth = sysm.truth
+    # M7: truth for the parameters the data were generated with (recomputed, or refused with
+    # systems.TruthUnavailable); never the default-parameter truth for overridden data.
+    truth = systems.truth_for(case["system"], data["params"])
     if "state_scale_base" in transform:          # feature scaling x_j -> s_j x_j
         s = float(transform["state_scale_base"]) ** np.arange(sysm.dim)
         data = scale_states(data, s)
@@ -604,7 +606,8 @@ def prepare_pde(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
             "output_path": str(artifact_dir / "output.npz"),
             "data_hash": systems.data_hash(data), "generator": systems.GENERATOR_VERSION}
     (artifact_dir / "spec.json").write_text(json.dumps(spec, indent=1))
-    return {"spec": spec, "evaluator": ev, "truth": sysm.member_truth(data["params"])}
+    return {"spec": spec, "evaluator": ev, "truth": systems.truth_for(case["system"],
+                                                                     data["params"])}
 
 
 def _canon_pde(term) -> tuple:
