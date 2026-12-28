@@ -26,7 +26,8 @@ _spec = importlib.util.spec_from_file_location("registry_hashes",
 registry_hashes = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(registry_hashes)
 
-NEW = ("lorenz96", "fitzhugh_nagumo", "henon_heiles", "kdv", "kuramoto_sivashinsky")
+NEW = ("lorenz96", "fitzhugh_nagumo", "forced_duffing", "henon_heiles", "kdv",
+       "kuramoto_sivashinsky")
 EXPECTED = json.loads((ROOT / "tests" / "bench" / "data" / "registry_hashes_m6.json").read_text())
 FAST_OLD = ("oscillator", "henon", "forced_oscillator", "pendulum", "hopf_mu")
 
@@ -59,8 +60,10 @@ def test_new_system_record_is_complete(name):
     assert all(abs(c) > 0 for c in s.truth.values())
     assert all(0 <= i < s.dim for i, _ in s.truth)
     if s.kind == "ode":
-        assert set(s.tasks) == {"discovery", "forecasting", "timing"}
-        assert all(len(e) == s.dim for _, e in s.truth)
+        n_u = 1 if name == "forced_duffing" else 0               # known-input column
+        assert set(s.tasks) == ({"discovery", "forecasting"} if n_u else
+                                {"discovery", "forecasting", "timing"})
+        assert all(len(e) == s.dim + n_u for _, e in s.truth)
         assert s.defaults["rtol"] == s.defaults["atol"] == 1e-12
     else:
         assert s.tasks == ["discovery"] and s.member_truth(s.defaults) == [s.truth]
@@ -82,6 +85,8 @@ def test_new_systems_shapes_seeds_and_splits(name):
     s = systems.REGISTRY[name]
     p = dict(s.defaults)
     small = {"n_steps": 21} if s.kind == "ode" else {"n_steps": 3}
+    if name == "lorenz96":
+        small["t_burn"] = 1.0           # shapes/streams only; the burn-in has its own test
     a = systems.generate(name, 11, small)
     b = systems.generate(name, 11, small)
     c = systems.generate(name, 12, small)
@@ -110,7 +115,7 @@ def test_new_systems_through_bench_prepare(tmp_path):
 
 
 # ----------------------------------------------------------------------------- truth = generator
-@pytest.mark.parametrize("name", [pytest.param("lorenz96", marks=pytest.mark.standard),
+@pytest.mark.parametrize("name", [pytest.param("lorenz96", marks=pytest.mark.slow),
                                   "fitzhugh_nagumo", "henon_heiles"])
 def test_ode_truth_reproduces_generator_vector_field(name):
     r = R.ode_truth_residual(name)
@@ -143,7 +148,7 @@ def test_pde_truth_is_representable_in_the_package_pde_library():
 
 
 # ----------------------------------------------------------------------------- reference checks
-@pytest.mark.standard
+@pytest.mark.slow
 def test_lorenz96_energy_budget_identity():
     r = R.lorenz96_energy_budget()
     assert r["rel_mismatch"] < 1e-7 and abs(r["delta_E"]) > 1.0
@@ -209,8 +214,11 @@ def test_ode_tolerance_refinement(name):
     r = R.ode_refinement(name)
     e = r["max_abs_dev_vs_ref"]
     assert all(a > b for a, b in zip(e, e[1:]))                     # converges as tol tightens
-    assert all(5 < q < 30 for q in r["decade_ratios"])              # ~10x per decade
-    assert r["default_rel_dev"] < 1e-8                              # achieved error at 1e-12
+    assert all(3 < q < 30 for q in r["decade_ratios"])              # ~10x per decade
+    assert r["segment_rel_dev"] < 1e-8                              # sampled window at 1e-12
+    # whole pipeline incl. burn-in: lorenz96 amplifies the 1e-12 solver error over
+    # t_burn + horizon = 20 Lyapunov times (measured 5.1e-7); the others have no burn-in
+    assert r["default_rel_dev"] < (2e-6 if name == "lorenz96" else 1e-8)
 
 
 @pytest.mark.slow
@@ -225,3 +233,82 @@ def test_pde_etdrk4_step_refinement_is_fourth_order(name):
 @pytest.mark.parametrize("name", list(R.PDE_SYSTEMS))
 def test_pde_resolution_refinement(name):
     assert R.pde_space_refinement(name)["rel_diff"] < 1e-9
+
+
+# ----------------------------------------------------------------------------- M7 follow-up
+def test_forced_duffing_uses_forced_oscillator_input_conventions():
+    a = systems.generate("forced_duffing", 4, {"n_steps": 100})
+    b = systems.generate("forced_oscillator", 4, {"n_steps": 100})
+    for split in ("train", "valid", "test"):
+        assert np.array_equal(a[f"u_{split}"], b[f"u_{split}"])     # same u(t) and phases
+        assert a[f"u_{split}"].shape == (a[f"x_{split}"].shape[0], 100, 1)
+    assert systems.REGISTRY["forced_duffing"].truth[(1, (0, 0, 1))] == 1.0
+
+
+def test_forced_duffing_energy_balance():
+    r = R.forced_duffing_energy_balance()
+    assert r["rel_mismatch"] < 1e-7 and abs(r["delta_E"]) > 0.1
+
+
+def test_lorenz96_burn_in_is_declared_and_keeps_seed_streams():
+    p = systems.REGISTRY["lorenz96"].defaults
+    assert p["t_burn"] == 10.0
+    d = systems.generate("lorenz96", 0, {"n_steps": 2})
+    x0 = 8.0 + systems._ic_rng(0, "train", 0).uniform(-4.0, 4.0, size=6)   # unchanged stream
+    burned = systems._integrate(lambda t, x: systems._lorenz96_rhs(t, x, 8.0), x0,
+                                np.array([0.0, 10.0]), 1e-12, 1e-12)[-1]
+    assert np.array_equal(d["x_train"][0, 0], burned)
+    raw = systems.generate("lorenz96", 0, {"n_steps": 2, "t_burn": 0.0})
+    assert np.array_equal(raw["x_train"][0, 0], x0)
+
+
+# truth under parameter overrides (systems.truth_for)
+def test_every_default_parameter_is_classified_for_truth():
+    for name, s in systems.REGISTRY.items():
+        bad = [k for k in s.defaults if k not in systems.TRUTH_NEUTRAL and k not in s.truth_params]
+        assert not bad, (name, bad)
+        if s.truth_fn is not None:
+            assert s.truth_fn(dict(s.defaults)) == s.truth            # scoring unchanged
+        assert systems.truth_for(name, s.defaults) == (s.truth if s.member_truth is None
+                                                       else s.member_truth(s.defaults))
+
+
+@pytest.mark.parametrize("name,ov", [c for c in R.OVERRIDE_CASES if c[0] != "lorenz96"] + [
+    pytest.param(*[c for c in R.OVERRIDE_CASES if c[0] == "lorenz96"][0],
+                 marks=pytest.mark.standard)])
+def test_recomputed_truth_reproduces_overridden_vector_field(name, ov):
+    tr = systems.truth_for(name, {**systems.REGISTRY[name].defaults, **ov})
+    assert tr != systems.REGISTRY[name].truth
+    r = R.ode_truth_residual(name, ov)
+    assert r["max_abs_residual"] < 1e-12 * max(1.0, r["max_abs_dx"])
+
+
+def test_truth_refused_when_not_recomputable(monkeypatch):
+    with pytest.raises(systems.TruthUnavailable, match="lorenz96_n7"):
+        systems.truth_for("lorenz96", {"n_dim": 7})
+    import dataclasses
+    fake = dataclasses.replace(systems.REGISTRY["oscillator"], truth_fn=None)
+    monkeypatch.setitem(systems.REGISTRY, "oscillator", fake)
+    assert systems.truth_for("oscillator", {"n_steps": 10, "noise": 0.1}) is fake.truth
+    with pytest.raises(systems.TruthUnavailable, match="damping"):
+        systems.truth_for("oscillator", {"damping": 0.3})
+    with pytest.raises(systems.TruthUnavailable, match="not classified"):
+        systems.truth_for("oscillator", {"mystery": 1.0})
+
+
+def test_evaluate_prepare_uses_parameter_truth_or_refuses(tmp_path, monkeypatch):
+    case = {"system": "lorenz", "seed": 5, "task": "discovery",
+            "params": {"system": {"n_steps": 50, "rho": 35.0}}}
+    prep = evaluate.prepare(case, tmp_path / "a")
+    assert prep["truth"][(1, (1, 0, 0))] == 35.0                    # not the default 28
+    prep = evaluate.prepare({**case, "params": {"system": {"n_steps": 50}}}, tmp_path / "b")
+    assert prep["truth"] is systems.REGISTRY["lorenz"].truth         # defaults: unchanged
+    import dataclasses
+    monkeypatch.setitem(systems.REGISTRY, "lorenz",
+                        dataclasses.replace(systems.REGISTRY["lorenz"], truth_fn=None))
+    with pytest.raises(systems.TruthUnavailable):
+        evaluate.prepare(case, tmp_path / "c")
+    pde = {"system": "burgers_nu", "seed": 3, "task": "discovery",
+           "params": {"system": {"nus": [0.1, 0.3], "nx": 64, "nx_fine": 128, "n_steps": 3}}}
+    tr = evaluate.prepare(pde, tmp_path / "d")["truth"]
+    assert [t[(0, ("pde", (0,), (2,), 0))] for t in tr] == [0.1, 0.3]

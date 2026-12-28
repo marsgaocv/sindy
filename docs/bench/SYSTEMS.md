@@ -25,9 +25,20 @@ Common conventions (all systems):
   declared); Fourier `("sin", k, i)`; PDE: `("pde", f, alpha, c)` = (∏ u_j^f_j)·∂^alpha u_c
   (`alpha = ()`, `c = -1` for no derivative). PDE truths are in the basis of
   `src/sindy/pde.py` `PDELibrary` (function library × derivatives, interaction products).
-- **Truth parameters.** ODE truths are declared at the default parameters; a protocol that
-  overrides a physical parameter must not score support/coefficients against the static truth
-  (PDE systems with `member_truth` recompute truth per member).
+- **Truth under parameter overrides.** Scoring obtains the truth from
+  `systems.truth_for(name, params)` with the parameters the data were generated with
+  (`evaluate.prepare` and `evaluate.prepare_pde`), never the static default-parameter record.
+  Every default parameter of every system is classified: truth-neutral (`TRUTH_NEUTRAL`:
+  sampling, solver, grid, member counts, IC distribution, burn-in) or a truth parameter
+  (`System.truth_params`). Overriding a truth parameter recomputes the truth where the
+  coefficients are the parameters (`truth_fn`: oscillator damping/omega, Lorenz sigma/rho/beta,
+  Hénon a/b, burgers_small nu, Lorenz-96 F, FitzHugh–Nagumo a/b/eps/I, forced Duffing
+  delta/alpha/beta; `member_truth` for burgers_pde/burgers_nu nus and lambda_omega beta/d);
+  otherwise, or for an unclassified parameter, it raises `systems.TruthUnavailable` (e.g.
+  `lorenz96` with `n_dim != 6`, which changes the state dimension). At the defaults the
+  returned truth is the registry record itself, so every existing case scores identically.
+  The scorer self-test adapter `adapters/toy_known.py` still emits the default truth and is
+  only used at default parameters.
 
 Evidence for the M7 additions: `tests/bench/test_m7_registry.py` and
 `results/reports/m7_registry_verification.json` (`sindy-bench/tools/m7_registry_verify.py`,
@@ -48,23 +59,27 @@ reproduced bit-for-bit after the M7 additions).
 | Nonlinear oscillators | Hopf normal form | `hopf`, `hopf_mu` | included (M3, M5c) | discovery, forecasting (+timing for `hopf`) | yes, degree 3 (`hopf_mu`: μ as constant control column) | `hopf_mu` needs ≥ 2 distinct μ in training |
 | Chaotic dynamics | Lorenz-63 | `lorenz` | included (M1) | discovery, forecasting, timing | yes, degree 2 | chaotic: use VPT for forecasts |
 | Chaotic dynamics | Rössler | `rossler` | included (M3) | discovery, forecasting, timing | yes, degree 2 with constant | chaotic: use VPT |
-| Chaotic dynamics | **Lorenz-96** (N = 6, F = 8) | `lorenz96` | **included (M7)** | discovery, forecasting, timing | yes, degree 2 with constant (24 terms) | chaotic (largest Lyapunov exponent ≈ 1); no burn-in (early samples transient); dimension fixed per entry — dimension studies register `lorenz96_n<N>` via `_lorenz96_system(N)`; truth at F = 8 |
+| Chaotic dynamics | **Lorenz-96** (N = 6, F = 8) | `lorenz96` | **included (M7)** | discovery, forecasting, timing | yes, degree 2 with constant (24 terms); recomputed from F | chaotic (largest Lyapunov exponent ≈ 1); declared burn-in t_burn = 10 discarded before sampling; dimension fixed per entry — dimension studies register `lorenz96_n<N>` via `_lorenz96_system(N)` |
 | Coupled dynamics | Lotka–Volterra | `lotka_volterra` | included (M3) | discovery, forecasting, timing | yes, degree 2 | positive ICs only |
 | Coupled dynamics | **FitzHugh–Nagumo** | `fitzhugh_nagumo` | **included (M7)** | discovery, forecasting, timing | yes, degree 3 with constant | slow–fast: w-equation coefficients (0.08, 0.056, −0.064) are small next to O(1) v-terms, so thresholds scaled to v′ remove w′ terms; trajectories collapse onto one limit cycle (nearly 1-D sampled state space) |
 | Hamiltonian | **Hénon–Heiles** | `henon_heiles` | **included (M7)** | discovery, forecasting, timing | yes, degree 2 | mixed regular/chaotic orbits at E ∈ [0.08, 0.14]; use VPT and energy drift (`henon_heiles_energy`) as the long-run physical diagnostic; generic (non-symplectic) integrators drift in energy |
 | Hamiltonian | double pendulum | — | **deferred** | — | no (see below) | — |
 | Discrete-time (M4, outside the §8.2 table) | Hénon map | `henon` | included (M4) | discovery, forecasting | yes, degree 2 map | the name `henon` is the map, not Hénon–Heiles |
 | Controlled | known-input linear system | `forced_oscillator` | included (M4) | discovery, forecasting | yes, linear in states and u | u(t) is a known analytic input sampled with the states |
-| Controlled | forced Duffing | — | **deferred** | — | (would be yes) | — |
+| Controlled | **forced Duffing** | `forced_duffing` | **included (M7)** | discovery, forecasting | yes, degree 3 in x plus the input term u (exponents over [x, y, u]); recomputed from delta/alpha/beta | forecasts need the known future input; narrow-band (two-frequency) excitation; cubic term weakly excited at small amplitude |
 | 1D PDE | viscous Burgers | `burgers_small`, `burgers_pde`, `burgers_nu` | included (M1, M5b) | discovery (+forecasting, timing for `burgers_small`) | yes, {u u_x, u_xx}, derivative orders 1–2 | periodic domain; `burgers_nu` shared mode cannot represent three viscosities (by design) |
 | 1D PDE | **Korteweg–de Vries** | `kdv` | **included (M7)** | discovery | yes, {u u_x (−6), u_xxx (−1)}, derivative orders 1 and 3 | stiff dispersive k³; FD u_xxx on noisy data poorly conditioned; soliton fields are sparse in space |
 | 1D PDE | **Kuramoto–Sivashinsky** | `kuramoto_sivashinsky` | **included (M7)** | discovery | yes, {u u_x, u_xx, u_xxxx} (all −1), derivative orders 1, 2, 4 | spatio-temporally chaotic after t ≈ 20–40; u_xxxx from noisy data ill-conditioned; 128 points under-resolve u_xxxx (truth residual ≈ 2 %), hence 256 |
-| 2D PDE | λ–ω reaction–diffusion | `lambda_omega` | included (M5b) | discovery | yes, cubic reaction + Laplacian | no dealiasing (verified by refinement) |
+| 2D PDE | λ–ω reaction–diffusion | `lambda_omega` | included (M5b) | discovery | yes, cubic reaction + Laplacian | no dealiasing; verified by refinement in `tests/bench/test_m5b_pde_bench.py` (ETDRK4 order, spatial resolution) and `sindy-bench/tools/m5b_verify.py` (`results/reports/m5b_verification.json`). The registry string cites `tests/bench/test_m5b_generators.py`, which does not exist; that pre-M7 record is left unchanged |
 | 2D PDE | Navier–Stokes | — | **deferred** | — | not in a local strong-form basis of observed vorticity alone | — |
 | Experimental | measurement dataset | — | **deferred** | — | no truth by construction | — |
 
-PDE forecasting: the bench PDE case path (`evaluate.prepare_pde`) is discovery-only at
-`gen-v1`, so every PDE row lists discovery only. Weak versus strong forms are method settings
+**PDE systems are discovery-only in the frozen protocol.** Public reason: the bench PDE case
+path (`evaluate.prepare_pde`) has no forecasting query path at `gen-v1` — it provides clean test
+fields for derivative-level scoring only, with no forecast origins, horizons, rollout outputs
+or field forecast metrics (cell-weighted per-horizon error, valid prediction time) — and adding
+one would change the frozen case format and scorer. PDE forecasting is therefore not evaluated
+in M8/M9; every PDE row lists discovery only. Weak versus strong forms are method settings
 (`sindy.weak`), not separate systems.
 
 ## Systems added at M7
@@ -72,15 +87,21 @@ PDE forecasting: the bench PDE case path (`evaluate.prepare_pde`) is discovery-o
 ### `lorenz96`
 - **Equations.** x_i′ = (x_{i+1} − x_{i−2}) x_{i−1} − x_i + F, i = 0..5 (cyclic), F = 8.
 - **Truth.** 4 terms per equation (x_{i+1}x_{i−1}: +1, x_{i−2}x_{i−1}: −1, x_i: −1, 1: F).
-- **Generator.** DOP853, rtol = atol = 1e-12; dt = 0.01, 1000 samples (t ∈ [0, 9.99]);
-  ICs x_i = F + U(−4, 4); 1 train / 1 valid / 2 test trajectories.
-- **Refinement.** Tolerance 1e-9 → 1e-12 against a 3e-14 reference: max deviation 1.1e-5,
-  9.1e-7, 9.1e-8, 7.7e-9 (≈ 10× per decade, chaotic amplification over 10 time units included);
-  achieved relative deviation at the default tolerance 5.2e-10.
-- **Reference.** Implicit Radau (1e-12) over t ≤ 2: 3.7e-11. Energy budget identity
-  E(t) − E(0) = ∫(F Σx − Σx²) (the quadratic term conserves Σx²/2): relative mismatch 6.7e-9
+- **Generator.** DOP853, rtol = atol = 1e-12; ICs x_i = F + U(−4, 4) (same seed streams as
+  before the burn-in was added), integrated for a declared burn-in `t_burn = 10` time units
+  (≈ 10 Lyapunov times) with the same solver and tolerances; the state at t_burn is the first
+  sample. Then dt = 0.01, 1000 samples (t ∈ [0, 9.99] after burn-in); 1 train / 1 valid / 2 test
+  trajectories. `t_burn = 0` reproduces the raw ICs (tested).
+- **Refinement.** Tolerance 1e-9 → 1e-12 against a 3e-14 reference, through the whole
+  generator including burn-in: max deviation 7.7e-3, 6.4e-4, 6.4e-5, 5.4e-6 (≈ 10× per decade); relative
+  5.1e-7 at the default tolerance — chaotic amplification of the solver error over t_burn +
+  horizon = 20 time units. The sampled window alone (re-integrated from its first sample at
+  the reference tolerance) deviates by 9.2e-12 relative.
+- **Reference.** Implicit Radau (1e-12) over t ≤ 2: 1.4e-11. Energy budget identity
+  E(t) − E(0) = ∫(F Σx − Σx²) (the quadratic term conserves Σx²/2): relative mismatch 8.1e-9
   (Simpson on samples). Fixed point x = F·1 and an independent loop formula of the vector field.
-- **Truth vs generator.** max residual 2.8e-14 (|dx| up to 233).
+- **Truth vs generator.** max residual 2.8e-14 (|dx| up to 130); recomputed truth for F = 10
+  reproduces the overridden data's vector field (residual 2.8e-14).
 
 ### `fitzhugh_nagumo`
 - **Parameterisation.** FitzHugh (1961): v′ = v − v³/3 − w + I, w′ = ε(v + a − b w), with
@@ -94,6 +115,21 @@ PDE forecasting: the bench PDE case path (`evaluate.prepare_pde`) is discovery-o
   from the cubic: generator rhs and declared truth vanish (≤ 2.2e-16); Jacobian trace +0.288,
   determinant +0.057 (unstable focus, consistent with the observed relaxation oscillation).
 - **Truth vs generator.** 7.2e-16.
+
+### `forced_duffing`
+- **Equations.** x′ = y, y′ = −δ y − α x − β x³ + u(t), δ = 0.2, α = 1, β = 1 (the unforced
+  `duffing` parameters), with the known input of `forced_oscillator`:
+  u(t) = sin(1.3t + a) + 0.5 cos(2.9t + b), phases a, b ~ U(0, 2π) from stream `100 + k`
+  (`_forced_u`; identical u arrays to `forced_oscillator` for the same seed — tested).
+- **Truth.** Exponents over [x, y, u]: x′: {y: 1}; y′: {y: −δ, x: −α, x³: −β, u: 1}.
+- **Generator.** DOP853 with the analytic u(t), rtol = atol = 1e-12; dt = 0.01, 2000 samples
+  (t ∈ [0, 20)); ICs U(−1.5, 1.5)²; 2 train / 1 valid / 2 test trajectories; arrays
+  `u_train/u_valid/u_test` (B, T, 1); forecasts receive `u_forecast` (known future input).
+- **Refinement.** 1e-9 → 1e-12: 6.1e-9, 8.0e-10, 1.4e-10, 1.4e-11; relative 6.6e-12 at default.
+- **Reference.** Radau over t ≤ 2: 4.4e-12. Energy balance E = y²/2 + αx²/2 + βx⁴/4,
+  E(t) − E(0) = ∫(u y − δ y²): relative mismatch 4.8e-10.
+- **Truth vs generator.** 0 (exact) on all splits; recomputed truth under (δ, α, β) =
+  (0.1, 0.5, 2) reproduces the overridden vector field (residual 0).
 
 ### `henon_heiles`
 - **Equations.** H = (p_x² + p_y²)/2 + (x² + y²)/2 + x²y − y³/3; x′ = p_x, y′ = p_y,
@@ -164,8 +200,3 @@ PDE forecasting: the bench PDE case path (`evaluate.prepare_pde`) is discovery-o
   than included under an unverified licence. Requirement to include: a public dataset with an
   explicit licence permitting redistribution or a reproducible fetch, a pinned checksum, units and
   repeat structure; it would be forecast-only (no truth).
-- **Forced Duffing (Controlled).** Not registered at M7. The controlled family is exercised by
-  `forced_oscillator` (known-input linear system, CTL-01..05) and by `hopf_mu` (parameter as a
-  constant control); a forced Duffing entry would reuse the same known-input generator with a
-  cubic term. It was outside the M7 registry-completion candidate list (docs/plans/M7.md); open
-  for a decision before the freeze.
