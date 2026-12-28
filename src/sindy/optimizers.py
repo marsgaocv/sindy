@@ -597,11 +597,17 @@ class SR3(_Config):
             msg += (f"; FAILED: projected coefficients violate the constraints (max residual "
                     f"{res:.3g}); C is nearly rank-deficient or inconsistent in floating point")
         elif res is not None and self.project_output:
-            amp = _amplification(coef if norms is None else coef * norms[:, None], solve(xty))
+            # reference: the minimum-norm least-squares solution of Θξ ≈ y (numerical rank of
+            # Θ), which scales with the data like Ξ and does not depend on ν (review M6-R5: the
+            # ridge solve (ΘᵀΘ + I/ν)⁻¹Θᵀy shrank to 0 when ΘᵀΘ << 1/ν)
+            kr = full_rank
+            ref = v[:, :kr] @ ((u[:, :kr].T @ y) / s[:kr, None])
+            amp = _amplification(coef if norms is None else coef * norms[:, None], ref)
             if cons[4] > _COND_WARN and amp > _COND_WARN:
                 state = "failed"        # R2-3: blown up along a nearly dependent direction
                 msg += (f"; FAILED: the constraints are nearly dependent (cond {cons[4]:.3g}) "
-                        f"and force coefficients {amp:.3g}x larger than the unconstrained fit; "
+                        f"and force coefficients {amp:.3g}x larger than the unconstrained "
+                        "least-squares fit; "
                         "they are not determined in floating point (max residual "
                         f"{res:.3g})")
         status = SolverStatus(state, it, msg, rank, ncol, conds, (),
@@ -651,7 +657,8 @@ def _row_violation(cs, d, x, kkt_cond: float) -> bool:
     not depend on row scaling or on the units of the data (second re-review R2-3: the earlier
     absolute ||C_i|| term hid violations when Ξ and d were small). A solution blown up along a
     nearly dependent direction can pass it (it is backward stable); fit() reports that case
-    separately (row cond > 1/√eps and ||Ξ|| > 1/√eps times the unconstrained solve's)."""
+    separately (row cond > 1/√eps and ||Ξ|| > 1/√eps times the minimum-norm least-squares
+    solution of Θξ ≈ y, which depends on neither the units nor ν; review M6-R5)."""
     x = np.asarray(x).ravel()
     lhs = cs @ x
     scale = _CONS_TOL * (np.abs(d) + np.abs(cs) @ np.abs(x)) \
@@ -745,7 +752,8 @@ class ConstrainedSR3(SR3):
     constraints. status.constraint_residual is max |C·vec(Ξ) - d| of the returned coefficients.
     status.state is "failed" when the projected output violates a row beyond round-off
     (_row_violation, independent of the units of Ξ and of row scaling) or when nearly dependent
-    rows force coefficients more than 1/√eps times the unconstrained solve's (R2-3).
+    rows force coefficients more than 1/√eps times the minimum-norm least-squares solution
+    of Θξ ≈ y (R2-3, M6-R5).
     Inequality constraints (OPT-18) are not native: see `inequality_constraints`."""
     constraint_lhs: np.ndarray | None = field(default=None, compare=False)
     constraint_rhs: np.ndarray | None = field(default=None, compare=False)

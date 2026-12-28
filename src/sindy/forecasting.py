@@ -20,6 +20,7 @@ shadow a submodule of the same name.
 """
 from __future__ import annotations
 
+import re
 import time
 import warnings
 from dataclasses import dataclass
@@ -589,6 +590,19 @@ def _context_step(n, dt, t, kind):
     return h, float(tt[-1])
 
 
+_NUM = r"([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)"
+
+
+def _absolute_message(msg, t_last, scale):
+    """A failure message of the model's own forecast in the context's absolute time (review
+    M6 n-3): the model forecasts from the last context sample at time 0 (state: "t=0.5",
+    maps: "step 273"), while t, t_last_valid and the forecast times are absolute."""
+    msg = re.sub(r"\bt(=| )" + _NUM, lambda m: f"t{m.group(1)}{float(m.group(2)) + t_last:.6g}",
+                 msg)
+    return re.sub(r"\bstep (\d+)\b", lambda m: f"step {m.group(1)} after the context end "
+                  f"(t={t_last + scale * int(m.group(1)):.6g})", msg)
+
+
 def _one_context(c, horizon, dt, t, u, u_future, kind, lags, tune, library, optimizer,
                  differentiation, fit_kw):
     h, t_last = _context_step(c.shape[0], dt, t, kind)
@@ -610,7 +624,10 @@ def _one_context(c, horizon, dt, t, u, u_future, kind, lags, tune, library, opti
         raise ValueError(f'differentiation applies to kind="state" only, not "{kind}"')
     if kind != "history" and lags is not None:
         raise ValueError('lags applies to kind="history" only')
-    lags = DEFAULT_LAGS if lags is None else lags
+    # tune=True with lags=None tunes the history length L over the hook's set (1, 2, 4, 8);
+    # an explicit lags fixes L; tune=False uses DEFAULT_LAGS (review M6-R3)
+    if not tune and lags is None:
+        lags = DEFAULT_LAGS
     sel, fb, msg, fit_s, tune_s = None, False, "", 0.0, 0.0
     t0 = time.perf_counter()
     if tune:
@@ -640,8 +657,8 @@ def _one_context(c, horizon, dt, t, u, u_future, kind, lags, tune, library, opti
     scale = 1.0 if h is None else h
     tf = t_last + scale * np.arange(1, horizon + 1, dtype=np.float64)
     s = out.status
-    st = RolloutStatus(s.ok, s.message, float(tf[s.n_valid - 1]) if s.n_valid else t_last,
-                       s.n_valid, s.nfev)
+    st = RolloutStatus(s.ok, s.message if s.ok else _absolute_message(s.message, t_last, scale),
+                       float(tf[s.n_valid - 1]) if s.n_valid else t_last, s.n_valid, s.nfev)
     return ContextForecast(tf, out.states, st, model, Latency(fit_s, tune_s, roll_s), kind,
                            bool(tune) and not fb, fb, msg, sel)
 
@@ -659,7 +676,9 @@ def forecast(context, horizon: int, dt=None, t=None, *, u=None, u_future=None,
     contexts -> BatchContextForecast (one model per context, per-member status).
     dt or a regular t (shared, or one per context); kind="discrete" takes neither.
     kind: "state" (SINDy, integrated from the last state), "discrete" (DiscreteSINDy, iterated)
-    or "history" (HistoryModel on the last `lags` samples; default lags=4).
+    or "history" (HistoryModel on the last `lags` samples; default lags=4 with tune=False;
+    with tune=True, lags=None selects L from (1, 2, 4, 8) on the context and the report records
+    it in selection.settings["lags_chosen"], while an explicit lags fixes L).
     u: context controls (T, n_u); u_future: the known controls at the `horizon` forecast times
     (horizon, n_u), required with u.
     tune=False (default) fits the frozen defaults (library, optimizer and differentiation as

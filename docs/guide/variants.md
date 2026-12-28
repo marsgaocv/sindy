@@ -41,11 +41,21 @@ model.solver_status.constraint_residual            # ||C vec(Ξ) - d||_inf
   depend on row scaling or on the units of the data; a support of the sparse variable whose
   projection fails the test is replaced by the larger support (the constrained coefficients
   added); (b) the rows are nearly dependent (condition above 1/√eps) and the constrained
-  coefficients are more than 1/√eps times larger than the unconstrained ridge solve: a
+  coefficients are more than 1/√eps times larger (Frobenius norm, solve units) than the
+  minimum-norm least-squares solution of Θξ ≈ y (numerical rank of Θ, no ridge term): a
   nearly inconsistent system whose solution is blown up along an almost null direction. Such a
-  solution is backward stable, so (a) cannot see it; (b) catches it at every data scale (tested
-  at 1, 1e-6, 1e-10 and 1e6). Up to M5 the test had an absolute ‖C_i‖ term, which hid both cases
-  when Ξ and d were small.
+  solution is backward stable, so (a) cannot see it. The reference scales with the data exactly
+  like Ξ and does not depend on ν. (Review M6-R5: the earlier reference, the ridge solve
+  (ΘᵀΘ + I/ν)⁻¹Θᵀy, shrank to 0 when ΘᵀΘ ≪ 1/ν and flagged consistent fits.) What is tested
+  (`tests/sindy/test_m6d_numerics.py`, `tests/sindy/test_m6_review_fixes.py`): the
+  near-inconsistent case is `failed` with y and d scaled by 1, 1e-6, 1e-10 and 1e6, and with Θ
+  scaled by 1e-6 to 1e4 (y by 1e-6 to 1e6), ν from 1e-12 to 1e6 and both `normalize_columns`
+  settings; the consistent near-copy row (d₃ = 0) is never `failed` over that same grid, nor in
+  the reviewer's probe (Θ and y scaled 1e-6 to 1e-2, ν = 1e-12); the well-posed systems (row
+  scaling, homogeneous rows, column scaling) are not `failed` with y scaled by 1, 1e-6, 1e-10
+  and 1e8 at Θ scale 1 and the default ν. (b) is a heuristic for this one failure mode, not a
+  proof. Up to M5 the test (a) had an absolute ‖C_i‖ term, which hid both cases when Ξ and d
+  were small.
 - `project_output=True` (default, a class-3 change) returns a final constrained least-squares
   solve on the support of the sparse variable, so the returned `Ξ` satisfies the constraints
   to rounding. Upstream returns the sparse variable, which does not satisfy them in general.

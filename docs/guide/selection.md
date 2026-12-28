@@ -27,13 +27,17 @@ across a boundary.
 
 `validation=` takes an array or a list of arrays sampled with the training `dt`, or a dict
 `{"x": ..., "dt" | "t": ..., "u": ...}`. With controls the dict and its `"u"` are required.
+The internal-split options do not apply to explicit validation data: `validation=` together with
+a non-default `test_fraction`, `scheme` or `n_valid_blocks` raises a `ValueError` naming them,
+and the report's `settings` records the split options (`valid_fraction`, `test_fraction`,
+`scheme`, `n_folds`, `n_valid_blocks`) as `null` for an explicit split.
 
 **Sealed tail.** `test_fraction` (default 0) reserves the end of the data (or the last
 trajectories). Fitting, selection and the refit never read it. It is preceded by a purge gap.
 
 **Purge.** The gap is `max over the pool and the reference of reach(differentiation) + 1`,
-plus `L - 1` for a history length L. `reach` counts the samples a differentiation reads on
-either side of an output row:
+plus `L - 1` for a history length L (delay models, §6). `reach` counts the samples a
+differentiation reads on either side of an output row:
 
 | differentiation | reach (samples) |
 |---|---|
@@ -69,8 +73,11 @@ combination then gets its own threshold grid:
   solution of that (differentiation, library) on the training rows. STLSQ uses the values as
   thresholds. SR3 maps them to `lam = thr²/(2ν)` (l0) or `thr/ν` (l1). Lasso instead uses
   `alpha_max · geomspace(1e-4, 1, n)` with `alpha_max = max|Θᵀẏ|/N`.
-- **history length L**: an optional axis, used only once `sindy.HistoryModel` exists. Until
-  then it raises `NotImplementedError`.
+- **history length L**: an axis of delay models only, so it is not part of this pool.
+  `sindy.fit(..., tune=True, lags=...)` raises a `ValueError` that points to the two entry
+  points that select L: `sindy.forecast(context, horizon, dt=dt, kind="history", tune=True)`
+  (with `lags=None`, L is selected from 1, 2, 4, 8 on the context) and
+  `sindy.select.tune_context(context, kind="history", lags=None, ...)` (§6).
 
 A pool built for one objective serves every criterion: criteria are compared on equal pools
 (`select(report, criterion)`). `pool=` passes an explicit pool. Entries may hold component
@@ -168,8 +175,10 @@ For maps the rollout is the model's own `forecast` from validation windows, with
 controls. Derivative, stability and AIC/BIC are not defined for maps and are reported as
 `NaN`. If the context is too short (training block < max(20, 2P) or validation block <
 max(10, L + 11)), the frozen defaults are fitted on the whole context. The report then has
-`fallback=True` and the message says why. Note that `sindy.forecast` resolves `lags=None` to
-`DEFAULT_LAGS = 4` before calling the hook, so L is not tuned through that path.
+`fallback=True` and the message says why. `sindy.forecast(..., kind="history", tune=True)`
+passes `lags` through unchanged, so `lags=None` tunes L there too; `lags=L` fixes it. With
+`tune=False`, `lags=None` means `DEFAULT_LAGS = 4`. For `kind="history"` the report records
+the L values in the pool (`settings["lags"]`) and the chosen one (`settings["lags_chosen"]`).
 
 ## 7. Report (`model.selection`)
 
@@ -190,10 +199,13 @@ on the model drops a stale report. The report is not saved by `sindy.save`.
   (`sindy-bench/`), never in `src/`.
 - PDE fields (`grid=`) and weak libraries are refused with `tune=True` (`NotImplementedError`),
   and so are `mode` other than `"shared"`, `sample_weight` and supplied `x_dot`.
-- History-length selection waits for `sindy.HistoryModel`. The purge already accounts for lags.
+- History-length selection exists only for delay models, through the context path (§6):
+  `sindy.forecast(..., kind="history", tune=True)` or `sindy.select.tune_context(kind="history",
+  lags=None)`. `sindy.fit(tune=True)` fits state-space SINDy models and refuses `lags=`.
 - Rollout scoring uses fixed-step RK4 on the sample grid. It is not the adaptive integrator
   of `forecast()`, so it can differ for stiff candidates.
-- `DiscreteSINDy` has no tuning path yet.
+- `DiscreteSINDy` has no `sindy.fit` tuning path; `sindy.select.tune_context(kind="discrete")`
+  (used by `sindy.forecast(..., kind="discrete", tune=True)`, §6) exists.
 
 ## 9. Measured limitations (M6c pilot, development data)
 
