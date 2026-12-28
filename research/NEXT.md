@@ -6,15 +6,14 @@ e1dcbe33, verified by fresh clone; research/push/M4_PUSH_AUDIT.md). **M5 active*
 push. Push via SSH needs `GIT_SSH_COMMAND="ssh -F /dev/null -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes"`
 (global ~/.ssh/config is broken here; do not edit it).
 
-Done in M5: upload + audit; F-0014 sandbox fix; carry-over nits + off-grid zoh reference test (301ada0e);
-D-0020 implicit models adapter-only; Q-08b merged (D-0021, no change); M5a merged + not promoted, removed from
-src (D-0022, patch in research/attempts/); M5b PDE merged (fdbe12a4).
+Done in M5: upload + audit; F-0014; carry-over (301ada0e); D-0020..D-0023; Q-08b, M5a (not promoted), M5b PDE,
+compat PDE, M5c variants, negative controls, compat M5c all merged; replay 20261227-190323 (671: 323 pass, 14
+classified failures, 295 excl, 0 pending); paired regressions; FEATURE_MATRIX M5 note; standard + full suites
+695 passed/1 skipped; snapshot results/trajectory/m5.jsonl (f2023e9e).
 
-Running: lead replication run of m5b-pde-v1 on merged code (compare vs R20261227-171555-…-1ea2 with
-`./h diff`); worktree agents M5c variants and compat PDE wrappers + M5 replay reconciliation. If gone after
-a break: `git branch | grep worktree`, check .claude/worktrees/, re-brief from docs/plans/M5.md.
+Running: independent M5 review (fresh agent, read-only) at ab42bcd9 -> research/upstream/reviews/M5.md. If gone
+after a break, re-launch a fresh reviewer with the same scope (M5_DISPATCH §2-§5).
 
-Next: merge M5c and compat; compat wrappers for M5c features + flip their replay classification; FEATURE_MATRIX
-update; Standard + M5 suites, paired M3/M4 regressions (S6 m4-differential, M3 differential), negative
-controls, snapshot; independent review + re-review; tag checkpoint/m5-verified locally; report; STOP.
+Next: fix review findings with regression tests; independent re-review; D-record M5 verified; PROGRESS row;
+tag checkpoint/m5-verified locally (NO push); final report; STOP (M6 not authorized).
 On resume: `./h ci`, then continue the items above.
