@@ -596,11 +596,13 @@ _NUM = r"([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)"
 def _absolute_message(msg, t_last, scale):
     """A failure message of the model's own forecast in the context's absolute time (review
     M6 n-3): the model forecasts from the last context sample at time 0 (state: "t=0.5",
-    maps: "step 273"), while t, t_last_valid and the forecast times are absolute."""
-    msg = re.sub(r"\bt(=| )" + _NUM, lambda m: f"t{m.group(1)}{float(m.group(2)) + t_last:.6g}",
+    maps: "step 273"), while t, t_last_valid and the forecast times are absolute. Times use 12
+    significant digits (re-review n-13: with .6g a context ending near t = 100 printed "t=101"
+    for 100.999)."""
+    msg = re.sub(r"\bt(=| )" + _NUM, lambda m: f"t{m.group(1)}{float(m.group(2)) + t_last:.12g}",
                  msg)
     return re.sub(r"\bstep (\d+)\b", lambda m: f"step {m.group(1)} after the context end "
-                  f"(t={t_last + scale * int(m.group(1)):.6g})", msg)
+                  f"(t={t_last + scale * int(m.group(1)):.12g})", msg)
 
 
 def _one_context(c, horizon, dt, t, u, u_future, kind, lags, tune, library, optimizer,
@@ -624,6 +626,10 @@ def _one_context(c, horizon, dt, t, u, u_future, kind, lags, tune, library, opti
         raise ValueError(f'differentiation applies to kind="state" only, not "{kind}"')
     if kind != "history" and lags is not None:
         raise ValueError('lags applies to kind="history" only')
+    if "n_bootstrap" in fit_kw and not (tune and kind == "state"):
+        raise ValueError('n_bootstrap applies to context tuning of kind="state" only (tune=True; '
+                         'the stability refits of sindy.select.tune); kind="discrete"/"history" '
+                         "tuning runs no stability refits and tune=False runs no selection")
     # tune=True with lags=None tunes the history length L over the hook's set (1, 2, 4, 8);
     # an explicit lags fixes L; tune=False uses DEFAULT_LAGS (review M6-R3)
     if not tune and lags is None:
@@ -685,7 +691,11 @@ def forecast(context, horizon: int, dt=None, t=None, *, u=None, u_future=None,
     given, else Polynomial(2), STLSQ(), FiniteDifference()). tune=True uses context-internal
     validation (sindy.select; see _tune) and records a fallback to the frozen defaults when the
     context is too short for a reliable split.
-    fit_kw: passed to the model's fit (e.g. feature_names).
+    fit_kw: passed to the model's fit (e.g. feature_names). With kind="state" and tune=True
+    they go to sindy.select.tune, so n_bootstrap= (default 8 stability refits per candidate;
+    n_bootstrap=0 skips them: 122 instead of 1,090 fits for the default pool) applies there.
+    Context tuning of maps (kind="discrete" or "history") runs no stability refits, and
+    n_bootstrap is refused there and with tune=False (M6.5c).
     Latency (fit, tune, rollout) is measured per context with time.perf_counter."""
     horizon = _positive_int(horizon, "horizon")
     if kind not in KINDS:

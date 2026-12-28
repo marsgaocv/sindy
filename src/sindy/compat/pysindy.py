@@ -760,7 +760,7 @@ class WrappedOptimizer(_Opt):
       with its intercept, in normalized coordinates. Upstream predictions can therefore differ
       from its own coefficients (e.g. SR3 0.29, ElasticNet 7.6, and normalized Ridge at the
       scale of the data).
-    * This is treated as an upstream defect, not emulated."""
+    * This is an upstream defect (research/upstream/bugs BUG-0083), not emulated."""
 
     def __init__(self, optimizer, normalize_columns=False, unbias=True):
         self._store(locals())

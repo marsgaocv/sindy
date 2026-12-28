@@ -40,22 +40,36 @@ model.solver_status.constraint_residual            # ||C vec(Ξ) - d||_inf
   every term scales with a row of C and its d_i and with Ξ and d together, so the test does not
   depend on row scaling or on the units of the data; a support of the sparse variable whose
   projection fails the test is replaced by the larger support (the constrained coefficients
-  added); (b) the rows are nearly dependent (condition above 1/√eps) and the constrained
-  coefficients are more than 1/√eps times larger (Frobenius norm, solve units) than the
-  minimum-norm least-squares solution of Θξ ≈ y (numerical rank of Θ, no ridge term): a
-  nearly inconsistent system whose solution is blown up along an almost null direction. Such a
-  solution is backward stable, so (a) cannot see it. The reference scales with the data exactly
-  like Ξ and does not depend on ν. (Review M6-R5: the earlier reference, the ridge solve
-  (ΘᵀΘ + I/ν)⁻¹Θᵀy, shrank to 0 when ΘᵀΘ ≪ 1/ν and flagged consistent fits.) What is tested
-  (`tests/sindy/test_m6d_numerics.py`, `tests/sindy/test_m6_review_fixes.py`): the
-  near-inconsistent case is `failed` with y and d scaled by 1, 1e-6, 1e-10 and 1e6, and with Θ
-  scaled by 1e-6 to 1e4 (y by 1e-6 to 1e6), ν from 1e-12 to 1e6 and both `normalize_columns`
-  settings; the consistent near-copy row (d₃ = 0) is never `failed` over that same grid, nor in
-  the reviewer's probe (Θ and y scaled 1e-6 to 1e-2, ν = 1e-12); the well-posed systems (row
-  scaling, homogeneous rows, column scaling) are not `failed` with y scaled by 1, 1e-6, 1e-10
-  and 1e8 at Θ scale 1 and the default ν. (b) is a heuristic for this one failure mode, not a
-  proof. Up to M5 the test (a) had an absolute ‖C_i‖ term, which hid both cases when Ξ and d
-  were small.
+  added); (b) the rows are nearly dependent and the constraints force a blow-up (M6.5c
+  correction; evidence `research/m6_5/constraint_check.md`). With the rows normalized and
+  `C = U Σ Vᵀ`, call a direction *nearly dependent* when σ_i < σ_max·√eps (the warning gate,
+  condition above 1/√eps ≈ 6.7e7). Every `Ξ` that satisfies the constraints has, along those
+  directions, at least the component `F = ‖Σ_w⁻¹ U_wᵀ d‖` (the constraints alone set it).
+  Let `S` be the norm of the minimum-norm least-squares solution of Θξ ≈ y (numerical rank of
+  Θ, no ridge term, so it scales with the data like `Ξ` and does not depend on ν) plus the
+  norm of the well-conditioned part of `C⁺d`. The fit is `failed` when
+  **cond > 1/√eps, F > S, and either ‖Ξ‖ > S/√eps or ‖y − ΘΞ‖ > ‖y‖** (the constrained fit is
+  worse than `Ξ = 0`). All norms are Frobenius norms in solve units. The message gives F, F/S,
+  which clause fired, and the remedy (drop near-duplicate rows or check `constraint_rhs`).
+  Why this rule: a consistent system with nearly dependent rows forces F no larger than the
+  weak part of its consistent solution, so it is not flagged when that solution fits the data;
+  a nearly inconsistent one (rows that differ by ε with right-hand sides that differ by δ)
+  forces F ≈ δ/ε. Such a solution is backward stable, so (a) cannot see it.
+  **Correction (M6.5c, re-review n-11, n-12).** Until M6 the rule was cond > 1/√eps and
+  ‖Ξ‖ > 1/√eps·‖least-squares fit‖. Blow-ups below that bound (for example |Ξ| ≈ 1.8e6 with
+  true coefficients ≈ 2) were reported as `converged`, and with y ≡ 0 every nearly dependent
+  system, even a consistent one, was `failed` with the message "inf x larger". On the M6.5c
+  grid (Θ scale 1e-8 to 1e6, y scale 1e-6 to 1e6, ν 1e-12 to 1e6, both `normalize_columns`
+  settings, well-posed, consistent, near-inconsistent, y ≡ 0 and rank-deficient-Θ null-space
+  pins; 3,726 fits) the old rule had 612 true positives, 576 false negatives and 213 false
+  positives; the new rule has 1,188, 0 and 0. Tests: `tests/sindy/test_m6_5c_correctness.py`
+  (both boundaries of every clause and of the σ gate), `tests/sindy/test_m6d_numerics.py`,
+  `tests/sindy/test_m6_review_fixes.py`.
+  **Not covered.** Below the gate (cond ≤ 1/√eps, no warning) nothing is checked: the
+  constraints are then determined to at least about 8 digits, and the coefficients are what
+  they ask for, however large (for example 1.8e6 at cond ≈ 1e7). A blow-up along the null
+  space of a rank-deficient Θ is caught only by the magnitude clause, because it does not
+  change the fit.
 - `project_output=True` (default, a class-3 change) returns a final constrained least-squares
   solve on the support of the sparse variable, so the returned `Ξ` satisfies the constraints
   to rounding. Upstream returns the sparse variable, which does not satisfy them in general.

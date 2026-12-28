@@ -126,7 +126,7 @@ Decision key (FEATURE_MATRIX §17 recommendations, adopted by D-0014 unless note
 | PR-09, PR-10 (irregular) | delay-coordinate (history) and context forecasting on irregular time grids | unsupported combination | delay windows need a regular grid | `ValueError`; state path with `sindy.fit(t=...)` and `forecast(t=...)` | docs/guide/forecasting.md |
 | PR-17 (M6 models) | `sindy.save` of HistoryModel, DirectForecaster, baselines, and of `model.selection` | deferred | not serialized yet | refit from the recorded configuration (`model.selection.chosen_config`) | docs/guide/forecasting.md |
 | PR-26 | DMD and reservoir-computing forecast baselines | deferred | M6 provides persistence and linear AR; others belong to the benchmark (M7+) | `sindy.baselines.Persistence`, `LinearAR` | docs/plans/M6.md |
-| OPT-27..29 (predict) | compat `WrappedOptimizer.predict` through the inner regressor | convention difference | upstream predicts before unbiasing, with intercept, in normalized coordinates (inconsistent with its own coefficients); compat predicts with the final coefficients | — | review M6-R12; research/upstream/probes/m6_review/ |
+| OPT-27..29 (predict) | compat `WrappedOptimizer.predict` through the inner regressor | convention difference | upstream predicts before unbiasing, with intercept, in normalized coordinates (inconsistent with its own coefficients); compat predicts with the final coefficients | — | upstream defect BUG-0083 (research/upstream/bugs); review M6-R12; research/upstream/probes/m6_review/ |
 
 Compatibility layer notes: `sindy.compat.pysindy` reproduces several excluded upstream
 behaviours for parity (for example `GeneralizedLibrary`, `IdentityLibrary`, `odeint`, the

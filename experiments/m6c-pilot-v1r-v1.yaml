@@ -1,0 +1,50 @@
+protocol_id: m6c-pilot-v1r-v1
+stage: M6c
+description: >
+  replication of m6c-pilot-v1 with the M6.5c evaluator (no clean query states). Identical to
+  the frozen m6c-pilot-v1 (systems, views, noise levels, seeds 6001-6010, adapter, settings)
+  except for the protocol id and this description. The plan calls it m6c-pilot-v1r; protocol
+  ids must end in -v<N>, hence m6c-pilot-v1r-v1. Under observed_test the evaluator now writes
+  no clean x_query/x0 to query.npz (docs/plans/M6.5.md M6.5c, review M6-R9). Every saved
+  prediction is to be compared bitwise with R20261227-230132 (sindy-bench/tools/compare_runs.py).
+  Development test split only (M9 final and hidden tiers sealed).
+purpose: development
+suite: full
+dtype: float64
+splits: by_trajectory (train / valid / test from disjoint IC seeds; observed test forecast-set trajectories give origins and contexts; clean futures evaluator-only)
+selection: validation
+hardware: cpu
+threads: 1
+allow_paid_jobs: false
+sandbox: true
+frozen: false
+timeout_s: 3600
+statistical_unit: dataset (system, view, noise, seed); clusters (cell, seed)
+scoring_version: score-v1
+failure_handling: record every case and arm; failed/timeout cases are final
+allowed_adapters: [m6c_pilot]
+systems: [oscillator, van_der_pol, duffing, lorenz]
+tasks: [forecasting]
+seeds: [6001, 6002, 6003, 6004, 6005, 6006, 6007, 6008, 6009, 6010]
+max_concurrent_jobs: 16
+params:
+  observed_test: true
+  system: {n_test: 4}
+  method:
+    m6c:
+      integrator: {method: LSODA, rtol: 1.0e-8, atol: 1.0e-8}
+      pool_grid: 50
+      context_fraction: 0.6
+      horizon_steps: 500
+      horizons: [1, 10, 100, 500]
+case_params:
+  lorenz: {method: {m6c: {horizon_steps: 2500, horizons: [1, 50, 500, 2500]}}}
+presets:
+  full: {method: {m6c: {family: state, observed: all}}}
+  partial: {method: {m6c: {family: history, observed: [0]}}}
+exclude:
+- {system: van_der_pol, preset: partial}
+- {system: duffing, preset: partial}
+grid:
+  preset: [full, partial]
+  system.noise: [0.0, 0.01, 0.05]

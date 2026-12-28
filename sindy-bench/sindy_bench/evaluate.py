@@ -6,6 +6,11 @@ Split isolation: the adapter receives
                  test initial states + target times (for forecasting).
 Test targets (true derivatives, future states) and the scoring scale stay in evaluator.npz,
 which the adapter never receives. Forecasts are scored on future samples only.
+
+With `observed_test` (M6c protocols) query.npz holds no clean state at all (M6.5c, review
+M6-R9): only the observed forecast-set trajectories `obs_forecast`, the target times and the
+known future controls. The clean derivative queries `x_query` and the clean initial states
+`x0` are not written; the clean futures stay in the evaluator's memory.
 """
 from __future__ import annotations
 
@@ -97,12 +102,18 @@ def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
     if n_test < 2:
         raise ValueError("need >= 2 test trajectories (derivative and forecast sets are disjoint)")
     d_idx, f_idx = np.arange(0, n_test, 2), np.arange(1, n_test, 2)
-    query = {"x_query": data["clean_test"][d_idx], "x0": data["clean_test"][f_idx, 0],
-             "t_forecast": data["t"] * (dt_given / dt_true)}
-    if "u_test" in data:
-        query["u_query"], query["u_forecast"] = data["u_test"][d_idx], data["u_test"][f_idx]
     if observed_test:
-        query["obs_forecast"] = data["obs_test"][f_idx]
+        # M6.5c (M6-R9 follow-up): no clean state reaches a file the adapter can read; origins
+        # and contexts come from the observed forecast-set trajectories only
+        query = {"obs_forecast": data["obs_test"][f_idx],
+                 "t_forecast": data["t"] * (dt_given / dt_true)}
+        if "u_test" in data:
+            query["u_forecast"] = data["u_test"][f_idx]
+    else:
+        query = {"x_query": data["clean_test"][d_idx], "x0": data["clean_test"][f_idx, 0],
+                 "t_forecast": data["t"] * (dt_given / dt_true)}
+        if "u_test" in data:
+            query["u_query"], query["u_forecast"] = data["u_test"][d_idx], data["u_test"][f_idx]
     np.savez(artifact_dir / "query.npz", **query)
     ev = {"dx_test": data["dx_test"][d_idx], "clean_test": data["clean_test"][f_idx],
           "params": data["params"],
@@ -575,6 +586,11 @@ def prepare_pde(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
     sys_overrides = p.pop("system", {})
     method = p.pop("method", {})
     cache = bool(p.pop("generator_cache", False))
+    if p.pop("observed_test", False):
+        # M6.5c: query.npz of a PDE case is the clean test field (derivative-level scoring);
+        # an observed-only PDE protocol would need its own query design
+        raise ValueError("observed_test is not supported for PDE cases: their query.npz holds "
+                         "the clean test fields")
     artifact_dir.mkdir(parents=True, exist_ok=True)
     sysm = systems.REGISTRY[case["system"]]
     data = systems.generate(case["system"], case["seed"], sys_overrides, cache=cache)
