@@ -83,4 +83,26 @@ def test_freeze_manifest_v2_matches_the_tree():
     spec.loader.exec_module(m)
     if not m.MANIFEST.exists():
         pytest.skip("v2 manifest not yet written")
-    assert m.check() == []
+    # After M7 the continuous track (M8a, D-0033) changes the package on purpose: the `package`
+    # group records the frozen construction checkpoint and is checked against the tag below;
+    # every benchmark, protocol, analysis and RSI-I file must still match the tree.
+    groups = json.loads(m.MANIFEST.read_text())["files"]
+    assert [p for p in m.check() if groups.get(p, {}).get("group") != "package"] == []
+
+
+def test_freeze_manifest_v2_package_group_matches_the_m7_tag():
+    """The `package` hashes are exactly src/sindy at checkpoint/m7-frozen (D-0032)."""
+    man = ROOT / "research" / "bench" / "FREEZE_MANIFEST_v2.json"
+    if not man.exists():
+        pytest.skip("v2 manifest not yet written")
+    files = json.loads(man.read_text())["files"]
+    tag = subprocess.run(["git", "rev-parse", "-q", "--verify", "checkpoint/m7-frozen^{commit}"],
+                         cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    if not tag:
+        pytest.skip("tag checkpoint/m7-frozen not available")
+    for path, rec in files.items():
+        if rec["group"] != "package":
+            continue
+        blob = subprocess.run(["git", "show", f"{tag}:{path}"], cwd=ROOT,
+                              capture_output=True).stdout
+        assert hashlib.sha256(blob).hexdigest() == rec["sha256"], path
