@@ -204,67 +204,6 @@ def _unbias(theta, y, support, gram=None):
     return _solve_grouped(theta, y, support, 0.0, gram)
 
 
-# M5a (class 1 implementation change, research/m5/M5A_PROTOCOL.md): for equal-shape problems
-# the D-0016 gate (eigvalsh, radius, margins) of all members that share a block pattern is
-# computed as one stack. The rest stays per member with the scalar path's own LAPACK (SciPy's
-# potrf/potrs; NumPy's cholesky links a different OpenBLAS and differs in the last bits) and
-# arrays (BLAS rounding depends on their memory layout, and theta[:, cols] is F-ordered), so
-# results are bitwise those of _solve_grouped (research/attempts/m5a-a001-fully-stacked.py).
-_BATCHED = False        # private switch; False = the scalar M4 path (correctness baseline)
-_TRACE = None           # test hook: a list receiving every STLSQ solve (phase, member, ...)
-
-
-def _batchable(thetas, ys=None) -> bool:
-    return (_BATCHED and len(thetas) > 1 and len({np.shape(t) for t in thetas}) == 1
-            and (ys is None or len({np.shape(v) for v in ys}) == 1))
-
-
-def _solve_stacked(xs, ys, grams, gstack, members, supports, alpha):
-    """[_solve_grouped(xs[k], ys[k], s, alpha, grams[k]) for k, s in zip(members, supports)]
-    for equal-shape problems; gstack is the (B, P, P) stack of the grams[k][0]."""
-    from scipy.linalg.lapack import dpotrf, dpotrs
-    n, p = xs[0].shape
-    d = ys[0].shape[1]
-    out = [(np.zeros((p, d)), [0] * d, [0] * d, [float("nan")] * d, [""] * d) for _ in members]
-    blocks: dict[tuple, list[int]] = {}         # (columns, targets) -> positions in members
-    for j, sup in enumerate(supports):
-        groups: dict[bytes, list[int]] = {}
-        for i in range(d):
-            if sup[:, i].any():
-                groups.setdefault(sup[:, i].tobytes(), []).append(i)
-        for key, idx in groups.items():
-            blocks.setdefault((key, tuple(idx)), []).append(j)
-    for (key, idx), js in blocks.items():
-        cols, idx = np.frombuffer(key, dtype=bool), list(idx)
-        c_ix, k = np.flatnonzero(cols), int(cols.sum())
-        chol, ai = np.zeros(len(js), dtype=bool), alpha * np.eye(k)
-        if n >= k and n * _EPS < 0.5:            # the gate of _solve_block, per member
-            g = gstack[np.ix_([members[j] for j in js], c_ix, c_ix)]
-            lam = np.linalg.eigvalsh(g)
-            e = (n * _EPS / (1 - n * _EPS) * np.trace(g, axis1=1, axis2=2)
-                 + 8 * (k + 2) * _EPS * np.abs(lam[:, -1]))
-            lo, hi = lam[:, 0] - e, lam[:, -1] + e
-            chol = (lo > 0) & (lo >= RANK_CERT * hi) & ((hi + alpha) <= GRAM_COND_MAX * (lo + alpha))
-        for t, j in enumerate(js):
-            m = members[j]
-            a = xs[m][:, cols]
-            if chol[t]:                          # cho_solve + refinement, as _solve_block
-                fac, info = dpotrf(g[t] + ai, lower=1, clean=0)
-                if info:                         # as cho_factor (scipy.linalg._cholesky)
-                    raise np.linalg.LinAlgError(f"{info}-th leading minor of the array is not "
-                                                "positive definite")
-                x = dpotrs(fac, grams[m][1][c_ix[:, None], idx], lower=1)[0]
-                x = x + dpotrs(fac, a.T @ (ys[m][:, idx] - a @ x) - alpha * x, lower=1)[0]
-                r, c, meth = k, float(np.sqrt(lam[t, -1] / lam[t, 0])), "gram-cholesky"
-            else:
-                (x, r, c), meth = lstsq_svd(a, ys[m][:, idx], alpha), "svd"
-            coef, rk, nc, cd, me = out[j]
-            coef[c_ix[:, None], idx] = x
-            for i in idx:
-                rk[i], nc[i], cd[i], me[i] = r, k, c, meth
-    return out
-
-
 def _initial(theta, y, initial_guess, norms=None):
     """Initial coefficients in the units of `theta` (normalized if norms is given). A user
     initial_guess is always in physical units (PySINDy reads it in normalized units, BUG-0023)."""
@@ -329,16 +268,6 @@ class STLSQ(_Config):
         theta, y, _ = _check_inputs(theta, y, sample_weight)
         return _stlsq(self, [theta], [y], group=False)[0][0]
 
-    def _fit_batch(self, thetas, ys, sample_weights=None):
-        """[self.fit(Θ_b, Y_b, w_b) for each b] in lockstep (mode="independent"); equal-shape
-        problems use the stacked solves when optimizers._BATCHED is on (M5a)."""
-        sw = [None] * len(thetas) if sample_weights is None else list(sample_weights)
-        pairs = []
-        for t, v, w in zip(thetas, ys, sw):     # the loop's error order: member b, then b + 1
-            pairs.append(_check_inputs(t, v, w)[:2])
-            _normalize(pairs[-1][0], self.normalize_columns)
-        return _stlsq(self, [t for t, _ in pairs], [v for _, v in pairs], group=False)[0]
-
     def fit_group(self, thetas, ys, sample_weights=None):
         """Shared-support STLSQ over B problems (plan §6.2 `shared_support`, PR-02).
 
@@ -368,33 +297,20 @@ def _stlsq(cfg: STLSQ, thetas, ys, group: bool):
     for STLSQ.fit, arithmetic identical to a single fit). group=True: one shared support."""
     b = len(thetas)
     p, d = thetas[0].shape[1], ys[0].shape[1]
-    stacked = _batchable(thetas, ys)
-    xs, norms, units = [], [], []
-    for th in thetas:
+    xs, norms, grams, units = [], [], [], []
+    for th, y in zip(thetas, ys):
         x, nm = _normalize(th, cfg.normalize_columns)
         xs.append(x)
         norms.append(nm)
+        grams.append(_gram(x, y))                # every iteration solves a block of it
         # coefficients in threshold units = coefficients in solve units / unit
         units.append(nm[:, None] if (nm is not None and cfg.threshold_units == "physical")
                      else np.ones((1, 1)))
-    grams = [_gram(x, y) for x, y in zip(xs, ys)]   # every iteration solves a block of it
-    gstack = np.stack([g for g, _ in grams]) if stacked else None
-
-    def solve(phase, members, alpha):
-        sups = [supports[k] for k in members]
-        out = (_solve_stacked(xs, ys, grams, gstack, members, sups, alpha) if stacked else
-               [_solve_grouped(xs[k], ys[k], s, alpha, grams[k]) for k, s in zip(members, sups)])
-        if _TRACE is not None:
-            _TRACE.extend((phase, k, s.copy(), o[0].copy(), *map(tuple, o[1:]))
-                          for k, s, o in zip(members, sups, out))
-        return out
-
     supports = [np.ones((p, d), dtype=bool) for _ in range(b)]
     # The initial guess only seeds the first support comparison (as upstream, OP-B-6).
-    if cfg.initial_guess is None:
-        prevs = [o[0] != 0 for o in solve("init", list(range(b)), 0.0)]
-    else:
-        prevs = [_initial(xs[k], ys[k], cfg.initial_guess, norms[k]) != 0 for k in range(b)]
+    prevs = [(_solve_grouped(xs[k], ys[k], supports[k], 0.0, grams[k])[0]
+              if cfg.initial_guess is None else
+              _initial(xs[k], ys[k], cfg.initial_guess, norms[k])) != 0 for k in range(b)]
     if group:
         prevs = [np.logical_or.reduce(prevs)] * b
     coefs = [np.zeros((p, d)) for _ in range(b)]
@@ -417,8 +333,8 @@ def _stlsq(cfg: STLSQ, thetas, ys, group: bool):
         active = [k for k in active if k not in done]
         if not active:
             break
-        for k, o in zip(active, solve(it, active, cfg.alpha)):
-            raws[k], *diag[k] = o
+        for k in active:
+            raws[k], *diag[k] = _solve_grouped(xs[k], ys[k], supports[k], cfg.alpha, grams[k])
             iters[k] = it
         if group:
             mag = np.sqrt(np.mean([(raws[k] / units[k]) ** 2 for k in active], axis=0))
@@ -437,8 +353,6 @@ def _stlsq(cfg: STLSQ, thetas, ys, group: bool):
             else:
                 prevs[k], supports[k] = supports[k], news[k]
         active = [k for k in active if k not in done]
-    ub = [k for k in range(b) if cfg.unbias and supports[k].any()]
-    ub = dict(zip(ub, solve("unbias", ub, 0.0)))
     results = []
     for k in range(b):
         rank, ncol, cond, meth = diag[k]
@@ -448,8 +362,8 @@ def _stlsq(cfg: STLSQ, thetas, ys, group: bool):
             hit = np.argwhere((r > 0.9) & (r < 1.1))
             near = tuple((int(a), int(c), float(raws[k][a, c])) for a, c in hit)
         coef = coefs[k]
-        if k in ub:
-            coef, rank, ncol, cond, meth = ub[k]
+        if cfg.unbias and supports[k].any():
+            coef, rank, ncol, cond, meth = _unbias(xs[k], ys[k], supports[k], grams[k])
         if norms[k] is not None:
             coef = coef / norms[k][:, None]
         status = SolverStatus(state[k], iters[k], msg[k], tuple(rank), tuple(ncol), tuple(cond),

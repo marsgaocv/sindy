@@ -246,10 +246,6 @@ class _Model:
             res = [self.optimizer.fit(theta, y) if weights is None else
                    self.optimizer.fit(theta, y, sample_weight=np.concatenate(weights))]
             coef, support = res[0].coef, res[0].support
-        elif mode == "independent" and hasattr(self.optimizer, "_fit_batch") \
-                and _opt._batchable(thetas):
-            res = self.optimizer._fit_batch(thetas, targets, weights)     # M5a stacked solves
-            coef, support = [r.coef for r in res], [r.support for r in res]
         elif mode == "independent":
             res = [self.optimizer.fit(th, y) if weights is None else
                    self.optimizer.fit(th, y, sample_weight=w)
