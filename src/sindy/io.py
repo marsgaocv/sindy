@@ -47,6 +47,10 @@ def _term_json(t):
 
 def to_dict(model) -> dict:
     f = model._get("coef") is not None and model._fit
+    if f.get("grid") is not None:
+        from ._validate import unsupported
+        raise unsupported("PDE/PR-17", "saving a model fitted on PDE fields (grid metadata and "
+                          "PDE libraries are not serialized yet)")
     st = f["status"]
     return _jsonable({
         "format": FORMAT, "format_version": FORMAT_VERSION,

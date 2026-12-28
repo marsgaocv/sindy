@@ -91,8 +91,101 @@ def _spline(t, u):
     return lambda tt: np.asarray(s(tt), dtype=np.float64)
 
 
+def _pde_library(m):
+    """M5b: strong (PDELibrary) or weak (WeakPDELibrary) form with the same term set."""
+    L = m["library"]
+    kw = dict(function_library=sindy.Polynomial(L["degree"], include_bias=False),
+              derivative_order=L["derivative_order"], include_bias=L.get("include_bias", True),
+              include_interaction=L.get("include_interaction", True),
+              method=L.get("space_method", "finite_difference"), order=L.get("space_order", 2))
+    if m["form"] == "strong":
+        return sindy.PDELibrary(**kw)
+    if m["form"] == "weak":
+        w = m["weak"]
+        return sindy.WeakPDELibrary(**kw, n_windows=w["n_windows"], window=tuple(w["window"]),
+                                    p=w["p"], seed=w.get("seed", 0))
+    raise NotImplementedError(f"PDE form {m['form']}")
+
+
+def _canon_pde_term(t, d):
+    """("pde", f, (alpha, c)) -> ["pde", exponents over d channels, alpha, c] (c=-1: none)."""
+    _, f, dc = t
+    fe = [0] * d if f is None else [int(v) for v in f]
+    return ["pde", fe, [] if dc is None else [int(v) for v in dc[0]],
+            -1 if dc is None else int(dc[1])]
+
+
+def run_pde(inp):
+    import resource
+    import tracemalloc
+    spec = inp["spec"]
+    m = spec["method"]
+    fit = np.load(spec["fit_path"])
+    query = np.load(spec["query_path"])
+    ndim = int(spec["space_dims"])
+    grid = sindy.Grid(*[fit[f"grid_{k}"] for k in range(ndim)],
+                      periodic=[bool(v) for v in fit["periodic"]])
+    t = fit["t"]
+    xs = fit["x_train"].astype(np.float64)
+    mode = m.get("mode", "shared")
+    one = xs.shape[0] == 1 and mode == "shared"
+    data = xs[0] if one else xs
+    kw = {"dt": float(t[1] - t[0]), "grid": grid}
+    if mode != "shared":
+        kw["mode"] = mode
+
+    def make():
+        return sindy.SINDy(_pde_library(m), _optimizer(m["optimizer"]),
+                           _differentiation(m.get("differentiation", {})))
+    timing = spec.get("timing") or {}
+    warm, reps = int(timing.get("warmups", 0)), int(timing.get("repeats", 1))
+    fit_times = []
+    for i in range(warm + reps):
+        model = make()
+        t0 = time.perf_counter()
+        model.fit(data, **kw)
+        if i >= warm:
+            fit_times.append(time.perf_counter() - t0)
+    tracemalloc.start()                                   # one extra, untimed fit
+    make().fit(data, **kw)
+    alloc_peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    coef = np.asarray(model.coefficients)
+    if coef.ndim == 3:                                    # (B, P, D) -> (P, B*D), block-major
+        coef = np.concatenate(list(coef), axis=1)
+    d = xs.shape[-1]
+    out = {"coef": coef,
+           "terms_json": np.array(json.dumps([_canon_pde_term(tm, d) for tm in model.terms])),
+           "feature_names_json": np.array(json.dumps(model.term_names))}
+    t0 = time.perf_counter()
+    xq = query["x_query"]
+    if model.coefficients.ndim == 3:
+        out["deriv_pred"] = np.asarray(model.predict_derivative(xq))
+    else:
+        out["deriv_pred"] = np.stack([model.predict_derivative(f) for f in xq])
+    timings = {"fit_s_median": float(np.median(fit_times)), "fit_s_all": fit_times,
+               "fit_repeats": reps, "fit_warmups": warm,
+               "predict_s": time.perf_counter() - t0}
+    st = model.status
+    info = model.field_info
+    extra = {"solver": [s.as_dict() for s in (st.solvers or (st.solver,))],
+             "n_features": len(model.terms), "term_names": model.term_names,
+             "form": info["form"], "n_rows": info["n_rows"],
+             "forecast": "not supported: PDE forecasts (method of lines) are not implemented"}
+    if info["weak"]:
+        w0 = info["weak"][0]
+        extra["weak"] = {k: w0[k] for k in ("n_windows", "window_points", "window_extent", "p",
+                                            "seed", "test_function", "quadrature", "term_forms")}
+    np.savez(spec["output_path"], **out)
+    return {"metrics": {"peak_rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0,
+                        "fit_alloc_peak_mb": alloc_peak / 2 ** 20},
+            "timings": timings, "extra": extra, "artifacts": {"output": spec["output_path"]}}
+
+
 def run_case(inp):
     spec = inp["spec"]
+    if spec["kind"] == "pde":                             # M5b
+        return run_pde(inp)
     if spec["kind"] not in ("ode", "map"):
         raise NotImplementedError("PDE cases are M5 (FEATURE_MATRIX PDE-*)")
     m = spec["method"]

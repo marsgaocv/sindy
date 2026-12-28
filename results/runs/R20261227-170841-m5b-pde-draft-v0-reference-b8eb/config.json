@@ -1,0 +1,1912 @@
+{
+ "schema": "run_config/v1",
+ "run_id": "R20261227-170841-m5b-pde-draft-v0-reference-b8eb",
+ "created": "2026-12-27T17:08:41.790-08:00",
+ "host": "rackjesh",
+ "protocol_path": "experiments/m5b-pde-draft-v0.yaml",
+ "protocol": {
+  "protocol_id": "m5b-pde-draft-v0",
+  "description": "M5b development smoke protocol (NOT the measured run): same design as m5b-pde-v1 on the pilot seed 1 only, to exercise the PDE evaluator and both adapters end to end before freezing m5b-pde-v1. Results of this protocol are not reported as evidence.",
+  "purpose": "development",
+  "suite": "quick",
+  "dtype": "float64",
+  "splits": "by_trajectory (train/valid/test fields from disjoint IC seeds; one clean test field per training member for derivative-level scoring)",
+  "selection": "default",
+  "hardware": "cpu",
+  "threads": 1,
+  "allow_paid_jobs": false,
+  "sandbox": true,
+  "frozen": false,
+  "timeout_s": 1800,
+  "statistical_unit": "dataset-seed",
+  "scoring_version": "score-v1",
+  "failure_handling": "record every case",
+  "allowed_adapters": [
+   "reference",
+   "candidate"
+  ],
+  "systems": [
+   "burgers_pde",
+   "burgers_nu",
+   "lambda_omega"
+  ],
+  "tasks": [
+   "discovery"
+  ],
+  "seeds": [
+   1
+  ],
+  "max_concurrent_jobs": 12,
+  "params": {
+   "generator_cache": true,
+   "timing": {
+    "warmups": 0,
+    "repeats": 1
+   },
+   "method": {
+    "differentiation": {
+     "type": "finite_difference",
+     "order": 2
+    },
+    "optimizer": {
+     "type": "stlsq",
+     "threshold": 0.05,
+     "alpha": 1e-05,
+     "max_iter": 20,
+     "normalize_columns": false
+    },
+    "library": {
+     "type": "pde",
+     "degree": 2,
+     "derivative_order": 3,
+     "include_bias": true,
+     "include_interaction": true,
+     "space_method": "finite_difference",
+     "space_order": 2
+    },
+    "weak": {
+     "n_windows": 200,
+     "window": [
+      31,
+      51
+     ],
+     "p": 4,
+     "seed": 0
+    }
+   }
+  },
+  "case_params": {
+   "lambda_omega": {
+    "method": {
+     "library": {
+      "degree": 3,
+      "derivative_order": 2,
+      "include_interaction": false
+     },
+     "weak": {
+      "window": [
+       21,
+       17,
+       17
+      ]
+     }
+    }
+   }
+  },
+  "presets": {
+   "strong": {
+    "method": {
+     "form": "strong"
+    }
+   },
+   "weak": {
+    "method": {
+     "form": "weak"
+    }
+   }
+  },
+  "grid": {
+   "preset": [
+    "strong",
+    "weak"
+   ],
+   "system.noise": [
+    0.0,
+    0.01,
+    0.05
+   ],
+   "method.mode": [
+    "shared",
+    "independent",
+    "shared_support"
+   ]
+  },
+  "exclude": [
+   {
+    "system": "burgers_pde",
+    "method.mode": "independent"
+   },
+   {
+    "system": "burgers_pde",
+    "method.mode": "shared_support"
+   },
+   {
+    "system": "lambda_omega",
+    "method.mode": "independent"
+   },
+   {
+    "system": "lambda_omega",
+    "method.mode": "shared_support"
+   }
+  ]
+ },
+ "protocol_sha256": "8734ad16471b2edcfd0a042baf6f823c909291f3e342ce06d12322f01d33dd07",
+ "adapter": "reference",
+ "adapter_spec": {
+  "env": "sindy-ref",
+  "script": "sindy-bench/adapters/pysindy_ref.py",
+  "bench": true,
+  "description": "pinned upstream PySINDy (external reference only)"
+ },
+ "env": {
+  "env": "sindy-ref",
+  "python": "3.11.13",
+  "freeze_sha256": "b40e4c8755951e3f"
+ },
+ "code": {
+  "commit": "9a670ba741b7cfd4d3421ea791731d4d0c13955a",
+  "dirty": true,
+  "dirty_hash": "763be79f40388e31",
+  "branch": "worktree-agent-a9e26ff40d0cfcf27"
+ },
+ "budget_id": "local-2026-12-v1",
+ "note": "M5b smoke (pilot seed 1, not evidence)",
+ "cases": [
+  {
+   "system": "burgers_pde",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.0,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_pde/discovery/s1/r0/preset=strong/system.noise=0.0/method.mode=shared",
+   "task_key": "4d7a14cc6280aa4b"
+  },
+  {
+   "system": "burgers_pde",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.01,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_pde/discovery/s1/r0/preset=strong/system.noise=0.01/method.mode=shared",
+   "task_key": "bbead38ad0573ce6"
+  },
+  {
+   "system": "burgers_pde",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.05,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.05
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_pde/discovery/s1/r0/preset=strong/system.noise=0.05/method.mode=shared",
+   "task_key": "7ca51c57172781bf"
+  },
+  {
+   "system": "burgers_pde",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.0,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_pde/discovery/s1/r0/preset=weak/system.noise=0.0/method.mode=shared",
+   "task_key": "683993993bd87997"
+  },
+  {
+   "system": "burgers_pde",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.01,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_pde/discovery/s1/r0/preset=weak/system.noise=0.01/method.mode=shared",
+   "task_key": "89b91cc1181c4027"
+  },
+  {
+   "system": "burgers_pde",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.05,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.05
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_pde/discovery/s1/r0/preset=weak/system.noise=0.05/method.mode=shared",
+   "task_key": "e00a34d0c92cbc96"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.0,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=strong/system.noise=0.0/method.mode=shared",
+   "task_key": "bc4dd07159ecada5"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.0,
+    "method.mode": "independent"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "independent"
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=strong/system.noise=0.0/method.mode=independent",
+   "task_key": "00244b19edef255b"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.0,
+    "method.mode": "shared_support"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "shared_support"
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=strong/system.noise=0.0/method.mode=shared_support",
+   "task_key": "16e4cf7885055579"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.01,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=strong/system.noise=0.01/method.mode=shared",
+   "task_key": "77740f536c3e799d"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.01,
+    "method.mode": "independent"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "independent"
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=strong/system.noise=0.01/method.mode=independent",
+   "task_key": "3e027c7a27a76dd0"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.01,
+    "method.mode": "shared_support"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "shared_support"
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=strong/system.noise=0.01/method.mode=shared_support",
+   "task_key": "7a4245d002121005"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.05,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.05
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=strong/system.noise=0.05/method.mode=shared",
+   "task_key": "6e7c494ecfa33a66"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.05,
+    "method.mode": "independent"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "independent"
+    },
+    "system": {
+     "noise": 0.05
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=strong/system.noise=0.05/method.mode=independent",
+   "task_key": "239a0fa38339d8cb"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.05,
+    "method.mode": "shared_support"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "shared_support"
+    },
+    "system": {
+     "noise": 0.05
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=strong/system.noise=0.05/method.mode=shared_support",
+   "task_key": "1be1b6a1bca0488d"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.0,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=weak/system.noise=0.0/method.mode=shared",
+   "task_key": "2eefb88d0e2df86d"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.0,
+    "method.mode": "independent"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "independent"
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=weak/system.noise=0.0/method.mode=independent",
+   "task_key": "ee38e5196d2240b6"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.0,
+    "method.mode": "shared_support"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "shared_support"
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=weak/system.noise=0.0/method.mode=shared_support",
+   "task_key": "57f96623f712aa62"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.01,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=weak/system.noise=0.01/method.mode=shared",
+   "task_key": "ffa455cd63a51391"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.01,
+    "method.mode": "independent"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "independent"
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=weak/system.noise=0.01/method.mode=independent",
+   "task_key": "3cb2935ebe1cf896"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.01,
+    "method.mode": "shared_support"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "shared_support"
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=weak/system.noise=0.01/method.mode=shared_support",
+   "task_key": "63642fcf0da62ae6"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.05,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.05
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=weak/system.noise=0.05/method.mode=shared",
+   "task_key": "9143fd81f654b181"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.05,
+    "method.mode": "independent"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "independent"
+    },
+    "system": {
+     "noise": 0.05
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=weak/system.noise=0.05/method.mode=independent",
+   "task_key": "91557de09068ba8a"
+  },
+  {
+   "system": "burgers_nu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.05,
+    "method.mode": "shared_support"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 2,
+      "derivative_order": 3,
+      "include_bias": true,
+      "include_interaction": true,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       31,
+       51
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "shared_support"
+    },
+    "system": {
+     "noise": 0.05
+    }
+   },
+   "dtype": "float64",
+   "case_id": "burgers_nu/discovery/s1/r0/preset=weak/system.noise=0.05/method.mode=shared_support",
+   "task_key": "b2e3011869e1038e"
+  },
+  {
+   "system": "lambda_omega",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.0,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 3,
+      "derivative_order": 2,
+      "include_bias": true,
+      "include_interaction": false,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       21,
+       17,
+       17
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lambda_omega/discovery/s1/r0/preset=strong/system.noise=0.0/method.mode=shared",
+   "task_key": "7e9b067f7fddb55a"
+  },
+  {
+   "system": "lambda_omega",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.01,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 3,
+      "derivative_order": 2,
+      "include_bias": true,
+      "include_interaction": false,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       21,
+       17,
+       17
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lambda_omega/discovery/s1/r0/preset=strong/system.noise=0.01/method.mode=shared",
+   "task_key": "9efc32469efaee5a"
+  },
+  {
+   "system": "lambda_omega",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "strong",
+    "system.noise": 0.05,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 3,
+      "derivative_order": 2,
+      "include_bias": true,
+      "include_interaction": false,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       21,
+       17,
+       17
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "strong",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.05
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lambda_omega/discovery/s1/r0/preset=strong/system.noise=0.05/method.mode=shared",
+   "task_key": "9b03bae21998b204"
+  },
+  {
+   "system": "lambda_omega",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.0,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 3,
+      "derivative_order": 2,
+      "include_bias": true,
+      "include_interaction": false,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       21,
+       17,
+       17
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lambda_omega/discovery/s1/r0/preset=weak/system.noise=0.0/method.mode=shared",
+   "task_key": "0aab7a570fd22801"
+  },
+  {
+   "system": "lambda_omega",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.01,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 3,
+      "derivative_order": 2,
+      "include_bias": true,
+      "include_interaction": false,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       21,
+       17,
+       17
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lambda_omega/discovery/s1/r0/preset=weak/system.noise=0.01/method.mode=shared",
+   "task_key": "c18c635a88962115"
+  },
+  {
+   "system": "lambda_omega",
+   "task": "discovery",
+   "mode": null,
+   "seed": 1,
+   "replicate": 0,
+   "grid": {
+    "preset": "weak",
+    "system.noise": 0.05,
+    "method.mode": "shared"
+   },
+   "params": {
+    "generator_cache": true,
+    "timing": {
+     "warmups": 0,
+     "repeats": 1
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 1e-05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "library": {
+      "type": "pde",
+      "degree": 3,
+      "derivative_order": 2,
+      "include_bias": true,
+      "include_interaction": false,
+      "space_method": "finite_difference",
+      "space_order": 2
+     },
+     "weak": {
+      "n_windows": 200,
+      "window": [
+       21,
+       17,
+       17
+      ],
+      "p": 4,
+      "seed": 0
+     },
+     "form": "weak",
+     "mode": "shared"
+    },
+    "system": {
+     "noise": 0.05
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lambda_omega/discovery/s1/r0/preset=weak/system.noise=0.05/method.mode=shared",
+   "task_key": "6afa6076222330c3"
+  }
+ ]
+}

@@ -1,0 +1,101 @@
+protocol_id: m5b-pde-draft-v0
+description: 'M5b development smoke protocol (NOT the measured run): same design as m5b-pde-v1
+  on the pilot seed 1 only, to exercise the PDE evaluator and both adapters end to end before
+  freezing m5b-pde-v1. Results of this protocol are not reported as evidence.'
+purpose: development
+suite: quick
+dtype: float64
+splits: by_trajectory (train/valid/test fields from disjoint IC seeds; one clean test field per
+  training member for derivative-level scoring)
+selection: default
+hardware: cpu
+threads: 1
+allow_paid_jobs: false
+sandbox: true
+frozen: false
+timeout_s: 1800
+statistical_unit: dataset-seed
+scoring_version: score-v1
+failure_handling: record every case
+allowed_adapters:
+- reference
+- candidate
+systems:
+- burgers_pde
+- burgers_nu
+- lambda_omega
+tasks:
+- discovery
+seeds:
+- 1
+max_concurrent_jobs: 12
+params:
+  generator_cache: true
+  timing:
+    warmups: 0
+    repeats: 1
+  method:
+    differentiation:
+      type: finite_difference
+      order: 2
+    optimizer:
+      type: stlsq
+      threshold: 0.05
+      alpha: 1.0e-05
+      max_iter: 20
+      normalize_columns: false
+    library:
+      type: pde
+      degree: 2
+      derivative_order: 3
+      include_bias: true
+      include_interaction: true
+      space_method: finite_difference
+      space_order: 2
+    weak:
+      n_windows: 200
+      window:
+      - 31
+      - 51
+      p: 4
+      seed: 0
+case_params:
+  lambda_omega:
+    method:
+      library:
+        degree: 3
+        derivative_order: 2
+        include_interaction: false
+      weak:
+        window:
+        - 21
+        - 17
+        - 17
+presets:
+  strong:
+    method:
+      form: strong
+  weak:
+    method:
+      form: weak
+grid:
+  preset:
+  - strong
+  - weak
+  system.noise:
+  - 0.0
+  - 0.01
+  - 0.05
+  method.mode:
+  - shared
+  - independent
+  - shared_support
+exclude:
+- system: burgers_pde
+  method.mode: independent
+- system: burgers_pde
+  method.mode: shared_support
+- system: lambda_omega
+  method.mode: independent
+- system: lambda_omega
+  method.mode: shared_support
