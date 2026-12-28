@@ -20,7 +20,7 @@ from typing import Any
 
 import numpy as np
 
-from . import metrics, systems
+from . import bench, metrics, panel as bench_panel, systems
 
 
 def _canon(term) -> tuple:
@@ -58,6 +58,11 @@ def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
     # M6c (experiments/m6c-pilot-*): opt-in observed (noisy) forecast-set test trajectories in
     # query.npz, for forecast origins and contexts. Absent from every earlier protocol.
     observed_test = bool(p.pop("observed_test", False))
+    # M7 (frozen SINDy-Bench panel, sindy_bench/panel.py): opt-in library role and training-data
+    # transforms; absent from every earlier protocol, whose cases are therefore unchanged.
+    pan = p.pop("panel", None)
+    if pan is not None:
+        method = bench_panel.resolve_method(case["system"], method, pan)
     artifact_dir.mkdir(parents=True, exist_ok=True)
     sysm = systems.REGISTRY[case["system"]]
     if "n_steps_factor" in transform:            # sample size at fixed dt
@@ -97,6 +102,8 @@ def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
         fit["x_train"], fit["t_train"] = np.stack(rows), np.stack(ts)
         if "_u" in fit:
             fit["u_train"] = np.stack(fit.pop("_u"))
+    if pan is not None:
+        fit = _panel_fit_transform(fit, pan, sysm.kind)
     np.savez(artifact_dir / "fit.npz", **fit)
     # Disjoint test trajectories: derivative queries reveal full states, so they must never be
     # the trajectories whose futures are scored (FAILURES.md F-0004).
@@ -129,8 +136,35 @@ def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
             "query_path": str(artifact_dir / "query.npz"),
             "output_path": str(artifact_dir / "output.npz"),
             "data_hash": systems.data_hash(data), "generator": systems.GENERATOR_VERSION}
+    if pan is not None:
+        spec["bench"] = {**pan, "panel_version": bench_panel.PANEL_VERSION}
     (artifact_dir / "spec.json").write_text(json.dumps(spec, indent=1))
     return {"spec": spec, "evaluator": ev, "truth": truth}
+
+
+def _panel_fit_transform(fit: dict, pan: dict, kind: str) -> dict:
+    """Panel resolution axes on the adapter's training and validation data only; the test
+    trajectories, forecast origins, horizons and scoring grid are unchanged (so a resolution
+    case changes the information available for fitting, not what is scored).
+    train_stride k: every k-th sample (coarser sampling at fixed duration);
+    train_fraction f: the first max(round(f T), 16) samples (shorter duration at fixed spacing)."""
+    k, f = int(pan.get("train_stride", 1)), float(pan.get("train_fraction", 1.0))
+    if k == 1 and f == 1.0:
+        return fit
+    if kind == "map":
+        raise ValueError("panel resolution transforms change a discrete map; not defined")
+    if "t_train" in fit:
+        raise ValueError("panel resolution transforms are not defined for irregular sampling")
+    if k != 1 and f != 1.0:
+        raise ValueError("one panel resolution axis per case")
+    out = dict(fit)
+    T = fit["t"].size
+    sl = slice(None, None, k) if k != 1 else slice(0, max(int(round(f * T)), 16))
+    out["t"] = fit["t"][sl]
+    for key in ("x_train", "x_valid", "u_train", "u_valid"):
+        if key in fit:
+            out[key] = fit[key][:, sl]
+    return out
 
 
 def scale_states(data: dict[str, Any], s: np.ndarray) -> dict[str, Any]:
@@ -205,7 +239,26 @@ def score(prep: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
         weights = None
         out.update(metrics.forecast_metrics(o["forecast"], true_future, ev["t"], ev["scale"],
                                             weights=weights))
+    if spec.get("bench") is not None:
+        out["bench"] = bench_ode(o, ev, truth, spec, terms, coef)
     return out
+
+
+def bench_ode(o, ev, truth, spec, terms, coef) -> dict[str, Any]:
+    """Frozen SINDy-Bench metrics (bench-v1, sindy_bench/bench.py) of a panel ODE/map case."""
+    D = spec["dim"]
+    b: dict[str, Any] = {"bench_scoring_version": bench.BENCH_SCORING_VERSION}
+    b.update(bench.discovery(coef, terms, truth, D))
+    if "deriv_pred" in o:
+        b.update(metrics.derivative_error(o["deriv_pred"], ev["dx_test"]))
+    if "forecast" in o:
+        b["forecast"] = bench.forecast(o["forecast"], ev["clean_test"], ev["t"], ev["scale"])
+        if spec["system"] == "henon_heiles" and o["forecast"].shape == ev["clean_test"].shape:
+            b["forecast"]["energy_drift_max_rel"] = bench.energy_drift(
+                o["forecast"], systems.henon_heiles_energy)
+    if "pool_coef" in o:
+        b["oracle"] = bench.oracle(o["pool_coef"], terms, truth, D, int(o["pool_chosen"]))
+    return b
 
 
 # ----------------------------------------------------------------------------- M6c pilot
@@ -593,10 +646,16 @@ def prepare_pde(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
         # an observed-only PDE protocol would need its own query design
         raise ValueError("observed_test is not supported for PDE cases: their query.npz holds "
                          "the clean test fields")
+    pan = p.pop("panel", None)                   # M7 panel (see prepare); absent before M7
+    if pan is not None:
+        method = bench_panel.resolve_method(case["system"], method, pan)
     artifact_dir.mkdir(parents=True, exist_ok=True)
     sysm = systems.REGISTRY[case["system"]]
     data = systems.generate(case["system"], case["seed"], sys_overrides, cache=cache)
     ndim = int(data["periodic"].size)
+    dh = systems.data_hash(data)
+    if pan is not None:
+        data = _panel_pde_transform(data, pan, ndim)
     grid = {f"grid_{k}": data[f"grid_{k}"] for k in range(ndim)}
     np.savez(artifact_dir / "fit.npz", x_train=data["obs_train"], t=data["t"],
              periodic=data["periodic"], **grid)
@@ -620,10 +679,33 @@ def prepare_pde(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
             "fit_path": str(artifact_dir / "fit.npz"),
             "query_path": str(artifact_dir / "query.npz"),
             "output_path": str(artifact_dir / "output.npz"),
-            "data_hash": systems.data_hash(data), "generator": systems.GENERATOR_VERSION}
+            "data_hash": dh, "generator": systems.GENERATOR_VERSION}
+    if pan is not None:
+        spec["bench"] = {**pan, "panel_version": bench_panel.PANEL_VERSION}
     (artifact_dir / "spec.json").write_text(json.dumps(spec, indent=1))
     return {"spec": spec, "evaluator": ev, "truth": systems.truth_for(case["system"],
                                                                      data["params"])}
+
+
+def _panel_pde_transform(data: dict, pan: dict, ndim: int) -> dict:
+    """Panel PDE resolution axes. train_stride k: every k-th time sample of the training fields
+    (the clean test fields keep every sample: derivative-level scoring is per sample).
+    space_stride k: every k-th grid point along every spatial axis of the training and test
+    fields, the true test derivatives and the grid (a coarser observation grid of the same
+    continuous solution; cell weights follow the strided grid). Library roles only otherwise."""
+    k, ks = int(pan.get("train_stride", 1)), int(pan.get("space_stride", 1))
+    if "train_fraction" in pan:
+        raise ValueError("train_fraction is not defined for PDE panel cases")
+    out = dict(data)
+    if k != 1:
+        out["obs_train"], out["t"] = data["obs_train"][:, ::k], data["t"][::k]
+    if ks != 1:
+        sp = (slice(None), slice(None)) + (slice(None, None, ks),) * ndim
+        for key in ("obs_train", "clean_test", "dx_test"):
+            out[key] = out[key][sp]
+        for j in range(ndim):
+            out[f"grid_{j}"] = data[f"grid_{j}"][::ks]
+    return out
 
 
 def _canon_pde(term) -> tuple:
@@ -686,4 +768,14 @@ def score_pde(prep: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
     out["shared_model"] = float(coef.shape[1] == D and B > 1)
     if "deriv_pred" in o:
         out.update(weighted_derivative_error(o["deriv_pred"], ev["dx_test"], ev["cell_weights"]))
+    if spec.get("bench") is not None:          # M7 panel: bench-v1 per member, then the mean
+        bm = [bench.discovery(coef[:, (0 if coef.shape[1] == D else b) * D:
+                                  (0 if coef.shape[1] == D else b) * D + D], terms, truths[b], D)
+              for b in range(B)]
+        out["bench"] = {"bench_scoring_version": bench.BENCH_SCORING_VERSION,
+                        **{k: float(np.mean([m[k] for m in bm]))
+                           for k in sorted(set.intersection(*[set(m) for m in bm]))}}
+        if "deriv_nrmse" in out:
+            out["bench"]["deriv_nrmse"] = out["deriv_nrmse"]
+            out["bench"]["deriv_finite"] = out["deriv_finite"]
     return out

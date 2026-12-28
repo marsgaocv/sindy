@@ -2,6 +2,15 @@
 
 Same contract and the same timing loop as adapters/pysindy_ref.py, so the differential runner
 compares the two implementations case by case on identical serialized inputs.
+
+M7 options (SINDy-Bench panel, docs/bench/SINDY_BENCH_PROTOCOL.md §4), both absent by default so
+the default behaviour is unchanged:
+  method.fit_data: "train+valid"  fit on the training and validation trajectories together
+                   (default "train": the training trajectories only, as since M1);
+  method.select: {...}            validation-selected setting: sindy.fit(train, tune=True,
+                   validation=valid, objective=..., refit=True) with the registered search space
+                   (select_kwargs); the selection pool's training fits are saved for the
+                   evaluator-only oracle diagnostic (pool_coef, pool_chosen).
 """
 from __future__ import annotations
 
@@ -152,6 +161,13 @@ def run_pde(inp):
     import tracemalloc
     spec = inp["spec"]
     m = spec["method"]
+    if m.get("select") is not None:                      # M7: the package's own refusal
+        f = np.load(spec["fit_path"])
+        g = sindy.Grid(*[f[f"grid_{k}"] for k in range(int(spec["space_dims"]))],
+                       periodic=[bool(v) for v in f["periodic"]])
+        sindy.fit(f["x_train"][0], dt=float(f["t"][1] - f["t"][0]), grid=g, tune=True,
+                  library=_pde_library(m))
+        raise RuntimeError("tune=True unexpectedly accepted a PDE field")
     fit = np.load(spec["fit_path"])
     query = np.load(spec["query_path"])
     ndim = int(spec["space_dims"])
@@ -214,6 +230,84 @@ def run_pde(inp):
             "timings": timings, "extra": extra, "artifacts": {"output": spec["output_path"]}}
 
 
+SELECT_KEYS = ("budget", "horizons", "n_thresholds", "n_bootstrap", "seed", "rule", "tolerance",
+               "alphas")
+
+
+def select_kwargs(sel, m, task):
+    """Registered search space of the validation-selected setting -> sindy.fit(tune=True)
+    keyword arguments. objective: sel["objective"], else the case task ("forecasting" ->
+    "forecasting", otherwise "discovery"). degrees: "case" (default) fixes the polynomial degree
+    to the case library's, so the library specification (correct / missing-term) is a case
+    attribute that tuning cannot change; a list gives an explicit degree axis; "package" uses
+    the production default axis (1, 2, 3). Every other key is passed through (SELECT_KEYS);
+    omitted keys take the production defaults (budget 200 candidate fits, horizons 10/25/50,
+    10 data-scaled thresholds, 4 differentiations, 8 bootstrap refits, refit=True)."""
+    unknown = set(sel) - set(SELECT_KEYS) - {"objective", "degrees", "refit"}
+    if unknown:
+        raise ValueError(f"unknown select keys {sorted(unknown)}")
+    kw = {k: sel[k] for k in SELECT_KEYS if k in sel}
+    kw["objective"] = sel.get("objective") or ("forecasting" if task == "forecasting"
+                                               else "discovery")
+    kw["refit"] = bool(sel.get("refit", True))
+    deg = sel.get("degrees", "case")
+    if deg == "case":
+        if m["library"]["type"] == "polynomial":
+            kw["degrees"] = [int(m["library"]["degree"])]
+    elif deg != "package":
+        kw["degrees"] = [int(g) for g in deg]
+    return kw
+
+
+def _tuned(sel, spec, fit, xs, us, one, kw, lib_terms, n_u):
+    """sindy.fit(..., tune=True) on the training trajectories with the validation trajectories
+    as explicit validation data (the same split information every setting receives)."""
+    m = spec["method"]
+    if spec["kind"] == "map":
+        raise NotImplementedError("validation-selected setting: sindy.select.tune has no "
+                                  "discrete-time (DiscreteSINDy) path")
+    if "t_train" in fit.files:
+        raise NotImplementedError("validation-selected setting is registered for regular "
+                                  "sampling only")
+    xv = [x.astype(np.float64) for x in fit["x_valid"]]
+    xv = xv[0] if len(xv) == 1 else xv
+    if us is not None:
+        uv = [u.astype(np.float64) for u in fit["u_valid"]]
+        val = {"x": xv, "u": uv[0] if len(uv) == 1 else uv}
+    else:
+        val = xv
+    lib = _library(m["library"], xs[0].shape[1], n_u)
+    opt = _optimizer(m["optimizer"], lib_terms, xs[0].shape[1])
+    return sindy.fit(xs[0] if one else xs, tune=True, validation=val, library=lib, optimizer=opt,
+                     differentiation=_differentiation(m.get("differentiation", {})),
+                     **select_kwargs(sel, m, spec["task"]), **kw)
+
+
+def _selection_record(model, out):
+    """Compact selection record for extra; the pool's training coefficients (fold 0) go to
+    output.npz for the evaluator-only oracle when every candidate has the model's terms."""
+    r = model.selection
+    d = r.as_dict()
+    rec = {k: d[k] for k in ("objective", "criterion", "rule", "chosen", "chosen_config",
+                             "n_fits", "wall_time", "fallback", "settings")}
+    rec.update({"n_pool": len(r.pool), "n_failures": len(r.failures),
+                "warnings": [str(w)[:200] for w in r.warnings][:20]})
+    P, D = np.asarray(model.coefficients).shape[-2:]
+    pool = []
+    for c in r.coefficients:
+        a = np.asarray(c[0], dtype=np.float64) if c and c[0] is not None else None
+        pool.append(a if a is not None and a.shape == (P, D) else None)
+
+    def lib(c):
+        return json.dumps(c.get("library"), sort_keys=True, default=str)
+    same = bool(pool) and r.chosen is not None and all(lib(c) == lib(r.pool[0]) for c in r.pool)
+    if same:
+        out["pool_coef"] = np.stack([np.full((P, D), np.nan) if a is None else a for a in pool])
+        out["pool_chosen"] = np.array(int(r.chosen))
+    rec["pool_saved"] = same
+    return rec
+
+
 def run_case(inp):
     spec = inp["spec"]
     if spec["kind"] == "pde":                             # M5b
@@ -226,6 +320,14 @@ def run_case(inp):
     t = fit["t"]
     xs = [x.astype(np.float64) for x in fit["x_train"]]
     us = [u.astype(np.float64) for u in fit["u_train"]] if "u_train" in fit.files else None
+    sel = m.get("select")
+    if m.get("fit_data", "train") != "train":        # M7 option (module docstring)
+        if m["fit_data"] != "train+valid" or sel is not None or "t_train" in fit.files:
+            raise ValueError(f"fit_data {m['fit_data']!r} is only defined as 'train+valid' for "
+                             "the default (untuned) setting on regular grids")
+        xs = xs + [x.astype(np.float64) for x in fit["x_valid"]]
+        if us is not None:
+            us = us + [u.astype(np.float64) for u in fit["u_valid"]]
     mode = m.get("mode", "shared")
     one = len(xs) == 1 and mode == "shared"
     if spec["kind"] == "map":
@@ -253,13 +355,17 @@ def run_case(inp):
         return sindy.SINDy(lib, o, _differentiation(m.get("differentiation", {})))
     fit_times = []
     for i in range(warm + reps):
-        model = make()
-        t0 = time.perf_counter()
-        model.fit(xs[0] if one else xs, **kw)
+        if sel is None:
+            model = make()
+            t0 = time.perf_counter()
+            model.fit(xs[0] if one else xs, **kw)
+        else:                                             # M7: validation-selected setting
+            t0 = time.perf_counter()
+            model = _tuned(sel, spec, fit, xs, us, one, kw, lib_terms, n_u)
         if i >= warm:
             fit_times.append(time.perf_counter() - t0)
     metrics = {}
-    if timing.get("memory"):                              # M5c opt-in: one extra untimed fit
+    if timing.get("memory") and sel is None:              # M5c opt-in: one extra untimed fit
         import resource
         import tracemalloc
         tracemalloc.start()
@@ -278,6 +384,9 @@ def run_case(inp):
         out["inclusion"] = model.ensemble["inclusion"]
     timings = {"fit_s_median": float(np.median(fit_times)), "fit_s_all": fit_times,
                "fit_repeats": reps, "fit_warmups": warm}
+    sel_extra = None
+    if sel is not None:
+        sel_extra = _selection_record(model, out)
     tr = {} if mode == "shared" else {"trajectory": 0}    # per-trajectory models: member 0
     t0 = time.perf_counter()
     if spec["kind"] == "map":
@@ -290,6 +399,8 @@ def run_case(inp):
     st = model.status
     extra = {"solver": st.solver.as_dict() if st.solver is not None else
              [s.as_dict() for s in st.solvers], "n_features": len(model.terms)}
+    if sel_extra is not None:
+        extra["selection"] = sel_extra
     if spec["task"] in ("forecasting", "discovery", "timing"):
         sim = dict(m.get("simulate", {"method": "LSODA", "rtol": 1e-12, "atol": 1e-12}))
         tf = query["t_forecast"]

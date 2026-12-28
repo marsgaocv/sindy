@@ -356,6 +356,12 @@ def run_variant_ref(inp):
     t = fit["t"]
     xs = [x.astype(np.float64) for x in fit["x_train"]]
     us = [u.astype(np.float64) for u in fit["u_train"]] if "u_train" in fit.files else None
+    if m.get("fit_data", "train") != "train":                   # M7 option, absent by default
+        if m["fit_data"] != "train+valid":
+            raise ValueError(f"fit_data {m['fit_data']!r} is only defined as 'train+valid'")
+        xs = xs + [x.astype(np.float64) for x in fit["x_valid"]]
+        if us is not None:
+            us = us + [u.astype(np.float64) for u in fit["u_valid"]]
     d, n_u = xs[0].shape[1], (us[0].shape[1] if us is not None else 0)
     names = [f"x{i}" for i in range(d + n_u)]
     z = np.hstack([xs[0], us[0]]) if us is not None else xs[0]
@@ -465,6 +471,16 @@ def run_case(inp):
     xs = [_to_ref(x.astype(dtype), kind) for x in fit["x_train"]]
     us = [u.astype(dtype) for u in fit["u_train"]] if "u_train" in fit.files else None
     x_grid = fit["x_grid"] if "x_grid" in fit else None
+    if m.get("select") is not None:                             # M7 (SINDY_BENCH_PROTOCOL §4)
+        raise NotImplementedError("no validation-selected PySINDy setting is registered at M7 "
+                                  "(needs an external tuner over the same search space)")
+    if m.get("fit_data", "train") != "train":                   # M7 option, absent by default
+        if m["fit_data"] != "train+valid" or "t_train" in fit.files:
+            raise ValueError(f"fit_data {m['fit_data']!r} is only defined as 'train+valid' on "
+                             "regular grids")
+        xs = xs + [_to_ref(x.astype(dtype), kind) for x in fit["x_valid"]]
+        if us is not None:
+            us = us + [u.astype(dtype) for u in fit["u_valid"]]
 
     timing = spec.get("timing") or {}
     warm, reps = int(timing.get("warmups", 0)), int(timing.get("repeats", 1))
