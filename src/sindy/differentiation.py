@@ -15,6 +15,7 @@ cancellation needs a uniform grid; upstream LD §4.1).
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from math import factorial
 from typing import Callable
 
@@ -91,17 +92,27 @@ def finite_difference(x, dt=None, order: int = 2, d: int = 1,
     out = np.full_like(x, np.nan)
     for rows, offs in _stencils(x.shape[0], d, order, boundary):
         if h is not None:                            # uniform: one weight vector per block
-            w = np.broadcast_to(fornberg_weights(offs, d) / h ** d, (rows.size, offs.size))
+            w = np.broadcast_to(_int_weights(tuple(offs.tolist()), d) / h ** d,
+                                (rows.size, offs.size))
         else:                                        # irregular: weights from actual offsets
             idx = rows[:, None] + offs[None, :]
             w = fornberg_weights(tt[idx] - tt[rows][:, None], d)
-        acc = np.zeros((rows.size, x.shape[1]))
+        lo, hi = int(rows[0]), int(rows[-1]) + 1     # rows are consecutive: use slices
+        acc = out[lo:hi]
+        acc[...] = 0.0
         for k, ok in enumerate(offs):
             wk = w[:, k]
             if h is None or wk[0] != 0.0:
-                acc += wk[:, None] * x[rows + ok]
-        out[rows] = acc
+                acc += wk[:, None] * x[lo + ok:hi + ok]
     return out
+
+
+@lru_cache(maxsize=64)
+def _int_weights(offsets: tuple, d: int) -> np.ndarray:
+    """fornberg_weights on fixed integer offsets (read-only; reused by every uniform call)."""
+    w = fornberg_weights(np.array(offsets), d)
+    w.flags.writeable = False
+    return w
 
 
 def _check_fd(order, d, boundary):

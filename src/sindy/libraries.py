@@ -64,21 +64,16 @@ def _cols(n_terms: int, columns):
 def poly_exponents(d: int, degree: int, include_bias: bool = True,
                    interaction_only: bool = False, include_interaction: bool = True) -> np.ndarray:
     """Exponent matrix (P, d) in PySINDy / scikit-learn order (graded lexicographic)."""
-    rows = []
+    blocks = [np.zeros((int(include_bias), d), dtype=int)]
     if not include_interaction:
-        if include_bias:
-            rows.append((0,) * d)
-        for e in range(1, degree + 1):
-            for i in range(d):
-                r = [0] * d
-                r[i] = e
-                rows.append(tuple(r))
+        blocks += [e * np.eye(d, dtype=int) for e in range(1, degree + 1)]
     else:
         it = combinations if interaction_only else combinations_with_replacement
-        for deg in range(0 if include_bias else 1, degree + 1):
-            for c in it(range(d), deg):
-                rows.append(tuple(np.bincount(np.array(c, dtype=int), minlength=d)))
-    return np.array(rows, dtype=int).reshape(len(rows), d)
+        for deg in range(1, degree + 1):
+            c = np.array(list(it(range(d), deg)), dtype=int).reshape(-1, deg)
+            flat = (np.arange(len(c))[:, None] * d + c).ravel()  # variable counts per row
+            blocks.append(np.bincount(flat, minlength=len(c) * d).reshape(len(c), d))
+    return np.concatenate(blocks)
 
 
 def n_poly_terms(d: int, degree: int, include_bias: bool = True,
@@ -138,24 +133,25 @@ def poly_name(exps, input_names) -> str:
 
 
 def eval_monomials(x: np.ndarray, exps: np.ndarray) -> np.ndarray:
-    """Columns prod_j x[:, j]**exps[k, j], with powers built by repeated multiplication."""
+    """Columns prod_j x[:, j]**exps[k, j], with powers built by repeated multiplication and
+    factors multiplied in increasing j. Powers are kept as contiguous rows (D, N)."""
     n, d = x.shape
     out = np.empty((n, exps.shape[0]))
     if exps.shape[0] == 0:
         return out
     top = int(exps.max(initial=0))
-    pw = [np.ones_like(x), x]
+    pw = [None, np.ascontiguousarray(x.T)]
     for _ in range(2, top + 1):
-        pw.append(pw[-1] * x)
-    for k, row in enumerate(exps):
-        nz = np.flatnonzero(row)
-        if nz.size == 0:
-            out[:, k] = 1.0
+        pw.append(pw[-1] * pw[1])
+    for k, row in enumerate(exps.tolist()):
+        f = [pw[e][j] for j, e in enumerate(row) if e]
+        col = out[:, k]
+        if len(f) < 2:
+            col[...] = f[0] if f else 1.0
             continue
-        col = pw[row[nz[0]]][:, nz[0]].copy()
-        for j in nz[1:]:
-            col *= pw[row[j]][:, j]
-        out[:, k] = col
+        np.multiply(f[0], f[1], out=col)
+        for v in f[2:]:
+            col *= v
     return out
 
 
