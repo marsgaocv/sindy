@@ -17,6 +17,9 @@ from .optimizers import (SR3, STLSQ, ConstrainedSR3, ConvergenceWarning, Lasso, 
 from .ensemble import Ensemble
 from .simulate import BatchForecast, Forecast, RolloutStatus, simulate
 from .weak import WeakPDELibrary
+from .forecasting import (BatchContextForecast, ContextForecast, DirectForecaster, HistoryModel,
+                          forecast)
+from . import baselines, forecasting  # public modules: forecasting baselines, delay windows
 from . import ensemble, pde, weak  # public modules: ensembles, spatial derivatives, test functions
 from . import select  # validation-based model selection (sindy.select)
 
@@ -31,4 +34,6 @@ __all__ = [
     "Grid", "PDELibrary", "WeakPDELibrary", "to_canonical", "pde", "weak", "ensemble", "select",
     "Forecast", "BatchForecast", "FitStatus", "SolverStatus", "RolloutStatus", "NotFittedError",
     "ConvergenceWarning", "r2_score", "rmse", "__version__",
+    "HistoryModel", "DirectForecaster", "forecast", "ContextForecast", "BatchContextForecast",
+    "baselines", "forecasting",
 ]
