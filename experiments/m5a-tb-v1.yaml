@@ -1,0 +1,41 @@
+protocol_id: m5a-tb-v1
+stage: M5a
+description: >
+  Supplement to m5a-batched-v1 (research/m5/M5A_PROTOCOL.md, Addendum A): threshold-boundary
+  equivalence of the batched certified STLSQ path with a well-determined boundary coefficient
+  (the largest first-iteration ridge coefficient of each member moved to tau + o ulps, o in
+  -3..3, by scaling its target column). Optimizer-level fits, unbias on and off; per-iteration
+  traces, coefficients, supports and statuses must be identical to the scalar loop.
+purpose: development
+suite: standard
+dtype: float64
+splits: none (implementation equivalence; correctness vs the scalar M4 loop)
+selection: default
+hardware: cpu
+threads: 1
+max_concurrent_jobs: 2
+allow_paid_jobs: false
+sandbox: true
+frozen: true
+timeout_s: 3600
+statistical_unit: members
+scoring_version: m5a-v1
+failure_handling: record every cell; a failed cell counts as a P1 failure
+allowed_adapters: [m5a_batched]
+systems: [m5a]
+tasks: [batched]
+seeds: [0]
+metrics:
+  - equivalence mismatches per criterion
+  - achieved ulp offsets from tau
+params:
+  T: 1000
+  dt: 0.002
+  degree: 2
+  fd_order: 2
+  optimizer: {threshold: 0.1, alpha: 0.05, max_iter: 20}
+  tb: {members: 64, tau: 0.1, ulp_offsets: [-3, -2, -1, 0, 1, 2, 3], min_abs: 1.0e-3, select: largest}
+  cells:
+    eq_tb_largest: {kind: tb}
+grid:
+  cell: [eq_tb_largest]
