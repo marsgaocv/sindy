@@ -38,6 +38,19 @@ the optimizer code and used `git stash` while its workers were importing the pac
 evidence reruns were then made from the clean commit 15aac422, with no edits to code paths
 while they ran.
 
-## Reruns
+## Reruns (all from clean commits, no edits during the runs)
 
-(filled in after the runs; see below)
+| what | run | result |
+|---|---|---|
+| M5b protocol (m5b-pde-v1) | R20261227-193915-m5b-pde-v1-candidate-799c at 15aac422 | 150/150 completed; vs 1ea2: 75 strong agree, 75 weak coef_mismatch, 0 support mismatch; report `results/reports/m5b_pde_after_review.md` (original `m5b_pde.md` kept) |
+| M5b verification | `m5b_verification.json` regenerated | weak quadrature errors 1e-4 → 1e-8–1e-10; semi-weak `u u_xx` 9.1e-3 (FD-limited, unchanged) |
+| negative controls M5 + M4 | negative_controls_m5.py at 15aac422 (scratch output) | 29/29 oracles pass, 28/28 defects detected; M4 14/14, 15/15 (the chain-rule mutation is retargeted to the new `axis_vector` line) |
+| paired m4-differential | R20261227-194847-…-f322 | 104 agree vs M4 c431 and vs M5 0923 |
+| paired m3-differential | R20261227-194847-…-d056 | 252 agree vs M5 a86e; vs M3 57de 216 agree / 36 forecast-only (unchanged) |
+| replay | results/replay/20261227-194846 at 15aac422 | 322 pass / 15 failure: `test_1D_weak_pdes` became a failure because of the new 2p+1 minimum (H_xt=2 on a 10-point grid) → compat now widens with a warning (d2d5f73d) |
+| replay (final) | results/replay/20261227-200415 at d2d5f73d, dirty False | 671 = 323 pass, 14 failure, 295 exclusion, 0 pending, 17 missing env, 22 upstream failure; **0 per-test differences from 190323**; 6 outcomes listed under "resting only on a compat refusal label" |
+
+Open after the review: 4 of the 6 compat-label outcomes (`test_fit[STLSQ|SR3|ConstrainedSR3|DummyLinearModel]`)
+are `WrappedOptimizer` wrapping a native or plain linear model. That is a compat gap (upstream
+supports it), not a scope decision. It is reported as a remaining M5 gap and an M6 candidate. It stays
+classified as an exclusion via OPT-29 and is flagged.

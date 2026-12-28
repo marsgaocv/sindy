@@ -16,3 +16,23 @@ M3 → M5 output mismatches (36): Lorenz 20 (max coef diff 8.5e-11), Rössler 13
 are the documented consequence of D-0016 (M4: Cholesky refinement and margin gate; "bitwise identity
 with the M3 STLSQ no longer holds, ≤ ~1e-12 relative"), not an M5 change: the M4 protocol is bitwise
 stable from M4 to M5, and agreement with PySINDy improved slightly (45 → 42 forecast-only).
+
+## Addendum: re-run at the M5 review-fix commit 15aac422 (review M5-R6)
+
+The table above was produced at 4c2c6675, before the M5c optimizer changes (5b30f068) and the
+review fixes. Re-run on the clean commit 15aac422 (`./h diff`, rtol 1e-6, atol 1e-9):
+
+| protocol | base | new run | result |
+|---|---|---|---|
+| m4-differential-v1 | M4 candidate R20261227-123839-…-c431 | R20261227-194847-…-f322 | **104 agree** |
+| m4-differential-v1 | M5 run R20261227-174756-…-0923 | R20261227-194847-…-f322 | 104 agree |
+| m3-differential-v1 | M3 final candidate R20261227-033152-…-57de | R20261227-194847-…-d056 | 216 agree, 36 output mismatch (the same D-0016 forecast-only cases as above), 0 support/coef |
+| m3-differential-v1 | M5 run R20261227-175046-…-a86e | R20261227-194847-…-d056 | **252 agree** |
+| m5b-pde-v1 | M5b candidate R20261227-171555-…-1ea2 | R20261227-193915-…-799c | 75 strong agree; 75 weak `coef_mismatch` (M5-R1 quadrature change, F-0015), 0 support mismatch |
+
+So the M5c and review changes leave every M3/M4 path unchanged. The weak-form coefficients move by
+the quadrature correction only (for example the median coefficient error for clean Burgers is 0.00125 → 0.00127 with the protocol's long
+windows; `results/reports/m5b_pde_after_review.md`). The quadrature-only errors in
+`m5b_verification.json` drop from 1e-4–3e-4 to 1e-8–1e-10, except the semi-weak `u u_xx`
+column, which is limited by its pointwise finite difference (9.1e-3, unchanged). The
+abandoned re-run R20261227-193019-…-2771 is not evidence (F-0016).
