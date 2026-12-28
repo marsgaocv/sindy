@@ -154,3 +154,77 @@ while implementing §3; recorded here before any run of the §2.2 grid.
    With the §2.1 wording the n-11 consistent case (labelled negative in v1) would have been grey.
 
 The coefficient clause and the A1–A5 pass conditions are unchanged.
+
+## R. Results (run after §D was committed)
+
+Runs: `research/m6_5/probes/constraint_check_grid_v2.py` on the 0de3901c4 sources (before:
+the M6.5c rule) and on this change (after), single-threaded. Compact outputs:
+`constraint_check_v2_before.json.gz`, `constraint_check_v2_after.json.gz` (27,918 fits each;
+every row carries the label quantities and a sha256 prefix of the returned coefficients).
+No fit was labelled grey.
+
+TP / FN / FP / TN (v2 labels; `failed` = detection; raised fits and below-gate fits apart):
+
+| family | fits | before (M6.5c rule) | after (M7-R5 rule) | raised (both) | below gate (both, unflagged) |
+|---|---|---|---|---|---|
+| v1 grid | 3,726 | 1,188 / 0 / 0 / 2,127 | 1,188 / 0 / 0 / 2,127 | 15 | 396 |
+| N1 near-collinear columns | 19,440 | 12,630 / **2,184** / 12 / 4,182 | 14,814 / **0** / **408** / 3,786 | 432 | 0 |
+| N2 polynomial, narrow range | 1,728 | 1,188 / 0 / 0 / 540 | 1,188 / 0 / 0 / 540 | 0 | 0 |
+| N3 columns 1e-6..1e6 | 1,728 | 648 / **427** / 0 / 366 | 1,075 / **0** / 0 / 366 | 287 | 0 |
+| N4 redundant constraints | 864 | 432 / 0 / 0 / 432 | 432 / 0 / 0 / 432 | 0 | 0 |
+| N5 large well-conditioned demands | 432 | 216 / 0 / 0 / 216 | 216 / 0 / 0 / 216 | 0 | 0 |
+| **all** | 27,918 | 16,302 / 2,611 / 12 / 7,863 | 18,913 / 0 / 408 / 7,467 | 734 | 396 |
+
+The v1 grid scored with its own v1 labels gives the same 1,188 / 0 / 0 / 2,127 before and after.
+The before false negatives were 1,391 `converged` and 1,220 `max_iter` fits (N1: 1,337 and 847;
+N3: 54 and 373).
+
+Reviewer probe (§1): before, rows 2–4 `converged`; after, all four `failed` by the coefficient
+clause (regression test `test_m7_r5_reviewer_probe_is_failed`).
+
+**A1 (FN = 0): met** in every family.
+
+**A2 (FP = 0): not met.** 408 false positives, all in N1: 4 design cases
+(`c1e-08_null_eps1e-10_d1e-06`, `c1e-08_null_eps1e-12_d1e-08`, `c1e-10_null_eps1e-10_d0.0001`,
+`c1e-10_null_eps1e-12_d1e-06`) × the 102 settings that did not raise. In every one Δ/T = 1.014:
+the forced component is 1.4 % larger than the largest legitimate scale T, which here is the
+noise-inflated least-squares fit of the nearly collinear pair (c = 1e-8, 1e-10). The coefficient
+clause fires at F − ρ > S ≈ T, while the label calls Δ ≤ 2T negative: the candidate rule's
+threshold sits inside the label's negative band, so cases at ratio 1–2 are false positives by
+construction. 108 other negatives with Δ/T between 1.00 and 1.013 are not flagged. The before rule
+had 12 false positives in one of the same cases (`c1e-10_null_eps1e-12_d1e-06`).
+These fits are not well posed: the returned coefficients are about 1e5 × the truth both with
+and without the nearly dependent row, so reporting them `failed` is arguably right. But the
+criterion was written the other way and this report does not re-define it after the fact.
+A coefficient threshold of 2·S would separate these cases (positives have Δ ≥ 10T ≥ 5S). That
+is a post-hoc change and is **not adopted**: it is left to the lead or the user.
+
+**A3 (well-conditioned problems unchanged): met.** Coefficients are byte-identical in all
+27,918 fits (sha256 per fit, before vs after). The m5c presets (csr3_raw, csr3_raw_feature,
+csr3_projected, csr3_pin_raw, csr3_pin_projected; lorenz 29/37/41; noise 0 and 0.01) give
+90 of 90 arrays byte-identical, coefficients, states and messages
+(`probes/m5c_presets_bitwise.py`). The M6.5c default-fit probe gives 33 of 33
+(`probes/default_fits_bitwise.py`). The existing ConstrainedSR3 tests pass unchanged apart from
+the A5 changes.
+
+**A4 (one decision per design case): met after, not before.** After: no design case has mixed
+decisions across its 102–108 settings. Before: 27 N1 design cases had mixed decisions (the
+M6.5c clauses read ‖Ξ‖ and ‖y − ΘΞ‖ of the returned coefficients, which depend on ν, lam and
+normalize_columns). The M7-R5 decision depends on (Θ, Y, C, d) in column-normalized units only.
+
+**A5 (tests): met.** `tests/sindy/test_m6_5c_correctness.py`: the clause-boundary test was
+rewritten for the new clauses (`_blown_up(forced, rho, scale, misfit, m_r, y_norm, slack)`), two
+message assertions changed (the coefficient clause replaces the v1 magnitude and misfit clauses),
+and three tests were added (the reviewer's probe, the fit clause with an inflated scale, column
+scales 1e-6..1e6 with and without `normalize_columns`). `./h ci` result: see the commit.
+
+**Raised fits (734, identical before and after).** `FloatingPointError: constraint Schur
+complement below its certified bound`, raised in `_EqualityKKT` before the check runs: N1 432
+(near-collinear Θ with ν = 1e6), N3 287 (columns 1e-6..1e6 without normalization), v1 15 (as
+reported in `constraint_check.md`). Loud, not silent; unchanged by this work.
+
+**Below the gate (396, all v1).** Unflagged before and after (§2.4, user decision pending).
+
+**Cost.** The check adds one SVD of the m × P·D constraint matrix to every projected
+ConstrainedSR3 fit. Only when cond > 1/√eps does it add an SVD of Θ (normalize_columns=False)
+and two small least-squares solves.

@@ -792,9 +792,9 @@ def _row_violation(cs, d, x, kkt_cond: float) -> bool:
     not depend on row scaling or on the units of the data (second re-review R2-3: the earlier
     absolute ||C_i|| term hid violations when Ξ and d were small). A solution blown up along a
     nearly dependent direction can pass it (it is backward stable); fit() reports that case
-    separately (_blown_up: row cond > 1/√eps, the constraint-forced component along the nearly
-    dependent directions larger than the least-squares fit plus the well-conditioned
-    constraints, and ‖Ξ‖ beyond 1/√eps times that scale or a fit worse than Ξ = 0; M6.5c)."""
+    separately (_blown_up_check: row cond > 1/√eps, the constraint-forced component along the
+    nearly dependent directions larger than the least-squares fit plus the well-conditioned
+    constraints, or a best attainable fit worse by more than ‖y‖ + m_R; M7-R5)."""
     x = np.asarray(x).ravel()
     lhs = cs @ x
     scale = _CONS_TOL * (np.abs(d) + np.abs(cs) @ np.abs(x)) \
@@ -888,10 +888,13 @@ class ConstrainedSR3(SR3):
     constraints. status.constraint_residual is max |C·vec(Ξ) - d| of the returned coefficients.
     status.state is "failed" when the projected output violates a row beyond round-off
     (_row_violation, independent of the units of Ξ and of row scaling) or when nearly dependent
-    rows (cond > 1/√eps) force a blow-up (_blown_up; R2-3, M6-R5, M6.5c): the minimum-norm
-    component that the constraints force along their nearly dependent directions exceeds the
-    scale S = ‖minimum-norm least-squares fit of Θξ ≈ y‖ + ‖well-conditioned part of C⁺d‖,
-    and either ‖Ξ‖ > S/√eps or the constrained fit is worse than Ξ = 0.
+    rows (cond > 1/√eps, in column-normalized units) force a blow-up (_blown_up_check; R2-3,
+    M6-R5, M6.5c, M7-R5; research/m6_5/constraint_check_v2.md): the minimum-norm component that
+    the constraints force along their nearly dependent directions exceeds (beyond rounding) the
+    scale S = ‖minimum-norm least-squares fit of Θξ ≈ y‖ + ‖well-conditioned part of C⁺d‖, or
+    honouring those directions worsens the best attainable fit by more than ‖y‖ + m_R (m_R the
+    best fit under the well-conditioned directions only). The check changes only the state and
+    the message, never the coefficients. Below cond 1/√eps nothing is checked.
     Inequality constraints (OPT-18) are not native: see `inequality_constraints`."""
     constraint_lhs: np.ndarray | None = field(default=None, compare=False)
     constraint_rhs: np.ndarray | None = field(default=None, compare=False)
