@@ -18,8 +18,10 @@ and the same coefficients Ξ as the strong form solve Θ Ξ ≈ y. Terms are eva
   other f_j(u)·∂^α u_c   PySINDy's split: β = α // 2 moved onto (f φ) by the product rule,
                          (-1)^|β| Σ_δ≤β C(β, δ) ∫ ∂^δ f · ∂^(α-β) u_c · ∂^(β-δ) φ, with the
                          remaining pointwise derivatives from the library's spatial method.
-Quadrature: composite trapezoid on the grid points of each window, tensor product over axes
-(the window endpoints are grid points, where φ and its first p-1 derivatives vanish).
+Quadrature: per axis, composite trapezoid on the window's grid points with a least-norm
+moment correction (exact for Legendre polynomials up to degree min((n-1)//2, 2p+1); see
+`axis_vector`), tensor product over axes. Window endpoints are grid points, where φ and its
+first p-1 derivatives vanish.
 Differences from PySINDy 2.1.0 WeakPDELibrary (documented in docs/pde.md): windows are index
 boxes from `seed` at fit time (not the global RNG in __init__), sized in grid points
 (`window`) rather than half-widths H_xt; `p` must cover every integrated derivative order (an
@@ -31,7 +33,7 @@ from dataclasses import dataclass, replace
 from math import comb, gamma, sqrt, pi
 
 import numpy as np
-from numpy.polynomial import Polynomial
+from numpy.polynomial import Polynomial, legendre
 
 from . import libraries as _lib
 from .pde import Grid, PDELibrary, as_field, derivative_along, partial
@@ -60,10 +62,27 @@ def trapezoid_weights(c: np.ndarray) -> np.ndarray:
 
 
 def axis_vector(c: np.ndarray, p: int, m: int) -> np.ndarray:
-    """Quadrature weights times ∂^m ψ on window points c (endpoints = window bounds)."""
+    """Weights w with Σ_i w_i u(c_i) ≈ ∫ u ∂^m ψ over the window c (endpoints = window bounds).
+
+    Composite trapezoid on u·∂^m ψ, then the least-norm correction that makes the rule exact
+    for Legendre polynomials P_0..P_K, K = min((n-1)//2, 2p+1) (M5-R1). Plain trapezoid is
+    accurate on well-resolved windows but on short ones (≈ 2p+1 points) breaks the exact
+    moments ∫ s^k ∂^m ψ (e.g. ∫ ∂²ψ = 0), so a constant part of u leaks into derivative
+    columns (O(1) relative error at 9 points). The correction vanishes as the trapezoid
+    rule converges; K ≤ (n-1)//2 keeps the weights' norm near trapezoid's (noise)."""
     a, b = c[0], c[-1]
     s = (2.0 * c - (a + b)) / (b - a)
-    return trapezoid_weights(c) * bump(s, p, m) * (2.0 / (b - a)) ** m
+    w = trapezoid_weights(s) * bump(s, p, m)
+    K = min((c.size - 1) // 2, 2 * p + 1)
+    dpsi = Polynomial([1.0, 0.0, -1.0]) ** p
+    if m:
+        dpsi = dpsi.deriv(m)
+    eye = np.eye(K + 1)
+    V = np.stack([legendre.legval(s, eye[k]) for k in range(K + 1)])
+    mom = [(dpsi * Polynomial(legendre.leg2poly(eye[k]))).integ() for k in range(K + 1)]
+    r = np.array([q(1.0) - q(-1.0) for q in mom]) - V @ w
+    w = w + V.T @ np.linalg.lstsq(V @ V.T, r, rcond=None)[0]
+    return w * (b - a) / 2 * (2.0 / (b - a)) ** m
 
 
 @dataclass(frozen=True)
@@ -126,10 +145,13 @@ class WeakPDELibrary:
         if len(w) != n_ax:
             raise ValueError(f"window has {len(w)} entries; pass one per axis (t, *space) = "
                              f"{n_ax}")
+        lo = 2 * self.p + 1
         for k, (wk, n) in enumerate(zip(w, shape)):
-            if not 3 <= wk <= n:
-                raise ValueError(f"window size {wk} along axis {k} must be between 3 and the "
-                                 f"{n} available points")
+            if not lo <= wk <= n:
+                raise ValueError(f"window size {wk} along axis {k} must be between 2p+1 = {lo} "
+                                 f"and the {n} available points (fewer points cannot resolve "
+                                 f"the test function (1 - s²)^{self.p}; lower p or pass more "
+                                 "points)")
         return tuple(w)
 
     def windows(self, shape) -> list:
@@ -235,10 +257,11 @@ class WeakPDELibrary:
         info = {"n_windows": len(wins), "window_points": list(self.window_sizes(shape)),
                 "windows": [[list(w) for w in win] for win in wins],
                 "window_extent": [[float(coords[ax][hi - 1] - coords[ax][lo])
-                                   for ax, (lo, hi) in enumerate(win)] for win in wins[:1]][0],
+                                   for ax, (lo, hi) in enumerate(win)] for win in wins],
                 "p": self.p, "seed": self.seed,
                 "test_function": "separable (1 - s^2)^p per axis on [-1, 1]",
-                "quadrature": "composite trapezoid on window grid points, tensor product",
+                "quadrature": "moment-corrected composite trapezoid per axis (exact to Legendre degree "
+                              "min((n-1)//2, 2p+1)), tensor product",
                 "term_forms": kinds}
         return theta, y, info
 

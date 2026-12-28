@@ -122,17 +122,24 @@ grid (pass `grid=` for a different resolution). `model.grid`, `model.field_info`
 | complex fields | `TypeError` |
 | weak windows wrapping around a periodic boundary | not supported: windows stay inside the grid (no error) |
 | weak `p` below the derivative order moved onto φ, `p = 0` | `ValueError` |
+| weak window with fewer than 2p+1 points along an axis (incl. a default on an axis shorter than 2p+1) | `ValueError` (lower `p` or pass more points) |
 | `mode="shared_support"` with an optimizer without `fit_group` (SR3, Lasso) | `NotImplementedError` |
 | implicit PDE terms (temporal derivatives in the library, SINDy-PI for PDEs) | not provided (no parameter) |
-| PySINDy-compatible `PDELibrary`, `WeakPDELibrary`, `SpectralDerivative` in `sindy.compat.pysindy` | supported as thin wrappers (M5 replay 20261227-180708); a PDE or weak library inside a composite library (`GeneralizedLibrary`, PDE-01/PDE-08 with LIB-05) raises `NotImplementedError` |
+| PySINDy-compatible `PDELibrary`, `WeakPDELibrary`, `SpectralDerivative` in `sindy.compat.pysindy` | supported as thin wrappers (M5 replay 20261227-190323); a PDE or weak library inside a composite library (`GeneralizedLibrary`, PDE-01/PDE-08 with LIB-05) raises `NotImplementedError` |
 | controls with fields (compat `ParameterizedLibrary` on fields) | `NotImplementedError` |
 | mixed weak terms other than u_c^a ∂_k u_c | supported, but keep pointwise derivatives ("semi-weak"; noise-sensitive) |
 
-**Weak-form accuracy.** Window integrals use trapezoid quadrature. Moving derivatives onto the test
-function converges like h⁴ in the window resolution, but with the default `p = 4` and short windows
-(about 21 points per axis) the error of a derivative column can be around 1e-3 relative (measured by
-the M5 negative-control oracles: 2.7e-3 → 1.7e-4 → 1.05e-5 under refinement). Use longer windows or a
-larger `p` when coefficient accuracy below that level matters.
+**Weak-form accuracy.** Each window is integrated per axis by a composite trapezoid rule with a
+least-norm moment correction: the weights integrate Legendre polynomials up to degree
+min((n-1)//2, 2p+1) exactly against the test-function derivative (`sindy.weak.axis_vector`).
+Plain trapezoid (the M5b rule up to the M5 review) breaks the moments ∫ s^k ∂^m ψ = 0 on short
+windows, so the constant part of u leaked into derivative columns: with the default windows
+(2p+1 = 9 points on axes under about 95 points) a ∂²ψ column had O(1) relative error and clean data
+gave spurious terms (review finding M5-R1). With the correction, the exact-equation residual of the
+weak rows on clean data is about 1e-7 relative at the default windows and below 1e-10 at 21 points.
+On uniform grids the weights' norm stays within a few percent of trapezoid's (no extra noise
+amplification); on strongly irregular grids with few points per window it can grow, so prefer
+windows of 21 points or more there. Windows need at least 2p+1 points per axis (an error below).
 
 ## Evidence
 

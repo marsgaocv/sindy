@@ -1,0 +1,113 @@
+"""Regression tests for the M5 independent review findings (research/upstream/reviews/M5.md)."""
+import warnings
+
+import numpy as np
+import pytest
+from scipy.integrate import quad
+
+import sindy
+from sindy.pde import Grid
+from sindy.weak import WeakPDELibrary, axis_vector, bump
+
+cap = pytest.mark.cap
+
+
+def heat_2d(nt=101, nx=64, ny=48, a=0.3, b=0.05):
+    """Exact anisotropic heat solution u_t = a u_xx + b u_yy (8 random Fourier modes, periodic;
+    enough modes that u, u_xx, u_yy are not collinear)."""
+    Lx, Ly = 2 * np.pi, 40.0
+    x, y = np.arange(nx) * Lx / nx, np.arange(ny) * Ly / ny
+    t = np.linspace(0, 2, nt)
+    T, X, Y = np.meshgrid(t, x, y, indexing="ij")
+    rng = np.random.default_rng(0)
+    u = np.zeros_like(T)
+    for _ in range(8):
+        kx, ky = rng.integers(0, 4), 2 * np.pi * rng.integers(0, 5) / Ly
+        ph = rng.uniform(0, 6, 2)
+        u += rng.normal() * np.exp(-(a * kx ** 2 + b * ky ** 2) * T) * \
+            np.cos(kx * X + ph[0]) * np.cos(ky * Y + ph[1])
+    return Grid(x, y, periodic=True), t, u[..., None]
+
+
+@cap("PDE-08", "PDE-M2")
+@pytest.mark.parametrize("m", [0, 1, 2])
+@pytest.mark.parametrize("n", [9, 11, 21])
+def test_r1_short_window_quadrature_is_accurate(n, m):
+    """M5-R1: on a short window (default 2p+1 = 9 points) the trapezoid rule gave O(1) error
+    for ∫u ∂²ψ; the moment-corrected rule must be accurate to well below 1e-3."""
+    p, W = 4, 0.314
+    c = np.linspace(1.0, 1.0 + W, n)
+    ref = quad(lambda x: np.sin(x) * bump((2 * x - (2 + W)) / W, p, m) * (2 / W) ** m,
+               c[0], c[-1], epsabs=1e-15, epsrel=1e-13, limit=200)[0]
+    got = np.sum(axis_vector(c, p, m) * np.sin(c))
+    assert abs(got - ref) <= 1e-5 * abs(ref), (got, ref)
+
+
+@cap("PDE-08")
+def test_r1_moments_exact_and_weights_not_amplified():
+    """Exact low-order moments (∫ ∂^m ψ = 0 for m >= 1) and, on uniform grids, weight norms
+    within a few percent of plain trapezoid (no noise amplification)."""
+    from sindy.weak import trapezoid_weights
+    for n in (9, 10, 21, 101):
+        c = np.linspace(0.0, 1.0, n)
+        for m in (1, 2):
+            w = axis_vector(c, 4, m)
+            assert abs(w.sum()) < 1e-11 * np.abs(w).sum()
+            s = 2 * c - 1
+            tr = trapezoid_weights(c) * bump(s, 4, m) * 2.0 ** m
+            assert np.linalg.norm(w) <= 1.15 * np.linalg.norm(tr)
+
+
+@cap("PDE-08", "PDE-09")
+def test_r1_default_windows_recover_clean_2d_heat():
+    """M5-R1 end to end: default windows on a 64 x 48 grid gave a spurious u term (0.10)."""
+    g, t, u = heat_2d()
+    lib = sindy.WeakPDELibrary(sindy.Polynomial(1, include_bias=False), derivative_order=2,
+                               n_windows=200, seed=1)
+    assert lib.window_sizes(u.shape[:-1]) == (11, 9, 9)        # the default path
+    m = sindy.SINDy(lib, sindy.STLSQ(threshold=1e-3, alpha=0.0),
+                    sindy.FiniteDifference(order=4)).fit(u, t=t, grid=g)
+    names = np.array(m.term_names)
+    assert set(names[m.support[:, 0]]) == {"u_xx", "u_yy"}
+    c = dict(zip(names, m.coefficients[:, 0]))
+    assert abs(c["u_xx"] - 0.3) < 1e-4 and abs(c["u_yy"] - 0.05) < 1e-4
+
+
+@cap("PDE-08")
+def test_r1_default_windows_exact_equation_residual():
+    g, t, u = heat_2d()
+    lib = WeakPDELibrary(sindy.Polynomial(1, include_bias=False), 2, n_windows=100, seed=0)
+    th, y, _ = lib.weak_rows(u, t, g)
+    names = lib.names(["u"], ("x", "y"))
+    xi = np.zeros(len(names))
+    xi[names.index("u_xx")], xi[names.index("u_yy")] = 0.3, 0.05
+    assert np.linalg.norm(th @ xi - y[:, 0]) < 1e-5 * np.linalg.norm(y)   # was 1.38
+
+
+@cap("PDE-08", "UTL-11")
+def test_r1_compat_default_matches_upstream_on_1d_heat():
+    """Same call as PySINDy 2.1.0 (which gives (x0)' = 0.300 x0_11); compat gave 0.637 x0 +
+    0.312 x0_11 before the fix."""
+    from sindy.compat import pysindy as ps
+    x, t = np.linspace(0, np.pi, 81), np.linspace(0, 2, 101)
+    X, T = np.meshgrid(x, t, indexing="ij")
+    U = (np.exp(-0.3 * T) * np.sin(X) + 0.4 * np.exp(-1.2 * T) * np.sin(2 * X))[..., None]
+    lib = ps.WeakPDELibrary(function_library=ps.PolynomialLibrary(1, include_bias=False),
+                            derivative_order=2, spatiotemporal_grid=np.stack([X, T], -1),
+                            include_interaction=False, K=200)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        m = ps.SINDy(feature_library=lib, optimizer=ps.STLSQ(threshold=1e-3, alpha=0))
+        m.fit(U, t=t)
+    coef = np.ravel(m.coefficients())
+    names = m.get_feature_names()
+    assert dict((n, round(float(c), 4)) for n, c in zip(names, coef) if c) == {"x0_11": 0.3}
+
+
+@cap("PDE-08")
+@pytest.mark.parametrize("w", [3, 5, 8])
+def test_r5_windows_below_2p_plus_1_are_refused(w):
+    """M5-R5: window 3 gave an identically zero target; windows < 2p+1 points are an error."""
+    with pytest.raises(ValueError, match="2p\\+1 = 9"):
+        WeakPDELibrary(window=w).window_sizes((50, 50))
+    assert WeakPDELibrary(window=5, p=2).window_sizes((50, 50)) == (5, 5)

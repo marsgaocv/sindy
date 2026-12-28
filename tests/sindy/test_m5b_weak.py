@@ -86,7 +86,7 @@ def test_weak_integrals_match_analytic_integrals():
     forms = dict(zip(names, info["term_forms"]))
     assert forms["u_xx"] == "weak" and forms["u u_x"] == "conservative"
     assert forms["u u_xx"] == "semi-weak"     # beta = alpha//2 = 1 moved onto (f phi); FD u_x
-    assert info["quadrature"].startswith("composite trapezoid") and info["p"] == 4
+    assert info["quadrature"].startswith("moment-corrected composite trapezoid") and info["p"] == 4
 
 
 @cap("PDE-08")
@@ -134,7 +134,7 @@ def test_windows_are_seeded_inside_the_trajectory_and_reported():
     for (t0, t1), (x0, x1) in w:
         assert 0 <= t0 and t1 <= 30 and t1 - t0 == 9 and 0 <= x0 and x1 <= 40 and x1 - x0 == 11
     assert WeakPDELibrary(p=4).window_sizes((101, 256)) == (11, 27)
-    with pytest.raises(ValueError, match="between 3 and"):
+    with pytest.raises(ValueError, match="between 2p\\+1 = 9 and"):
         WeakPDELibrary(window=(50, 5)).windows((30, 40))
     with pytest.raises(ValueError, match="one per axis"):
         WeakPDELibrary(window=(5, 5, 5)).windows((30, 40))
