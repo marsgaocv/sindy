@@ -559,7 +559,8 @@ class SR3(_Config):
                 out += self.nu * (b - v @ (vt @ b))
             return out
 
-        kkt = None if cons is None else _EqualityKKT(solve, *cons[:2], p, y.shape[1])
+        floor = 1.0 / ((s[0] * s[0] if s.size else 0.0) + 1.0 / self.nu)   # λmin(H⁻¹)
+        kkt = None if cons is None else _EqualityKKT(solve, *cons[:2], p, y.shape[1], floor)
         step = solve if kkt is None else kkt.solve
         obj, state, it = [], "max_iter", 0
         msg = f"not converged after max_iter={self.max_iter}"
@@ -645,19 +646,21 @@ class _EqualityKKT:
     KKT system [H⊗I Aᵀ; A 0][vec ξ; μ] = [vec g; b], H = ΘᵀΘ + I/nu, g = ΘᵀY + w/nu. With
     z = H⁻¹g (the unconstrained SR3 solve, from the SVD of Θ) the solution is
     ξ = z + H⁻¹Aᵀμ, S μ = b - A·vec(z), S = A(H⁻¹⊗I)Aᵀ. A has orthonormal rows (_row_basis),
-    so S is symmetric positive definite with eigenvalues in [1/(s_max² + 1/nu), nu]; it is
-    factorized once by eigendecomposition and checked."""
+    so S is symmetric positive definite with eigenvalues in [floor, nu], floor =
+    1/(s_max² + 1/nu): it is never worse conditioned than the unconstrained SR3 step. It is
+    factorized once by eigendecomposition; the computed λmin is certified against floor (a
+    value below floor/2 means the rows lost orthonormality and raises)."""
 
-    def __init__(self, solve, rows, rhs, p, d):
+    def __init__(self, solve, rows, rhs, p, d, floor):
         self.a = rows.reshape(-1, p, d)                          # constraint rows as (P, D)
         k = self.a.shape[0]
         self.ha = solve(self.a.transpose(1, 0, 2).reshape(p, k * d)).reshape(p, k, d) \
             .transpose(1, 0, 2)                                  # H⁻¹·A_i
         lam, self.v = np.linalg.eigh(np.einsum("ipd,jpd->ij", self.a, self.ha))
-        if not lam[0] > RANK_CERT * lam[-1]:
-            raise FloatingPointError(f"constraint Schur complement is numerically singular "
-                                     f"(eigenvalues {lam[0]:.3g}, {lam[-1]:.3g})")
-        self.lam, self.rhs, self._solve = lam, rhs, solve
+        if not lam[0] >= 0.5 * floor:
+            raise FloatingPointError(f"constraint Schur complement below its certified bound "
+                                     f"(λmin {lam[0]:.3g} < {floor:.3g}/2, λmax {lam[-1]:.3g})")
+        self.lam, self.rhs, self._solve, self.floor = lam, rhs, solve, floor
         self.cond = float(lam[-1] / lam[0])
 
     def solve(self, g):
@@ -751,7 +754,8 @@ class ConstrainedSR3(SR3):
                 frows, frhs, _ = _row_basis(fix, np.concatenate([rhs, np.zeros(off.size)]))
             except ValueError:
                 continue                 # this support cannot satisfy the constraints
-            coef = np.where(allowed, _EqualityKKT(solve, frows, frhs, p, d).solve(g), 0.0)
+            coef = np.where(allowed, _EqualityKKT(solve, frows, frhs, p, d, kkt.floor).solve(g),
+                            0.0)
             return coef, allowed, note + f", output projected on the {how}"
         raise RuntimeError("unreachable: constraints are consistent on their own columns")
 

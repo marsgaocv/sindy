@@ -211,6 +211,27 @@ def test_argument_checks():
     assert opt.from_params(o.params()).params() == o.params()
 
 
+@cap("OPT-17", "C5")
+def test_wide_curvature_range_is_not_reported_singular():
+    """Regression (m5c-variants-v1, lorenz seed 37, csr3_projected, 0 % noise): with
+    orthonormal constraint rows the Schur complement has eigenvalues in
+    [1/(s_max² + 1/nu), nu]; a cond(S) above 1e8 is legitimate when the design has curvature
+    from ~1 to ~1e9 (Lorenz quadratic terms) and must not raise (the v1 guard used 1e-8)."""
+    rng = np.random.default_rng(3)
+    th = rng.standard_normal((5000, 4)) * np.array([0.01, 1.0, 1.0, 1000.0])
+    y = th @ rng.standard_normal((4, 2))
+    c = np.zeros((2, 8))
+    c[0, 0] = 1.0                                  # Ξ[0, 0]: the flattest column (s² ~ 0.5)
+    c[1, 6] = 1.0                                  # Ξ[3, 0]: the steepest column (s² ~ 5e9)
+    d = np.array([0.3, -0.2])
+    r = sindy.ConstrainedSR3(lam=0.0, nu=1.0, tol=1e-14, max_iter=5000, constraint_lhs=c,
+                             constraint_rhs=d).fit(th, y)
+    assert "KKT cond" in r.status.message and float(
+        r.status.message.split("KKT cond ")[1].split(")")[0]) > 1e8
+    np.testing.assert_allclose(r.coef, constrained_lstsq(th, y, c, d), rtol=1e-7, atol=1e-9)
+    assert r.status.constraint_residual < 1e-12
+
+
 @cap("OPT-17", "PR-24")
 @pytest.mark.filterwarnings("ignore:.*redundant")
 def test_mutation_dropped_constraint_is_detected(monkeypatch):
