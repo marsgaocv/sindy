@@ -1,0 +1,160 @@
+# SINDy-Bench development panel v1 — declarative core grid + targeted stress sweeps.
+# Input of sindy-bench/tools/case_catalog.py, which writes research/bench/case_catalog_v1.jsonl and
+# the baseline protocols experiments/m7-baseline-*-v1.yaml (and the Standard / Quick tier
+# protocols). Protocol: docs/bench/SINDY_BENCH_PROTOCOL.md. Status: FROZEN at M7 — candidate
+# (the lead freezes). Development seeds only (< 10000); no test or hidden data.
+panel_id: sindy-bench-dev-v1
+panel_version: panel-v1            # sindy_bench/panel.py (library roles, weak settings)
+generator: gen-v1                  # sindy_bench/systems.py GENERATOR_VERSION
+scoring: {raw: score-v1, bench: bench-v1}
+
+seeds:
+  # Fresh block, disjoint from every seed used by an earlier protocol (6001-6215 M6c/M6.5,
+  # 9101-9304 smokes, <= 137 M1-M5), so no design decision was tuned on these datasets.
+  development: [7001, 7002, 7003, 7004, 7005]
+  standard: [7001]
+  quick: [7001]
+  smoke: [9401, 9402]
+
+# Method settings shared by every adapter (documented defaults of both packages: STLSQ
+# threshold 0.1, ridge alpha 0.05, 20 iterations; second-order finite differences).
+method:
+  optimizer: {type: stlsq, threshold: 0.1, alpha: 0.05, max_iter: 20}
+  differentiation: {type: finite_difference, order: 2}
+ode_overrides: {n_test: 4}         # 2 derivative-query + 2 forecast-set test trajectories
+noise: [0.0, 0.01, 0.05, 0.1]      # fraction of the clean per-channel training scale
+
+systems:
+  ode: [oscillator, cubic_oscillator, pendulum, van_der_pol, duffing, hopf, lorenz, rossler,
+        lorenz96, lotka_volterra, fitzhugh_nagumo, henon_heiles, forced_oscillator,
+        forced_duffing, hopf_mu, henon]
+  pde: [burgers_pde, burgers_nu, kdv, kuramoto_sivashinsky, lambda_omega]
+excluded_systems:
+  burgers_small: >-
+    M1 legacy encoding of viscous Burgers (kind pde1d, ("pde", a, k) terms) kept for the M1
+    reference baseline; superseded by burgers_pde (same equation, generator settings and truth,
+    M5b grid contract). The candidate adapter has no pde1d path, so a case would only measure
+    the encoding. Covered by burgers_pde.
+
+families:
+  linear: [oscillator]
+  nonlinear_oscillators: [cubic_oscillator, pendulum, van_der_pol, duffing, hopf]
+  chaotic: [lorenz, rossler, lorenz96]
+  coupled: [lotka_volterra, fitzhugh_nagumo]
+  hamiltonian: [henon_heiles]
+  controlled: [forced_oscillator, forced_duffing, hopf_mu]
+  discrete_map: [henon]
+  pde_1d: [burgers_pde, burgers_nu, kdv, kuramoto_sivashinsky]
+  pde_2d: [lambda_omega]
+chaotic: [lorenz, rossler, lorenz96, henon_heiles, henon, kuramoto_sivashinsky]
+
+# Conditions: one harness preset each. `systems: ode` = every ODE/map system; `noise: all` =
+# the four noise levels. axis names the case axis the condition varies (core = none).
+conditions:
+  core-correct: {kind: ode, axis: core, library: correct, systems: ode, noise: all}
+  core-missing: {kind: ode, axis: library, library: missing, systems: ode_with_missing,
+                 noise: all}
+  coarse-x2: {kind: ode, axis: resolution_sampling, library: correct, panel: {train_stride: 2},
+              systems: [oscillator, van_der_pol, lorenz, lorenz96, fitzhugh_nagumo],
+              noise: [0.0, 0.05]}
+  coarse-x4: {kind: ode, axis: resolution_sampling, library: correct, panel: {train_stride: 4},
+              systems: [oscillator, van_der_pol, lorenz, lorenz96, fitzhugh_nagumo],
+              noise: [0.0, 0.05]}
+  short-f0.5: {kind: ode, axis: resolution_duration, library: correct,
+               panel: {train_fraction: 0.5},
+               systems: [oscillator, van_der_pol, lorenz, lorenz96, fitzhugh_nagumo],
+               noise: [0.0, 0.05]}
+  short-f0.25: {kind: ode, axis: resolution_duration, library: correct,
+                panel: {train_fraction: 0.25},
+                systems: [oscillator, van_der_pol, lorenz, lorenz96, fitzhugh_nagumo],
+                noise: [0.0, 0.05]}
+  ntrain-2: {kind: ode, axis: trajectory_count, library: correct, system: {n_train: 2},
+             systems: [van_der_pol, duffing, lorenz, fitzhugh_nagumo], noise: [0.01, 0.05]}
+  ntrain-4: {kind: ode, axis: trajectory_count, library: correct, system: {n_train: 4},
+             systems: [van_der_pol, duffing, lorenz, fitzhugh_nagumo], noise: [0.01, 0.05]}
+  ic-lowE: {kind: ode, axis: initial_conditions, library: correct,
+            system: {e_low: 0.02, e_high: 0.06}, systems: [henon_heiles], noise: [0.0, 0.05]}
+  shift-harmonic: {kind: ode, axis: parameter_shift, library: correct, system: {damping: 0.0},
+                   systems: [oscillator], noise: [0.0, 0.05]}
+  shift-rho35: {kind: ode, axis: parameter_shift, library: correct, system: {rho: 35.0},
+                systems: [lorenz], noise: [0.0, 0.05]}
+  shift-F10: {kind: ode, axis: parameter_shift, library: correct, system: {F: 10.0},
+              systems: [lorenz96], noise: [0.0, 0.05]}
+  shift-delta0.1: {kind: ode, axis: parameter_shift, library: correct, system: {delta: 0.1},
+                   systems: [forced_duffing], noise: [0.0, 0.05]}
+  pde-strong-correct: {kind: pde, axis: core, library: correct, form: strong,
+                       systems: [burgers_pde, kdv, kuramoto_sivashinsky, lambda_omega],
+                       noise: all}
+  pde-strong-missing: {kind: pde, axis: library, library: missing, form: strong,
+                       systems: [burgers_pde, kdv, kuramoto_sivashinsky, lambda_omega],
+                       noise: all}
+  pde-weak-correct: {kind: pde, axis: form, library: correct, form: weak,
+                     systems: [burgers_pde, lambda_omega], noise: all}
+  pde-strong-correct-independent: {kind: pde, axis: mode, library: correct, form: strong,
+                                   mode: independent, systems: [burgers_nu], noise: all}
+  pde-strong-correct-shared_support: {kind: pde, axis: mode, library: correct, form: strong,
+                                      mode: shared_support, systems: [burgers_nu], noise: all}
+  pde-weak-correct-independent: {kind: pde, axis: mode, library: correct, form: weak,
+                                 mode: independent, systems: [burgers_nu], noise: all}
+  pde-weak-correct-shared_support: {kind: pde, axis: mode, library: correct, form: weak,
+                                    mode: shared_support, systems: [burgers_nu], noise: all}
+  pde-space2: {kind: pde, axis: resolution_space, library: correct, form: strong,
+               panel: {space_stride: 2}, systems: [burgers_pde, kuramoto_sivashinsky],
+               noise: [0.0, 0.01]}
+  pde-time2: {kind: pde, axis: resolution_sampling, library: correct, form: strong,
+              panel: {train_stride: 2}, systems: [burgers_pde, kuramoto_sivashinsky],
+              noise: [0.0, 0.01]}
+
+# Partial observation and context length: served by the m6c_pilot adapter (new-package default
+# arms H0 / CX0 and validation-selected arms HT / CXT, persistence and LinearAR controls; no
+# PySINDy counterpart). Same parameters as the frozen m6c-pilot-v1r-v1 except seeds, systems,
+# noise and context_fraction.
+history:
+  adapter: m6c_pilot
+  params:
+    observed_test: true
+    system: {n_test: 4}
+    method:
+      m6c:
+        integrator: {method: LSODA, rtol: 1.0e-8, atol: 1.0e-8}
+        pool_grid: 50
+        context_fraction: 0.6
+        horizon_steps: 500
+        horizons: [1, 10, 100, 500]
+  case_params:
+    lorenz: {method: {m6c: {horizon_steps: 2500, horizons: [1, 50, 500, 2500]}}}
+    rossler: {method: {m6c: {horizon_steps: 500, horizons: [1, 10, 100, 500]}}}
+  conditions:
+    hist-x0: {axis: partial_observation, m6c: {family: history, observed: [0]},
+              systems: [oscillator, lorenz, rossler], noise: all}
+    ctx-f0.3: {axis: context_length, m6c: {family: state, observed: all, context_fraction: 0.3},
+               systems: [oscillator, van_der_pol, lorenz], noise: all}
+    ctx-f0.6: {axis: context_length, m6c: {family: state, observed: all, context_fraction: 0.6},
+               systems: [oscillator, van_der_pol, lorenz], noise: all}
+
+# Settings (adapter + method options). Every main setting runs the identical case list.
+settings:
+  default: {adapter: candidate, protocol: m7-baseline-default-v1, timeout_s: 900,
+            ode_method: {fit_data: train+valid}}
+  selected: {adapter: candidate, protocol: m7-baseline-selected-v1, timeout_s: 1800,
+             method: {select: {degrees: case}}}
+  reference: {adapter: reference, protocol: m7-baseline-reference-v1, timeout_s: 900,
+              ode_method: {fit_data: train+valid}}
+  history: {adapter: m6c_pilot, protocol: m7-baseline-history-v1, timeout_s: 3600}
+
+tiers:
+  quick:     # < 1 min: one representative ODE, chaotic ODE and tiny PDE, default setting
+    protocol: m7-bench-quick-v1
+    settings: [default]
+    cases:
+      - {system: oscillator, task: forecasting, condition: core-correct, noise: 0.05}
+      - {system: lorenz, task: discovery, condition: core-correct, noise: 0.05}
+      - {system: kdv, task: discovery, condition: pde-strong-correct, noise: 0.0}
+  standard:  # < 30 min: every system once (seed 7001) at two noise levels, default + selected
+    protocol_prefix: m7-bench-standard
+    settings: [default, selected]
+    conditions: [core-correct, pde-strong-correct, pde-strong-correct-independent]
+    noise: [0.0, 0.05]
+  full: {settings: [default, selected, reference, history]}   # every row, every development seed
+
+max_concurrent_jobs: 8
