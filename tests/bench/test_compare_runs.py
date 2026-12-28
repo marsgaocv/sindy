@@ -88,3 +88,19 @@ def test_missing_cases_files_and_inputs(tmp_path):
     c = _run(tmp_path, "C", {"c1": ("k1", out_c, "completed")})
     rep = compare_runs.compare(a, c)
     assert any("only in A" in x["problem"] for x in rep["cases"]["c1"]["problems"])
+
+
+def test_ignore_metadata_drops_wall_clock_and_settings_keys_only(tmp_path):
+    """M7-R14: latency / tune_wall_s / wall_time and the settings echo are run metadata."""
+    p = np.zeros((2, 2))
+    meta_a = {"arms": {"A": {"latency": [{"total": 0.1}], "settings": {"scheme": "blocks"},
+                             "report": {"wall_time": 1.0}, "tune_wall_s": 3.0, "n": 1}}}
+    meta_b = {"arms": {"A": {"latency": [{"total": 0.3}], "settings": {"scheme": None},
+                             "report": {"wall_time": 2.0}, "tune_wall_s": 9.0, "n": 1}}}
+    a = _run(tmp_path, "A", {"c1": ("k1", _out(p, extra=meta_a), "completed")})
+    b = _run(tmp_path, "B", {"c1": ("k1", _out(p, extra=meta_b), "completed")})
+    assert compare_runs.main([str(a), str(b)]) == 1
+    assert compare_runs.main([str(a), str(b), "--ignore-metadata"]) == 0
+    meta_b["arms"]["A"]["n"] = 2                     # a result key still counts
+    c = _run(tmp_path, "C", {"c1": ("k1", _out(p, extra=meta_b), "completed")})
+    assert compare_runs.main([str(a), str(c), "--ignore-metadata"]) == 1

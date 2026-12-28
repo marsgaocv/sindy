@@ -2,7 +2,7 @@
 R20261227-230132).
 
     python sindy-bench/tools/compare_runs.py RUN_A RUN_B [--inputs] [--ignore-json-key K ...]
-                                             [--json OUT.json]
+                                             [--ignore-metadata] [--json OUT.json]
 
 Cases are matched by `case.case_id` from the latest `input.a<k>.json` of each work directory
 (the work-directory key depends on the protocol id, the case id does not). For each matched
@@ -10,7 +10,12 @@ case, every array of every adapter output (`artifacts/*.npz` except the evaluato
 inputs fit.npz and query.npz) is compared by dtype, shape and raw bytes (NaN positions
 included). A 0-d string array that holds JSON (e.g. `m6c_json`) is also compared after removing
 the keys given by --ignore-json-key at any depth (default: `timings`, wall-clock times that
-differ between runs by nature). The raw-byte result is always reported too. The case status
+differ between runs by nature). --ignore-metadata adds the other keys that are run metadata rather
+than results (METADATA_KEYS: `latency`, `tune_wall_s`, `wall_time` are wall-clock times;
+`settings` is the configuration echo, which the M6.5c adapters record differently, e.g. the pool
+split settings as None and no HT `lags`). The M6.5c replication check (M7 review M7-R14) needs
+it: with the default list no m6c case matches, only because of these keys. The raw-byte result is
+always reported too. The case status
 (result.a<k>.json "status") must agree.
 
 --inputs also compares fit.npz and query.npz: arrays present in only one run are listed
@@ -28,6 +33,7 @@ from pathlib import Path
 import numpy as np
 
 INPUT_FILES = ("fit.npz", "query.npz")
+METADATA_KEYS = ("latency", "tune_wall_s", "wall_time", "settings")
 
 
 def _latest(work: Path, stem: str) -> Path | None:
@@ -148,9 +154,13 @@ def main(argv=None) -> int:
                     help="also compare the evaluator-written fit.npz and query.npz")
     ap.add_argument("--ignore-json-key", action="append", default=None,
                     help="JSON key ignored inside 0-d JSON string arrays (default: timings)")
+    ap.add_argument("--ignore-metadata", action="store_true",
+                    help="also ignore METADATA_KEYS (wall-clock times and the settings echo)")
     ap.add_argument("--json", type=Path, help="write the full report here")
     a = ap.parse_args(argv)
     ignore = ("timings",) if a.ignore_json_key is None else tuple(a.ignore_json_key)
+    if a.ignore_metadata:
+        ignore = tuple(sorted(set(ignore) | set(METADATA_KEYS)))
     rep = compare(a.run_a, a.run_b, ignore, a.inputs)
     for cid, c in rep["cases"].items():
         bad = [p for p in c["problems"] if not p["expected"]]

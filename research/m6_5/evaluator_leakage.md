@@ -71,3 +71,11 @@ prediction bitwise.
   differ between runs. With `--inputs`, the missing `x0`/`x_query` are listed as expected
   differences. As a self-check, comparing `R20261227-230132` with itself gives 180 of 180
   cases and 3,900 arrays matching.
+
+**Result (added for M7 review M7-R14).** The comparison was run on R20261228-020113. With the
+default ignore list (`timings` only), 0/180 cases match. `m6c_json` also carries wall-clock
+`latency`, `tune_wall_s` and `wall_time`, and its `settings` echo changed, so every record
+differs. `compare_runs.py --ignore-metadata` ignores those keys as well. With it, 122/180 cases
+match, and the rest differ only in `pred_CXT` (and in `arms/CXT/ok` in 6 cases). Both JSON files
+are committed under `results/reports/m6c_v1r_compare*.json`. See `results/reports/m65_errata.md`
+E4.

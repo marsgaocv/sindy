@@ -9,7 +9,13 @@ libraries, spectral and irregular-grid derivatives, Savitzky-Golay, weighted and
 constrained SR3, ensembles.
 
 The mapping is explicit (GROUPS below): each feature group names the upstream units and our units
-that implement it. A unit is (file, None) for a whole file or (file, [top-level names]).
+that implement it. Counting rule (M7 review M7-R8): a capability is in the matched subset only if
+both sides' counted code implements it, and then its implementation is counted on both sides.
+For the compat-shim capabilities whose upstream implementation is counted (LIB-05
+GeneralizedLibrary, LIB-13 IdentityLibrary, OPT-27/OPT-29 WrappedOptimizer), our implementation
+lives in src/sindy/compat/pysindy.py, so those named compat units are counted on our side; the
+rest of compat/ stays unmatched. ENS-04 (outer model selection) is implemented by neither side's
+counted units and is not listed as matched. A unit is (file, None) for a whole file or (file, [top-level names]).
 Everything not named in a group is listed as unmatched on its side, with the reason. The same
 counting function measures both sides. Externally delegated computation (calls into SciPy,
 scikit-learn, `derivative`, cvxpy) is listed per group from the import statements of the
@@ -69,10 +75,13 @@ GROUPS = {
                      ("feature_library/generalized_library.py", ALL),
                      ("feature_library/parameterized_library.py", ALL),
                      ("feature_library/__init__.py", ALL)],
-        "ours": [("libraries.py", ALL)],
+        "ours": [("libraries.py", ALL),
+                 ("compat/pysindy.py", ["IdentityLibrary", "GeneralizedLibrary"])],
         "unmatched_branches": "upstream: sparse-matrix input (LIB-10, deferred), sklearn "
-                              "fit/transform state; PolynomialLibrary subclasses sklearn "
-                              "PolynomialFeatures",
+                              "fit/transform state, the deprecated `t` default warning in "
+                              "base.py; PolynomialLibrary subclasses sklearn PolynomialFeatures; "
+                              "ours: LIB-05 and LIB-13 are compat-shim, counted through their "
+                              "compat units",
     },
     "C. Differentiation, PDE and weak form: FD (uniform, irregular, periodic), smoothed FD, "
     "Savitzky-Golay, spectral, PDELibrary, WeakPDELibrary": {
@@ -87,12 +96,16 @@ GROUPS = {
         "ours": [("differentiation.py", ALL), ("pde.py", ALL), ("weak.py", ALL)],
         "unmatched_branches": "upstream: SINDyDerivative is a wrapper whose computation is the "
                               "`derivative` package (Savitzky-Golay matched; spline/TV/Kalman "
-                              "kinds adapter-only); ours: Savitzky-Golay computed natively, "
-                              "spectral derivatives live in pde.py",
+                              "kinds adapter-only); the implicit-term branches of PDELibrary and "
+                              "WeakPDELibrary (`implicit_terms`, `temporal_grid`; IMP-04/05, "
+                              "adapter-only) and the deprecated parameters `is_uniform`, "
+                              "`periodic` and `num_pts_per_domain` are inside the counted files; "
+                              "ours: Savitzky-Golay computed natively, spectral derivatives live "
+                              "in pde.py",
     },
     "D. Sparse regression: STLSQ (incl. sparse_ind), SR3 (incl. weighted), equality-"
     "constrained SR3, Lasso, WrappedOptimizer, normalization, prox/penalty utilities": {
-        "caps": "OPT-01..04, OPT-06..08, OPT-10..13, OPT-15, OPT-17, OPT-27, OPT-28, UTL-09, UTL-11",
+        "caps": "OPT-01..04, OPT-06..08, OPT-10..13, OPT-15, OPT-17, OPT-27..29, UTL-09, UTL-11",
         "upstream": [("optimizers/base.py", ["_rescale_data", "_preprocess_data", "_BaseOptimizer",
                                              "BaseOptimizer", "_normalize_features"]),
                      ("optimizers/stlsq.py", ALL), ("optimizers/sr3.py", ALL),
@@ -102,15 +115,18 @@ GROUPS = {
                                         "get_prox", "_prox_l0", "_prox_l1", "_prox_l2",
                                         "_regularization_l0", "_regularization_l1",
                                         "_regularization_l2", "get_regularization"])],
-        "ours": [("optimizers.py", ALL)],
+        "ours": [("optimizers.py", ALL),
+                 ("compat/pysindy.py", ["WrappedOptimizer", "WrappedPerTarget"])],
         "unmatched_branches": "upstream: SR3 trimming (OPT-14, adapter-only), inequality "
                               "constraints through cvxpy (OPT-18, adapter-only), sklearn "
                               "LinearRegression plumbing; upstream Lasso is sklearn's (delegated); "
                               "ours: native Lasso coordinate descent, rank-revealing solves with "
-                              "the certified Gram gate (C5), constraint-consistency checks",
+                              "the certified Gram gate (C5), constraint-consistency checks; "
+                              "OPT-27/OPT-29 are compat-shim, counted through WrappedOptimizer "
+                              "and WrappedPerTarget",
     },
     "E. Ensembles (bagging, library ensembling, aggregation)": {
-        "caps": "ENS-01..04",
+        "caps": "ENS-01..03 (ENS-04, outer selection, is in neither side's counted units)",
         "upstream": [("optimizers/base.py", _ENSEMBLE)],
         "ours": [("ensemble.py", ALL)],
         "unmatched_branches": "ours: aggregation of statuses and constraint residuals",
@@ -143,7 +159,8 @@ OURS_UNMATCHED = {
     "select.py": "validation-based model selection and tuning (PR-15, §7.2); no upstream "
                  "counterpart",
     "io.py": "versioned JSON serialization (PR-17, C8); upstream relies on pickle",
-    "compat/": "PySINDy-compatible API layer (PR-27); upstream's API is the package itself",
+    "compat/": "PySINDy-compatible API layer (PR-27) except the units counted in groups B and D; "
+               "upstream's API is the package itself",
 }
 
 
@@ -179,6 +196,19 @@ def total(parts):
     t.update(cc_sum=sum(ccs), cc_mean=round(sum(ccs) / len(ccs), 2) if ccs else 0,
              cc_max=ccs[-1] if ccs else 0, funcs_cc_gt_10=sum(c > 10 for c in ccs))
     return t
+
+
+def _minus(parts, sub):
+    """total(parts) minus the measured sub-units (counts subtracted, CC multiset removed)."""
+    t, m = total(parts), total(sub)
+    out = {k: t[k] - m[k] for k in ("physical", "sloc", "logical", "ast_nodes", "functions",
+                                     "classes")}
+    ccs = sorted(c for p in parts for c in p["ccs"])
+    for c in (c for p in sub for c in p["ccs"]):
+        ccs.remove(c)
+    out.update(cc_sum=sum(ccs), cc_mean=round(sum(ccs) / len(ccs), 2) if ccs else 0,
+               cc_max=ccs[-1] if ccs else 0, funcs_cc_gt_10=sum(c > 10 for c in ccs))
+    return out
 
 
 def delegated(path):
@@ -233,7 +263,11 @@ def build():
     up_pkg = total([measure(p, None) for p in sorted(UP.rglob("*.py"))])
     core_files = [p for p in sorted(OURS.glob("*.py"))]
     our_core = total([measure(p, None) for p in core_files])
-    our_compat = total([measure(p, None) for p in sorted((OURS / "compat").glob("*.py"))])
+    compat_parts = [measure(p, None) for p in sorted((OURS / "compat").glob("*.py"))]
+    our_compat = total(compat_parts)
+    matched_compat = [measure(OURS / u[0], u[1]) for sp in GROUPS.values() for u in sp["ours"]
+                      if u[0].startswith("compat/")]
+    compat_rest = _minus(compat_parts, matched_compat)
     our_unmatched = {k: strip(total([measure(OURS / k, None)])) for k in OURS_UNMATCHED
                      if not k.endswith("/")}
     up_unmatched = {}
@@ -265,7 +299,8 @@ def build():
                                    for k, v in up_unmatched.items()},
                       "ours": {k: {"reason": OURS_UNMATCHED[k], **v}
                                for k, v in our_unmatched.items()} | {
-                          "compat/": {"reason": OURS_UNMATCHED["compat/"], **strip(our_compat)}}},
+                          "compat/": {"reason": OURS_UNMATCHED["compat/"],
+                                      **strip(compat_rest)}}},
         "shipped_total": {"upstream_package": strip(up_pkg), "ours_core": strip(our_core),
                           "ours_compat": strip(our_compat),
                           "ours_core_plus_compat": strip(total(
@@ -287,6 +322,18 @@ def render(r):
     w.append(f"Commit `{r['commit'][:10]}` (src dirty: {r['src_dirty']}), upstream "
              f"{r['upstream_ref']}; generated {r['generated']} by "
              "`sindy-bench/tools/matched_comparison.py`. Method: " + r["method"] + ".")
+    w.append("")
+    w.append("**Counting rule (identical on both sides; M7 review M7-R8).** A capability is in the "
+             "matched subset only if both sides' counted code implements it, and its "
+             "implementation is then counted on both sides. Where the PySINDy side counts the "
+             "implementation of a compat-shim capability (LIB-05 `GeneralizedLibrary`, LIB-13 "
+             "`IdentityLibrary`, OPT-27/OPT-29 `WrappedOptimizer`), our implementation in "
+             "`compat/pysindy.py` is counted too (groups B and D); the rest of `compat/` is "
+             "unmatched. The report at 034dca0f counted these upstream units but listed our "
+             "compat units as unmatched (matched SLOC ratio 0.94, group B 340 vs 786). The rule "
+             "change adds 114 SLOC on our side (B +44, D +70), which gives (3421 + 114) / 3645 "
+             "= 0.97 for the 034dca0f code; later commits add the M7-R5 constraint check "
+             "(optimizers.py 708 → 767 SLOC).")
     w.append("")
     w.append("Both sides are counted with the same function (`code_counts.sloc` / `cc`). Upstream "
              "units are whole files or named top-level classes/functions; matched units keep "

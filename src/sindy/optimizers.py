@@ -596,23 +596,16 @@ class SR3(_Config):
             state = "failed"            # M5-R3: projected output must satisfy the constraints
             msg += (f"; FAILED: projected coefficients violate the constraints (max residual "
                     f"{res:.3g}); C is nearly rank-deficient or inconsistent in floating point")
-        elif res is not None and self.project_output and cons[4] > _COND_WARN:
-            # R2-3 / M6-R5 / M6.5c (re-review n-11, n-12): nearly dependent rows. Any Ξ with
-            # C·vec(Ξ) = d has, along the almost null directions of C, the component
-            # Σ_weak u_iᵀd/σ_i (a lower bound set by the constraints alone, `forced`). It is
-            # compared with the scale S of everything else: the minimum-norm least-squares
-            # fit of Θξ ≈ y (numerical rank of Θ; independent of ν and of the units; M6-R5) plus
-            # the part of C⁺d along the well-conditioned directions.
-            kr = full_rank
-            ref = v[:, :kr] @ ((u[:, :kr].T @ y) / s[:kr, None])
-            cs_coef = coef if norms is None else coef * norms[:, None]
-            forced, strong = _forced_split(cons[3], self.constraint_rhs)
-            scale = float(np.linalg.norm(ref)) + strong
-            fail = _blown_up(forced, scale, float(np.linalg.norm(cs_coef)),
-                             float(np.linalg.norm(y - xs @ cs_coef)), float(np.linalg.norm(y)))
-            if fail:
+        elif res is not None and self.project_output:
+            # R2-3 / M6-R5 / M6.5c / M7-R5: nearly dependent rows. Decided in column-normalized
+            # units (those of normalize_columns=True, whatever the setting), so the decision
+            # does not depend on the scale of a library column, of Θ or of y. Only the state
+            # and the message can change; the coefficients are never touched.
+            found = _blown_up_check(xs, y, u, s, vt, full_rank, norms is not None, cons[3],
+                                    self.constraint_rhs)
+            if found:
                 state = "failed"
-                msg += _blown_up_message(cons[4], forced, scale, fail, res)
+                msg += _blown_up_message(found, res)
         status = SolverStatus(state, it, msg, rank, ncol, conds, (),
                               None if norms is None else tuple(map(float, norms)), tuple(obj),
                               constraint_residual=res)
@@ -660,35 +653,134 @@ def _forced_split(cs, d):
     return float(np.linalg.norm(comp[weak])), float(np.linalg.norm(comp[~weak]))
 
 
-def _blown_up(forced, scale, coef_norm, misfit, y_norm):
-    """M6.5c rule for nearly dependent constraint rows (cond > 1/√eps; see fit()). Returns
-    "" (not blown up), "magnitude" or "misfit". The constraint-forced component must exceed the
-    scale S of the least-squares fit and of the well-conditioned constraints (forced > S), and
-    either the returned ‖Ξ‖ exceeds S/√eps (R2-3, unchanged) or the fit is worse than Ξ = 0
-    (‖Y - ΘΞ‖ > ‖Y‖; re-review n-12: blow-ups of 1e2..1e7 below S/√eps passed as converged).
-    Consistent nearly dependent rows give forced ≤ the weak part of the consistent solution, so
-    they are not flagged when that solution fits the data (re-review n-11: y ≡ 0 with
-    consistent rows was flagged as 'inf x larger')."""
-    if not forced > scale:
-        return ""
-    if coef_norm > scale * _COND_WARN:
-        return "magnitude"
-    if misfit > y_norm:
-        return "misfit"
+def _weak_split(cs, d):
+    """Constraint split for the blow-up check, on the row-normalized C (cs in the units of the
+    check). Returns (cond, forced, strong, rho, vs, ds):
+      cond    condition number over the numerical rank (rcond eps·max(m, K), as C5);
+      forced  ‖Σ_w⁻¹U_wᵀd‖ along the nearly dependent directions (σ_i < σ_max·√eps): every Ξ
+              that satisfies the constraints has at least this norm along them;
+      strong  the same over the other directions;
+      rho     8·m·eps·‖d‖/σ_min, the rounding uncertainty of `forced`;
+      vs, ds  the strong directions (K, k) and their right-hand side: Ξ honours the
+              well-conditioned part of the constraints iff vsᵀ·vec(Ξ) = ds;
+      va, da  the same over all retained directions (the whole constraint set)."""
+    rn = np.linalg.norm(cs, axis=1)
+    rn = np.where(rn > 0, rn, 1.0)
+    dn = np.asarray(d, dtype=np.float64) / rn
+    u, s, vt = np.linalg.svd(cs / rn[:, None], full_matrices=False)
+    keep = s > _EPS * max(cs.shape) * (s[0] if s.size else 0.0)
+    u, s, vt = u[:, keep], s[keep], vt[keep]
+    if not s.size:
+        return float("inf"), 0.0, 0.0, 0.0, vt.T, np.zeros(0), vt.T, np.zeros(0)
+    comp = (u.T @ dn) / s
+    weak = s * _COND_WARN < s[0]
+    rho = 8.0 * cs.shape[0] * _EPS * float(np.linalg.norm(dn)) / float(s[-1])
+    return (float(s[0] / s[-1]), float(np.linalg.norm(comp[weak])),
+            float(np.linalg.norm(comp[~weak])), rho, vt[~weak].T, comp[~weak], vt.T, comp)
+
+
+def _forced_split(cs, d):
+    """(forced, strong) of _weak_split (kept for the M6.5c tests)."""
+    return _weak_split(cs, d)[1:3]
+
+
+def _strong_fit_misfit(b, uty, y_perp2, vs, ds, d_out):
+    """min ‖Y − Θξ‖ subject to vsᵀ·vec(ξ) = ds (vec row-major, as the constraints), with Θ given
+    by its reduced SVD: B = Σ_rV_rᵀ (r, P), uty = U_rᵀY (r, D), y_perp2 = ‖Y − U_rU_rᵀY‖².
+    Rank-revealing: ξ = vs·ds + N·z with N an orthonormal basis of the complement of vs, and z
+    the minimum-norm least-squares solution (SVD, explicit rcond eps·max(shape))."""
+    a = np.kron(b, np.eye(d_out))                       # vec(Bξ) = (B ⊗ I_D)·vec(ξ)
+    x0 = vs @ ds
+    q, _ = np.linalg.qr(vs, mode="complete")
+    nb = q[:, vs.shape[1]:]
+    rhs = uty.ravel() - a @ x0
+    if nb.shape[1]:
+        an = a @ nb
+        z = np.linalg.lstsq(an, rhs, rcond=_EPS * max(an.shape))[0]
+        rhs = rhs - an @ z
+    return float(np.sqrt(max(y_perp2, 0.0) + float(rhs @ rhs)))
+
+
+def _blown_up_check(xs, y, u, s, vt, rank, normalized, cs, d):
+    """M7-R5 rule for nearly dependent constraint rows (research/m6_5/constraint_check_v2.md).
+    xs, cs: Θ and C in solve units; u, s, vt the SVD of xs; rank its numerical rank.
+    Everything is converted to column-normalized units (ξ̃_p = ξ_p·‖θ_p‖). The decision depends
+    on the problem only (Θ, Y, C, d), not on the returned Ξ. With the row
+    condition number above 1/√eps, returns
+      "coefficients"  F − ρ > S: the constraints alone force more along their nearly dependent
+                      directions (F) than the minimum-norm least-squares fit of Θξ ≈ Y plus the
+                      well-conditioned part of the constraints together (S); ρ the rounding
+                      uncertainty of F;
+      "fit"           F > ρ and m_all > m_R + (‖Y‖ + m_R) (+ rounding): the best fit that
+                      honours all constraints (m_all) is worse than the best fit that honours
+                      only the well-conditioned ones (m_R) by more than the size of the data
+                      plus m_R (with Y ≡ 0, m_R is the size of the predictions the
+                      well-conditioned constraints force). Both are least-squares optima, so
+                      sparsity and shrinkage of Ξ do not enter;
+    as (clause, numbers for the message), and None otherwise (also below the gate). Supersedes
+    the M6.5c rule, whose conjunction "F > S and (‖Ξ‖ > S/√eps or ‖Y − ΘΞ‖ > ‖Y‖)" passed blow-ups along nearly collinear library
+    columns as converged."""
+    d_out = y.shape[1]
+    if normalized:
+        cn = np.ones(xs.shape[1])
+        un, sn, vtn, rk = u, s, vt, rank
+    else:
+        cn = np.linalg.norm(xs, axis=0)
+        cn = np.where(cn > 0, cn, 1.0)
+    ct = cs / np.repeat(cn, d_out)[None, :]
+    cond, forced, strong, rho, vs, ds, va, da = _weak_split(ct, d)
+    if not cond > _COND_WARN:
+        return None
+    if not normalized:
+        un, sn, vtn = np.linalg.svd(xs / cn, full_matrices=False)
+        rk = int(np.sum(sn > _EPS * max(xs.shape) * (sn[0] if sn.size else 0.0)))
+    ur, sr, vr = un[:, :rk], sn[:rk], vtn[:rk].T
+    uty = ur.T @ y
+    ref = vr @ (uty / sr[:, None])
+    scale = float(np.linalg.norm(ref)) + strong
+    info = dict(cond=cond, forced=forced, scale=scale)
+    if _blown_up(forced, rho, scale) == "coefficients":
+        return "coefficients", info
+    if not forced > rho:
+        return None
+    y_norm = float(np.linalg.norm(y))
+    y_perp = y - ur @ uty
+    b, yp2 = sr[:, None] * vr.T, float(np.sum(y_perp * y_perp))
+    m_r = _strong_fit_misfit(b, uty, yp2, vs, ds, d_out)
+    m_all = _strong_fit_misfit(b, uty, yp2, va, da, d_out)
+    slack = np.sqrt(_EPS) * (m_r + y_norm + (float(sn[0]) if sn.size else 0.0)
+                             * float(np.linalg.norm(da)))
+    if _blown_up(forced, rho, scale, m_all, m_r, y_norm, slack) == "fit":
+        return "fit", dict(info, misfit=m_all, m_r=m_r, y_norm=y_norm)
+    return None
+
+
+def _blown_up(forced, rho, scale, misfit=0.0, m_r=0.0, y_norm=0.0, slack=0.0):
+    """The decision of _blown_up_check from its numbers: "coefficients" iff forced − rho > scale;
+    else "fit" iff forced > rho and misfit (m_all) > 2·m_r + y_norm + slack; else ""."""
+    if forced - rho > scale:
+        return "coefficients"
+    if forced > rho and misfit > 2.0 * m_r + y_norm + slack:
+        return "fit"
     return ""
 
 
-def _blown_up_message(cond, forced, scale, how, res):
-    rel = (f"{forced / scale:.3g}x the scale of the least-squares fit plus the well-conditioned "
-           "constraints" if scale > 0 else
-           "while the least-squares fit and the well-conditioned constraints are zero")
-    why = ("the returned coefficients are more than 1/sqrt(eps) times that scale"
-           if how == "magnitude" else
-           "the constrained fit is worse than Xi = 0 (||y - Theta Xi|| > ||y||)")
-    return (f"; FAILED: the constraints are nearly dependent (cond {cond:.3g}) and force "
-            f"coefficients of norm {forced:.3g} along their nearly dependent directions "
-            f"({rel}); {why}. A relative change of 1/cond in C would remove or contradict "
-            "these directions: drop near-duplicate rows or check constraint_rhs "
+def _blown_up_message(found, res):
+    how, v = found
+    if how == "coefficients":
+        rel = (f"{v['forced'] / v['scale']:.3g}x the scale {v['scale']:.3g} of the least-squares "
+               "fit plus the well-conditioned constraints" if v["scale"] > 0 else
+               "while the least-squares fit and the well-conditioned constraints are zero")
+        why = (f"force coefficients of norm {v['forced']:.3g} along their nearly dependent "
+               f"directions ({rel}; column-normalized units)")
+    else:
+        why = (f"honouring their nearly dependent directions worsens the best attainable fit to "
+               f"||y - Theta Xi|| = {v['misfit']:.3g}, more than ||y|| = {v['y_norm']:.3g} plus "
+               f"twice the best fit {v['m_r']:.3g} under the well-conditioned constraints only")
+    return (f"; FAILED: the constraints are nearly dependent (cond {v['cond']:.3g}) and {why}; "
+            "a relative change of 1/cond in C would remove or contradict these directions: "
+            "drop near-duplicate rows or check constraint_rhs; if the large value is intended, "
+            "state the difference of the nearly equal rows as its own unit-norm row "
             f"(max residual {res:.3g})")
 
 
@@ -700,9 +792,9 @@ def _row_violation(cs, d, x, kkt_cond: float) -> bool:
     not depend on row scaling or on the units of the data (second re-review R2-3: the earlier
     absolute ||C_i|| term hid violations when Ξ and d were small). A solution blown up along a
     nearly dependent direction can pass it (it is backward stable); fit() reports that case
-    separately (_blown_up: row cond > 1/√eps, the constraint-forced component along the nearly
-    dependent directions larger than the least-squares fit plus the well-conditioned
-    constraints, and ‖Ξ‖ beyond 1/√eps times that scale or a fit worse than Ξ = 0; M6.5c)."""
+    separately (_blown_up_check: row cond > 1/√eps, the constraint-forced component along the
+    nearly dependent directions larger than the least-squares fit plus the well-conditioned
+    constraints, or a best attainable fit worse by more than ‖y‖ + m_R; M7-R5)."""
     x = np.asarray(x).ravel()
     lhs = cs @ x
     scale = _CONS_TOL * (np.abs(d) + np.abs(cs) @ np.abs(x)) \
@@ -796,10 +888,13 @@ class ConstrainedSR3(SR3):
     constraints. status.constraint_residual is max |C·vec(Ξ) - d| of the returned coefficients.
     status.state is "failed" when the projected output violates a row beyond round-off
     (_row_violation, independent of the units of Ξ and of row scaling) or when nearly dependent
-    rows (cond > 1/√eps) force a blow-up (_blown_up; R2-3, M6-R5, M6.5c): the minimum-norm
-    component that the constraints force along their nearly dependent directions exceeds the
-    scale S = ‖minimum-norm least-squares fit of Θξ ≈ y‖ + ‖well-conditioned part of C⁺d‖,
-    and either ‖Ξ‖ > S/√eps or the constrained fit is worse than Ξ = 0.
+    rows (cond > 1/√eps, in column-normalized units) force a blow-up (_blown_up_check; R2-3,
+    M6-R5, M6.5c, M7-R5; research/m6_5/constraint_check_v2.md): the minimum-norm component that
+    the constraints force along their nearly dependent directions exceeds (beyond rounding) the
+    scale S = ‖minimum-norm least-squares fit of Θξ ≈ y‖ + ‖well-conditioned part of C⁺d‖, or
+    honouring those directions worsens the best attainable fit by more than ‖y‖ + m_R (m_R the
+    best fit under the well-conditioned directions only). The check changes only the state and
+    the message, never the coefficients. Below cond 1/√eps nothing is checked.
     Inequality constraints (OPT-18) are not native: see `inequality_constraints`."""
     constraint_lhs: np.ndarray | None = field(default=None, compare=False)
     constraint_rhs: np.ndarray | None = field(default=None, compare=False)

@@ -1,16 +1,16 @@
 # Intentional exclusions
 
 Every capability or combination that the native package deliberately does not provide, with
-the reason, what to use instead, and the evidence. Status: M6, 2026-12-28 (M6 forecasting and selection rows added after review M6-R7).
+the reason, what to use instead, and the evidence. Status: M7, 2026-12-28 (M6 forecasting and selection rows added after review M6-R7; regenerated after the M7 freeze, review M7-R4: OPT-29 is now `compat-shim` and listed among the extra rows, PR-31 row added).
 
-How the table is built: `python sindy-bench/tools/exclusions_table.py --replay results/replay/20261227-231814`. The first
-69 rows are the FEATURE_MATRIX.md rows with disposition `benchmark-adapter-only`,
+How the table is built: `python sindy-bench/tools/exclusions_table.py --replay results/replay/20261228-022319`. The first
+68 rows are the FEATURE_MATRIX.md rows with disposition `benchmark-adapter-only`,
 `omit-with-reason` or `deferred`; their capability text and rationale are copied verbatim from
 the matrix, which stays the authoritative source (it is rendered from
 `research/upstream/capability_rows.jsonl`). The remaining rows are documented unsupported
 combinations and convention differences that have no matrix row of their own; each cites its
 source. "replay: n excluded" is the number of upstream v2.1.0 tests classified `intentional
-exclusion` under that capability in replay `results/replay/20261227-231814` (a test linked to
+exclusion` under that capability in replay `results/replay/20261228-022319` (a test linked to
 several excluded capabilities counts under each).
 
 Dispositions: `benchmark-adapter-only` = available for comparison through the pinned PySINDy
@@ -58,7 +58,6 @@ Decision key (FEATURE_MATRIX §17 recommendations, adopted by D-0014 unless note
 | OPT-24 | `FROLS(normalize_columns=False, kappa=None, max_iter=10, alpha=0.05, ridge_kw=None, unbias=True)`; … | benchmark-adapter-only | Wrong relative to Billings 2013. Compared only, labelled as the upstream implementation. | PySINDy reference adapter `sindy-bench/adapters/pysindy_ref.py` (sindy-ref env) | FEATURE_MATRIX; Q-07; replay: 7 excluded |
 | OPT-25 | `MIOSR(target_sparsity=5, group_sparsity=None, alpha=0.01, regression_timeout=10, … | benchmark-adapter-only | Proprietary, licence-limited solver. Adapter only, with licence availability recorded (§8.3). | PySINDy reference adapter `sindy-bench/adapters/pysindy_ref.py` (sindy-ref env) | FEATURE_MATRIX; Q-10; replay: 14 excluded |
 | OPT-26 | `SBR(sparsity_coef_tau0=0.1, slab_shape_nu=4, slab_shape_s=2, noise_hyper_lambda=1, num_warmup=1000, … | benchmark-adapter-only | Heavy optional stack (about 28 s on a toy problem). Compared only. | PySINDy reference adapter `sindy-bench/adapters/pysindy_ref.py` (sindy-ref env) | FEATURE_MATRIX; Q-10; replay: 19 excluded |
-| OPT-29 | Other sklearn sparse regressors through the wrapper: `ElasticNet`, `OrthogonalMatchingPursuit` (examples), … | benchmark-adapter-only | Not required. Reachable through the compatibility wrapper (OPT-27) and compared in the bench. | compat `WrappedOptimizer` fits any `fit`/`coef_` regressor per target, and a raw regressor passed to `SINDy` jointly (M6d); not native | FEATURE_MATRIX |
 | OPT-30 | SSR built-in path selection: with `kappa`, an L0 penalty `kappa·cond(Θ)·nnz` and `argmin(err_history_)`; … | benchmark-adapter-only | Determines the support that differential tests compare, so adapter runs record the rule used. Native outer selection is ENS-04/PR-15. | PySINDy reference adapter `sindy-bench/adapters/pysindy_ref.py` (sindy-ref env) | FEATURE_MATRIX; Q-07; replay: 4 excluded |
 | OPT-31 | FROLS built-in path selection: `loss_ = cumsum(ERR_global, axis=1) + kappa·cond(Θ)·(1..p)`, then a … | benchmark-adapter-only | As OPT-30. Labelled as the upstream rule, not Billings 2013. | PySINDy reference adapter `sindy-bench/adapters/pysindy_ref.py` (sindy-ref env) | FEATURE_MATRIX; Q-07 |
 | OPT-M1 | **main-only** `EvidenceGreedy(alpha=1.0, _sigma2=eps², max_iter=None, normalize_columns=True, copy_X=True, … | benchmark-adapter-only | Unreleased (secondary scope). Paired with MOD-M1. | PySINDy reference adapter `sindy-bench/adapters/pysindy_ref.py` (sindy-ref env) | FEATURE_MATRIX; Q-02 (main-only, secondary scope) |
@@ -101,7 +100,7 @@ Decision key (FEATURE_MATRIX §17 recommendations, adopted by D-0014 unless note
 | INT-12 | v1 API removed in v2 but used by 7 in-repo notebooks: `SINDy(feature_names=, t_default=1, … | omit-with-reason | The compatibility target is v2.1.0. v1 arguments raise actionable migration errors (e.g. `threshold`→`reg_weight_lam`; Q-03). | as stated in the reason | FEATURE_MATRIX; Q-03 |
 | INT-14 | sklearn-inherited estimator API surface: metadata routing `get_metadata_routing`, `set_fit_request`, … | deferred | Exhaustive estimator compatibility is Deferred (MASTER_PLAN §6.3). Feature names are covered natively by LIB rows; routing/output-container hooks have no SINDy semantics. Added FM-v1.2 from ACCOUNTING.md unmapped-symbol finding. | actionable error; revisit when a registered workload needs it | FEATURE_MATRIX; Q-04 |
 | PRT-04 | Plotting: no library plotting API; examples use matplotlib/seaborn | omit-with-reason | No upstream capability to port. Figures belong to docs and SINDy-Bench reports. | as stated in the reason | FEATURE_MATRIX |
-| PDE-01, PDE-08 with LIB-05 | PDE or weak library inside a composite library (GeneralizedLibrary, +, *, Concat, Tensored) and in DiscreteSINDy | unsupported combination | the native field path takes a single PDE library; a composite field library is a new design (strong and weak terms on one grid), not a thin mapping | one `PDELibrary`/`WeakPDELibrary` with `function_library=` for the pointwise terms | docs/pde.md; replay 20261227-231814: 3 failures, category (b) |
+| PDE-01, PDE-08 with LIB-05 | PDE or weak library inside a composite library (GeneralizedLibrary, +, *, Concat, Tensored) and in DiscreteSINDy | unsupported combination | the native field path takes a single PDE library; a composite field library is a new design (strong and weak terms on one grid), not a thin mapping | one `PDELibrary`/`WeakPDELibrary` with `function_library=` for the pointwise terms | docs/pde.md; replay 20261228-022319: 3 failures, category (b) |
 | — | forecasting a PDE model (`forecast`, `rhs`, `rollout_error`; method of lines) | unsupported combination | not implemented; field-derivative predictions only | `NotImplementedError` | docs/pde.md |
 | PR-17 (fields) | `sindy.save` of a model fitted on fields | unsupported combination | not implemented for field models | `NotImplementedError` | docs/pde.md |
 | LIB-17 (fields) | controls (`u=`, compat `ParameterizedLibrary`) with fields | unsupported combination | not implemented for fields | `NotImplementedError` | docs/pde.md; FEATURE_MATRIX status note (M5) |
@@ -110,7 +109,7 @@ Decision key (FEATURE_MATRIX §17 recommendations, adopted by D-0014 unless note
 | — | weak windows wrapping around a periodic boundary | unsupported combination | windows stay inside the grid | no error (documented) | docs/pde.md |
 | IMP-04, IMP-05 | implicit PDE terms (temporal derivatives in the library) | unsupported combination | follows the SINDy-PI decision | PySINDy reference adapter `sindy-bench/adapters/pysindy_ref.py` (sindy-ref env) | docs/pde.md; D-0020 |
 | PR-02 with SR3/Lasso | `mode="shared_support"` with an optimizer without `fit_group` | unsupported combination | the optimizer has no group fit (`fit_group`) | `NotImplementedError` | docs/pde.md |
-| DAT-03 | a Python list of sample times for one trajectory | convention difference | accepted as an array of times (upstream raises, CA-5.8) | — | compat docstring; replay 20261227-231814: 4 failures, category (c) |
+| DAT-03 | a Python list of sample times for one trajectory | convention difference | accepted as an array of times (upstream raises, CA-5.8) | — | compat docstring; replay 20261228-022319: 4 failures, category (c) |
 | OPT-02 | `max_iter = 0` assigned after construction | convention difference | rejected with ValueError (upstream validates only in the constructor, OP-B-7) | — | compat docstring; replay: 3 failures, category (c) |
 | DIF-13 | Savitzky-Golay windows with fewer than order + 1 points | convention difference | refused (upstream fits an underdetermined local polynomial; M4 CI-6) | widen left/right | compat docstring; replay: 2 failures, category (c) |
 | UTL-05 | upstream private helpers used by tests (`PolynomialLibrary._combinations`, `optimizers.base._normalize_features`) | convention difference | private upstream internals are not reproduced | native behaviour tested in tests/sindy | replay: 3 failures, category (d) |
@@ -125,6 +124,8 @@ Decision key (FEATURE_MATRIX §17 recommendations, adopted by D-0014 unless note
 | PR-11 | `DirectForecaster` with controls; equal-budget comparison with recursive rollout | deferred | experimental feature; the M6c pilot ran it with frozen defaults only | `HistoryModel` with `u=` | docs/guide/forecasting.md; review M6-R10; D-0027 |
 | PR-09, PR-10 (irregular) | delay-coordinate (history) and context forecasting on irregular time grids | unsupported combination | delay windows need a regular grid | `ValueError`; state path with `sindy.fit(t=...)` and `forecast(t=...)` | docs/guide/forecasting.md |
 | PR-17 (M6 models) | `sindy.save` of HistoryModel, DirectForecaster, baselines, and of `model.selection` | deferred | not serialized yet | refit from the recorded configuration (`model.selection.chosen_config`) | docs/guide/forecasting.md |
+| OPT-29 | other sklearn sparse regressors through the wrapper (`ElasticNet`, `OrthogonalMatchingPursuit`, any `fit`/`coef_` regressor) | compat-shim (not native) | relabelled from benchmark-adapter-only at the M7 freeze: no native port of sklearn regressors (C9); listed here because it is not a native capability | compat `WrappedOptimizer` fits any `fit`/`coef_` regressor per target, and a raw regressor passed to `SINDy` jointly (M6d) | FEATURE_MATRIX OPT-29; D-0031; cap-marked tests in tests/sindy/test_m6d_numerics.py, test_compat.py, test_compat_m5c.py |
+| PR-31 | general missing-data inference (masks, gaps inside trajectories) | deferred | not implemented; non-finite input is refused (DAT-08) | `ValueError` on non-finite input; split the trajectory at gaps (multi-trajectory input) | FEATURE_MATRIX PR-31 |
 | PR-26 | DMD and reservoir-computing forecast baselines | deferred | M6 provides persistence and linear AR; others belong to the benchmark (M7+) | `sindy.baselines.Persistence`, `LinearAR` | docs/plans/M6.md |
 | OPT-27..29 (predict) | compat `WrappedOptimizer.predict` through the inner regressor | convention difference | upstream predicts before unbiasing, with intercept, in normalized coordinates (inconsistent with its own coefficients); compat predicts with the final coefficients | — | upstream defect BUG-0083 (research/upstream/bugs); review M6-R12; research/upstream/probes/m6_review/ |
 
@@ -132,5 +133,5 @@ Compatibility layer notes: `sindy.compat.pysindy` reproduces several excluded up
 behaviours for parity (for example `GeneralizedLibrary`, `IdentityLibrary`, `odeint`, the
 `WrappedOptimizer` paths of OPT-27/OPT-29, `GridSearchCV` over SINDy); those are `compat-shim`
 rows in FEATURE_MATRIX and are not exclusions of the compatibility layer. The remaining replay
-failures (15 in 20261227-231814) are the PDE composite-library gap and the convention
+failures (15 in 20261228-022319) are the PDE composite-library gap and the convention
 differences listed above.

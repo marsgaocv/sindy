@@ -82,8 +82,8 @@ Test → capability link methods (heuristic; per test the set of methods used): 
 | Disposition | Rows |
 |---|---:|
 | native | 97 |
-| compatibility adapter | 5 |
-| benchmark-only | 34 |
+| compatibility adapter | 6 |
+| benchmark-only | 33 |
 | deferred | 3 |
 | intentionally omitted | 32 |
 

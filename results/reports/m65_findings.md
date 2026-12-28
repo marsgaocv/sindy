@@ -37,8 +37,10 @@ Preregistered primary contrasts (noisy cells 1/5/10 %; 18 cells; Holm over 8):
   dominated by observation noise than a derivative residual against a noisy reference.
 - **Current discovery selection is worse than not tuning under noise:** untuned defaults S6 reach
   F1 0.83 vs S1 0.72 on the noisy cells (on clean cells S1 is exact, S6 is not: F1 0.85).
-- **The pool is not the limit.** The evaluator-only oracle O-F1 reaches F1 0.996 (exact 0.956) on
-  noisy cells; selection, not the candidate pool, loses support.
+- **The pool is rarely the limit.** The evaluator-only oracle O-F1 reaches F1 0.996 (exact 0.956) on
+  noisy cells; selection, not the candidate pool, loses most support — but at 10 % noise the pool
+  holds no exact-support candidate in 20–30 % of cases (lorenz, duffing, rossler), so there part of
+  the loss is the pool's (corrected; see m65_errata.md E3).
 
 **Preregistered recommendation rule:** two rules qualify — **S2** (rollout criterion with the
 tolerance rule for `objective="discovery"`) and **S7d** (derivative criterion with the paired-
@@ -49,11 +51,14 @@ do not.
 noisy cell; S7d is worse than S1 on the chaotic systems (lorenz 5 %: 0.79 vs 0.84; 10 %: 0.72 vs
 0.77; rossler 5 %: 0.72 vs 0.82; 10 %: 0.70 vs 0.80) and better elsewhere. S7r (rollout + paired
 rule; secondary) has the best pooled F1 (0.895 noisy, 0.921 all cells) and score, without the
-chaotic-system loss, but it was not a preregistered candidate and needs confirmation.
+large chaotic-system loss at 5 %/10 % noise (it loses a little F1 at 1 % noise on duffing, lorenz and
+rossler; corrected, see m65_errata.md E2), but it was not a preregistered candidate and needs
+confirmation.
 
 **Recommendation for the user (class-3 decision):** adopt S2 for `objective="discovery"` (the
 rollout criterion with the existing tolerance rule) — it qualified under the preregistered rule and
-has no per-system regression; keep S7d/S7r as candidates for a future confirmatory study. Note that
+has no per-system F1 regression (its forecast score is slightly worse on rossler 10 %: 0.280 vs
+0.272; corrected, see m65_errata.md E1); keep S7d/S7r as candidates for a future confirmatory study. Note that
 S2 makes discovery and forecasting use the same criterion at short horizons; with the M6.5b
 recommendation (long horizons for forecasting) the two objectives remain distinct.
 
@@ -78,16 +83,25 @@ recommendation (long horizons for forecasting) the two objectives remain distinc
 
 **Recommendation (class-3):** set the default validation rollout horizons for
 `objective="forecasting"` and for history/context tuning to (100, 250, 500) steps (still truncated
-to the validation length, as now).
+to the validation length, as now). On the oscillator x-only control the validation block truncated
+history tuning to horizon 100 in all cases, so the history/context part was not tested at 250/500 on
+a non-chaotic system (see m65_errata.md E5).
 
 ## 3. M6.5c — correctness and replication
 - ConstrainedSR3 blow-up rule: 3,726-fit grid, TP 612→1,188, FN 576→0, FP 213→0; other optimizers
-  bitwise unchanged (research/m6_5/constraint_check.md).
+  bitwise unchanged (research/m6_5/constraint_check.md). The rule missed collinear blow-ups found
+  by the M7 review and was replaced (M7-R5; research/m6_5/constraint_check_v2.md).
 - No clean states reach adapters under `observed_test` (leakage test; PDE path refuses
-  `observed_test`). The M6c replication is bitwise identical to R20261227-230132 in every saved
-  array except the context-tuned history arm in the x-only views (58/60 cases), which changed because
-  context tuning now tunes the history length (review M6-R3, Addendum B); primary M6c contrasts are
-  identical (M6C_PROTOCOL.md Addendum D). With L tuned, that arm improves on the noisy x-only
+  `observed_test`). The M6c replication reproduces R20261227-230132 byte for byte in every
+  prediction array except `pred_CXT` (the context-tuned history arm) in the x-only views (58/60
+  cases), which changed because context tuning now tunes the history length (review M6-R3,
+  Addendum B); the `m6c_json` records differ in wall-clock latencies and configuration metadata in
+  every case (and in `arms/CXT/ok` in 6), so whole cases match only with those keys ignored (122/180;
+  corrected, see m65_errata.md E4 and results/reports/m6c_v1r_compare*.json); primary M6c contrasts
+  are identical (M6C_PROTOCOL.md Addendum D). With L tuned, that arm improves on the noisy x-only
   oscillator (1 %: 0.23 → 0.055) and worsens on clean x-only lorenz (0.63 → 1.50) — the same long-
   lag instability that M6.5b's long horizons reduce.
 - Upstream BUG-0083 (WrappedOptimizer.predict) confirmed and registered.
+
+_Errata (M7 review): corrections E1–E5 are listed in results/reports/m65_errata.md; the
+original wording is quoted there._

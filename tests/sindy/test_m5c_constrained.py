@@ -183,7 +183,7 @@ def test_in_sindy_model_and_save_load(tmp_path):
     np.testing.assert_array_equal(m2.optimizer.constraint_lhs, c)
 
 
-@cap("OPT-18", "C7")
+@cap("OPT-18", "INT-10", "C7")
 def test_inequality_constraints_name_the_adapter():
     with pytest.raises(NotImplementedError, match="OPT-18.*pysindy_ref.py"):
         sindy.ConstrainedSR3(constraint_lhs=np.ones((1, 4)), constraint_rhs=np.ones(1),
