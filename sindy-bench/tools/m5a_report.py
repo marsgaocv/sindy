@@ -1,7 +1,8 @@
 """M5a report: tables and the preregistered promotion rule (research/m5/M5A_PROTOCOL.md §7)
 from the verified case records of runs of m5a-batched-v1 (and m5a-tb-v1).
 
-Usage: python sindy-bench/tools/m5a_report.py RUN_ID [TB_RUN_ID] > summary on stdout;
+Usage: python sindy-bench/tools/m5a_report.py RUN_ID [TB_RUN_ID [REP_RUN_ID]] > summary on stdout;
+(REP_RUN_ID: the informative m5a-timing-rep-v1 replication, reported, never used by the rule);
 writes results/reports/m5a_batched.json (machine-readable, every number in the .md comes from
 it). The .md narrative is written by hand from this output.
 """
@@ -21,6 +22,19 @@ def load(run_id):
     res = runs.results(rdir)
     cfg = runs.load_config(rdir)
     return cfg, {r["case"]["grid"]["cell"]: r for r in res}, len(runs.expand_cases(cfg["protocol"]))
+
+
+def timing_row(e):
+    t, o = e["e2e"], e["optimizer_only"]
+    return {"cls": e["cell"]["cls"], "B": e["cell"]["B"],
+            "loop_median_s": t["loop_s"]["median"], "loop_iqr_s": t["loop_s"]["iqr"],
+            "batched_median_s": t["batched_s"]["median"], "batched_iqr_s": t["batched_s"]["iqr"],
+            "pair_ratio_median": t["pair_ratio"]["median"], "pair_ratio_min": t["pair_ratio"]["min"],
+            "pair_ratio_max": t["pair_ratio"]["max"], "pair_ratio_iqr": t["pair_ratio"]["iqr"],
+            "ratio_of_medians": t["ratio_of_medians"],
+            "opt_pair_ratio_median": o["pair_ratio"]["median"],
+            "opt_pair_ratio_min": o["pair_ratio"]["min"],
+            "opt_loop_median_s": o["loop_s"]["median"], "opt_batched_median_s": o["batched_s"]["median"]}
 
 
 def main():
@@ -43,17 +57,7 @@ def main():
         mism += m.get("mismatches", 0)
         if name.startswith("t_"):
             cls, B = e["cell"]["cls"], e["cell"]["B"]
-            t, o = e["e2e"], e["optimizer_only"]
-            out["timing"][f"{cls}/B{B}"] = {
-                "cls": cls, "B": B,
-                "loop_median_s": t["loop_s"]["median"], "loop_iqr_s": t["loop_s"]["iqr"],
-                "batched_median_s": t["batched_s"]["median"], "batched_iqr_s": t["batched_s"]["iqr"],
-                "pair_ratio_median": t["pair_ratio"]["median"], "pair_ratio_min": t["pair_ratio"]["min"],
-                "pair_ratio_max": t["pair_ratio"]["max"], "pair_ratio_iqr": t["pair_ratio"]["iqr"],
-                "ratio_of_medians": t["ratio_of_medians"],
-                "opt_pair_ratio_median": o["pair_ratio"]["median"],
-                "opt_pair_ratio_min": o["pair_ratio"]["min"],
-                "opt_loop_median_s": o["loop_s"]["median"], "opt_batched_median_s": o["batched_s"]["median"]}
+            out["timing"][f"{cls}/B{B}"] = timing_row(e)
             mem = e["memory"]
             out["memory"][f"{cls}/B{B}"] = {
                 p: {"tracemalloc_peak_mb": mem[p]["tracemalloc_peak_b"] / 2 ** 20,
@@ -72,6 +76,17 @@ def main():
             out["equivalence"][f"tb_run:{name}"] = {"status": r["status"], "metrics": r.get("metrics"),
                                                     **{k: v for k, v in r.get("extra", {}).items()
                                                        if k not in ("achieved", "cell", "code")}}
+    if len(sys.argv) > 3:
+        rc, rcells, rn = load(sys.argv[3])
+        out["replication"] = {"run_id": rc["run_id"], "protocol_sha256": rc["protocol_sha256"],
+                              "code": rc["code"], "n_cases_expected": rn, "timing": {},
+                              "mismatches": sum(r.get("metrics", {}).get("mismatches", 0)
+                                                for r in rcells.values()),
+                              "n_cases_completed": sum(r["status"] == "completed"
+                                                       for r in rcells.values())}
+        for r in rcells.values():
+            e = r["extra"]
+            out["replication"]["timing"][f"{e['cell']['cls']}/B{e['cell']['B']}"] = timing_row(e)
     # promotion rule
     tim = out["timing"]
     p2 = []
