@@ -1,6 +1,6 @@
 # M5 negative controls
 
-Revision `579f38fdf6`. Oracles: `sindy-bench/oracles/m5_oracles.py` (closed-form answers only: exact stencil symbols, polynomial exactness, band-limited spectra, analytic advection–diffusion solutions, Gauss–Legendre window integrals, lstsq / ridge / KKT solved independently, analytic prox operators, exact bag statistics). Each defect is a one-line patch to a temporary copy of `src/sindy`; generator `sindy-bench/tools/negative_controls_m5.py`.
+Revision `c6deec5943`. Oracles: `sindy-bench/oracles/m5_oracles.py` (closed-form answers only: exact stencil symbols, polynomial exactness, band-limited spectra, analytic advection–diffusion solutions, Gauss–Legendre window integrals, lstsq / ridge / KKT solved independently, analytic prox operators, exact bag statistics). Each defect is a one-line patch to a temporary copy of `src/sindy`; generator `sindy-bench/tools/negative_controls_m5.py`.
 
 Baseline (unmodified package): 29/29 oracles pass — specificity OK.
 
@@ -22,11 +22,11 @@ Baseline (unmodified package): 29/29 oracles pass — specificity OK.
 | `pde_shared_two_fields` | 4.16e-15 | 1e-09 | mode='shared', two different exact fields of the same PDE: coefficients exact |
 | `pde_independent_lstsq` | 2.97e-13 | 1e-08 | mode='independent' on two fields of different PDEs with noisy x_dot, threshold 0: coefficients i equal numpy lstsq on trajectory i's analytic columns |
 | `pde_shared_support_lstsq` | 1.05e-14 | 1e-08 | mode='shared_support' (threshold 0.05) on the same pair: common support {u_x, u_xx}; coefficients equal per-trajectory lstsq on that support |
-| `weak_integrals_analytic` | 7.69e-08 | 1e-06 | weak rows vs analytic integrals on the reported windows: target -∫u ∂_tφ = ∫u_t φ, columns ∫θφ for [1, u, u_x, u_xx, u u_x, u u_xx] (integration by parts, conservative and semi-weak forms) |
-| `weak_exact_advdiff` | 1.48e-08 | 1e-06 | weak form fit on an exact advection–diffusion field: coefficients [1, u, u_x, u_xx] = [0, 0, -c, ν] (quadrature error only) |
-| `weak_windows_within_trajectory` | 4.17e-08 | 1e-06 | weak form, two trajectories of different lengths (81 and 51 samples): every window lies inside its own trajectory and grid; shared coefficients exact |
-| `csr3_kkt` | 2.44e-14 | 1e-09 | ConstrainedSR3 (lam = 0) = equality-constrained least squares from an independently assembled KKT system; feature and target order, with and without normalize_columns; C vec(Ξ) = d to 1e-10 |
-| `csr3_constraint_satisfied` | 4.86e-16 | 1e-10 | ConstrainedSR3 with lam > 0 (l0) inside SINDy: returned Ξ satisfies C vec(Ξ) = d (independently computed residual) |
+| `weak_integrals_analytic` | 1.62e-13 | 1e-06 | weak rows vs analytic integrals on the reported windows: target -∫u ∂_tφ = ∫u_t φ, columns ∫θφ for [1, u, u_x, u_xx, u u_x, u u_xx] (integration by parts, conservative and semi-weak forms) |
+| `weak_exact_advdiff` | 3.6e-14 | 1e-06 | weak form fit on an exact advection–diffusion field: coefficients [1, u, u_x, u_xx] = [0, 0, -c, ν] (quadrature error only) |
+| `weak_windows_within_trajectory` | 9.8e-14 | 1e-06 | weak form, two trajectories of different lengths (81 and 51 samples): every window lies inside its own trajectory and grid; shared coefficients exact |
+| `csr3_kkt` | 1.24e-13 | 1e-09 | ConstrainedSR3 (lam = 0) = equality-constrained least squares from an independently assembled KKT system; feature and target order, with and without normalize_columns; C vec(Ξ) = d to 1e-10 |
+| `csr3_constraint_satisfied` | 1.07e-15 | 1e-10 | ConstrainedSR3 with lam > 0 (l0) inside SINDy: returned Ξ satisfies C vec(Ξ) = d (independently computed residual) |
 | `weighted_l1_prox` | 3.97e-15 | 1e-12 | weighted_l1 SR3 step: w = sign(ξ)·max(|ξ| - lam·nu·W, 0) elementwise, ξ = (ΘᵀΘ + I/nu)⁻¹ΘᵀY solved here; W from 0 to 3|ξ|/(lam·nu) |
 | `weighted_l0_prox` | 2.56e-15 | 1e-12 | weighted_l0 SR3 step: w = ξ·[|ξ| > sqrt(2·lam·nu·W)] elementwise |
 | `weighted_l2_prox` | 3.87e-15 | 1e-12 | weighted_l2 SR3 step: w = ξ / (1 + 2·lam·nu·W) elementwise |
@@ -72,7 +72,7 @@ Defects detected: 28/28. All defects detected: True.
 Notes.
 
 * `pde-dx-scale` is the upstream-replay control that the replayed upstream tests did not detect; here it fails every oracle that uses a non-periodic finite difference.
-* Weak-form tolerances: the package integrates with the composite trapezoid rule on the window points, whose error on ∫u ∂^m φ falls like h^(2(p-m)) (measured with p = 4 on 21-point windows: 2.7e-3 on the u_xx column, O(h⁴) under refinement). The weak oracles therefore use p = 8 on 41-point windows (quadrature error < 1e-7) and compare with Gauss–Legendre integrals of the analytic integrand. This is an accuracy property of the documented quadrature, not a defect.
+* Weak-form tolerances: the package integrates each window with a moment-corrected trapezoid rule (`sindy.weak.axis_vector`, review M5-R1; plain trapezoid until then, whose error with p = 4 on 21-point windows was 2.7e-3 on the u_xx column). The weak oracles use p = 8 on 41-point windows and compare with Gauss–Legendre integrals of the analytic integrand.
 * A defect counts as detected when an oracle exceeds its tolerance or raises (`weak-window-overrun` raises IndexError when the package reports window extents past the end of the trajectory).
 
 ## M4 controls on the current code

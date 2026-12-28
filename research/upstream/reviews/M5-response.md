@@ -54,3 +54,35 @@ Open after the review: 4 of the 6 compat-label outcomes (`test_fit[STLSQ|SR3|Con
 are `WrappedOptimizer` wrapping a native or plain linear model. That is a compat gap (upstream
 supports it), not a scope decision. It is reported as a remaining M5 gap and an M6 candidate. It stays
 classified as an exclusion via OPT-29 and is flagged.
+
+# Response to the re-review (research/upstream/reviews/M5-rereview.md, at bb4190cd)
+
+Fix commit: c6deec59. New regression tests `test_n1_*`, `test_n2_*` and `test_n3_*` in
+tests/sindy/test_m5_review_fixes.py: 8 fail on bb4190cd (checked against a `git archive` with
+its own pytest.ini) and all pass at c6deec59.
+
+| id | disposition | change / evidence |
+|---|---|---|
+| N-1 | fixed | Moments by Gauss–Legendre (`weak._moments`), F-0017. Re-reviewer probes q4/q5 re-run: weight norm / trapezoid = 1.00 for p = 12–24; exact heat residual at p = 24 is 5.6e-9 (was 2.0) and at p = 20 with 0.1 % noise 9.6e-4 (was 1.79, old rule 9.6e-4). |
+| N-2 | fixed | Weights cached on the normalized nodes (key rounded to 1e-12) and moments on (p, m, K). A cold `weak_rows` call takes 0.149 s, against 0.152 s at ab42bcd9; warm calls 0.047 s, against 0.119 s. Final M5b weak fit medians are 0.10–0.38 s, against 0.55–1.4 s originally, 3.3–10 s after the first fix and 0.5–1.7 s for PySINDy (`m5b_pde_final.md`). |
+| N-3 | fixed | `_row_basis` normalizes the rows before the rank and conditioning checks; the violation test is per row, relative to \|d_i\| + Σ\|C_ij ξ_j\| + ‖C_i‖. Re-reviewer probe c1: no false positives (rows scaled 1e8 against 1, coefficients 2e10, homogeneous constraints scaled 1e10). The R3 near-inconsistent case still warns and fails. |
+| N-4 | fixed | D-0024 and the paired addendum now distinguish coefficient error (2.3e-5 → 4.3e-8) from the difference to PySINDy (0.00125 → 0.00127). Erratum E-7 covers H4 and runtime. The negative-control tool's note is updated. |
+| N-5 | fixed | At c6deec59 (clean): full suite `results/tests/20261227-204941-full.xml` (724 passed, 1 skipped), negative controls committed (`results/reports/m5_negative_controls.*`: 29/29, 28/28; M4 14/14, 15/15). |
+| N-6 | fixed | docs/pde.md: prefer 41 or more points per window on strongly irregular grids |
+| N-7 | fixed | The ensemble warning's hint depends on `project_output` |
+| N-8 / S-1 | accepted, not changed | The 2 savitzky_golay `missing environment` tests would probably fail as DIF-13 window errors if `derivative` were installed. They stay `missing environment` (the replay does not install optional packages), with this note. The 3 notebook tests are blocked by `nbformat`, as classified. |
+| S-2 | accepted | The upstream replay gives thin evidence for M5: 47 of 105 M5-linked passes only check bad parameters, LIB-17 has no functional pass, and the replay misses `pde-dx-scale`. The M5 claims rest on the native tests, the oracles (29) and the negative controls (28 defects), not on the replay. Stated in the M5 report. |
+| S-3 | accepted | Two OPT-18 bad-parameter tests count as unchanged passes. They check only argument validation, which compat implements, so the pass is real, but it is not evidence that OPT-18 works (OPT-18 stays adapter-only). |
+| R2 reservation | accepted | The effective-penalty floor is quoted for lorenz/base 10 only, the cell that drives the result. A per-cell table belongs to an optional v2. |
+| R9 reservation | fixed | Outcomes resting only on a compat refusal label are now `failure` (diagnosed: 5 × (b) compat gap, 1 × (d) upstream internals). |
+
+## Final reruns at c6deec59 (clean)
+
+| what | run | result |
+|---|---|---|
+| m5b-pde-v1 | R20261227-203432-…-9de5 | 150/150; **150 agree with 799c** (rtol 1e-6), so the N-1/N-2 changes are at rounding level for p = 4; report `results/reports/m5b_pde_final.md` |
+| m4-differential | R20261227-203947-…-49b5 | 104 agree with f322 |
+| m3-differential | R20261227-203947-…-3c35 | 252 agree with d056 |
+| negative controls | results/reports/m5_negative_controls.* | 29/29 oracles, 28/28 defects; M4 14/14, 15/15 |
+| replay | results/replay/20261227-203946 (commit c6deec59, dirty False) | 671 = 323 unchanged pass, **20 failure**, 289 exclusion, 0 pending, 17 missing env, 22 upstream failure. The 6 compat-label outcomes moved from exclusion to failure; all other outcomes equal 200415 |
+| full suite | results/tests/20261227-204941-full.xml | 724 passed, 1 skipped (sklearn absent in sindy-dev; that test passes in sindy-replay) |
