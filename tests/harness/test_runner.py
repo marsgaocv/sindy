@@ -132,8 +132,7 @@ def _check_resumed_run(h, d, completed_before, expect_abandoned):
     terms = collections.Counter((e["task_key"], e["attempt"]) for e in ev
                                 if e["type"] in ("case_end", "case_abandoned"))
     assert starts == terms and set(starts.values()) == {1}, "one terminal event per attempt"
-    if expect_abandoned:
-        assert any(e["type"] == "case_abandoned" for e in ev)
+    assert any(e["type"] == "case_abandoned" for e in ev) == expect_abandoned
     ends = [e for e in read_jsonl(h.log) if e["type"] == "run_end" and e["run_id"] == d.name]
     assert len(ends) == 1 and ends[0]["counts"] == {"completed": 8} and ends[0]["attempt"] == 2
 
@@ -150,12 +149,23 @@ def _start_and_kill(h, sig, n=3):
     return d, rc, completed_before
 
 
+def _inflight_at_kill(d):
+    """True if a case had started but not ended when the run died. The in-flight case seen by
+    _wait_mid_run can finish between that check and the signal (F-0018), so whether resume
+    must write case_abandoned is decided from the events actually on disk after the kill."""
+    ev = read_jsonl(d / "events.jsonl")
+    ended = {(e["task_key"], e["attempt"]) for e in ev if e["type"] == "case_end"}
+    return any(e["type"] == "case_start" and (e["task_key"], e["attempt"]) not in ended
+               for e in ev)
+
+
 def test_hard_kill_then_resume_no_double_counting(h):
     d, _, before = _start_and_kill(h, signal.SIGKILL)
+    inflight = _inflight_at_kill(d)
     assert "stale" in h("status").stdout
     r = h("resume", "--run", d.name)
     assert r.returncode == 0, r.stdout + r.stderr
-    _check_resumed_run(h, d, before, expect_abandoned=True)
+    _check_resumed_run(h, d, before, expect_abandoned=inflight)
     assert [e for e in read_jsonl(h.log) if e["type"] == "run_resume"][0]["prior_state"] == "stale"
     r2 = h("resume", "--run", d.name)  # idempotent
     assert r2.returncode == 0 and "nothing to resume" in r2.stdout
@@ -173,13 +183,14 @@ def test_sigint_graceful_interrupt_then_resume(h):
 
 def test_concurrent_resumes_are_serialized(h):  # review #1 (critical)
     d, _, before = _start_and_kill(h, signal.SIGKILL)
+    inflight = _inflight_at_kill(d)
     a = h("resume", "--run", d.name, popen=True)
     b = h("resume", "--run", d.name, popen=True)
     ra, rb = a.wait(timeout=120), b.wait(timeout=120)
     errs = a.stderr.read() + b.stderr.read()
     assert sorted([ra, rb])[0] == 0 and sorted([ra, rb])[1] != 0, errs
     assert "locked by another process" in errs
-    _check_resumed_run(h, d, before, expect_abandoned=True)
+    _check_resumed_run(h, d, before, expect_abandoned=inflight)
 
 
 def test_tampered_result_is_not_reused(h):
