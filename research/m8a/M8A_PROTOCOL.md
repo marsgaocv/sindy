@@ -81,3 +81,26 @@ commits and disposition, `results/m8a/A<k>/` (gate outputs, compare JSONs, compl
 cost line in `results/m8a/costs.jsonl`. After the campaign: trajectory snapshot, M7 vs M8a
 complexity/duplication report, the final head's Full suite and upstream replay, and the report.
 Final and hidden evaluations stay sealed.
+
+## Addendum A (2026-12-28 ~09:20, after wave-1 gate G1, before wave 2 starts)
+
+Wave-1 G1 outcome: A2 fails G1 (Full suite: `test_negative_controls_m4` and
+`test_full_suite_checks::test_replay_smoke_with_negative_control`), A3 fails G1
+(`test_negative_controls_m4`, `_m5`); A1 pending. Cause in every case: the negative-control tools
+(`sindy-bench/tools/negative_controls_m{4,5,6}.py`, not frozen benchmark files) inject defects by
+replacing exact source text, and the refactors removed those anchors ("pattern found 0 times").
+Under §4 these attempts are **rejected as submitted**; their G2/G3 measurements are still run for
+the record.
+
+Wave 2 (parent = M7, since no wave-1 attempt was accepted):
+- **A4** — re-submission of the bitwise refactors of A1–A3 (only those that pass G2 bitwise when
+  measured) with the negative-control mutations **re-anchored**. Re-anchoring rules, fixed now:
+  the set and number of mutations are unchanged; each mutation injects the same semantic defect
+  at the corresponding statement of the refactored code; each must still be detected (its test
+  must fail under the mutation and the control tool must report it detected); no tolerance,
+  expected outcome or test assertion of the controls is changed; the lead reviews the
+  mutation-spec diff line by line. All §4 gates apply unchanged.
+- **A5** — runtime: polynomial-library construction at degree ≥ 3 and the finite-difference
+  derivative step (`libraries.py`, `differentiation.py`), the cases where M7 is slower than
+  PySINDy. Class 1 only (same results bitwise or the attempt is rejected); declared perf cases:
+  `sweep_features_deg3..5`, `derivative`, `library_build`.
