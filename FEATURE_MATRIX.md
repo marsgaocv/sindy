@@ -190,7 +190,7 @@ Line references are `file:line` relative to `pysindy/` in v2.1.0 unless prefixed
 | OPT-26 | `SBR(sparsity_coef_tau0=0.1, slab_shape_nu=4, slab_shape_s=2, noise_hyper_lambda=1, num_warmup=1000, num_samples=5000, mcmc_kwargs=None, nuts_kwargs=None, unbias=False, **kwargs)` via jax/numpyro; attribute `mcmc_` | `optimizers/sbr.py:18,90-212` | T-opt(5) mcmc T-opt(14); ext:sbr | Posterior mean is never sparse (OP-E7 CONF); `clone` drops kwargs (OP-B-9 CONF); `np.int64` sample counts rejected; `seed` popped from the user's dict (OP §1.5) | Evaluate (Bayesian) | benchmark-adapter-only | P3 | Heavy optional stack (about 28 s on a toy problem). Compared only. |
 | OPT-27 | `WrappedOptimizer(optimizer, normalize_columns=False, unbias=True, ...)`: `MultiOutputRegressor` around any sklearn regressor; `predict`; `COEF_THRESHOLD=1e-14` | `optimizers/wrapped_optimizer.py:9,30-53` | T-core(3) T-opt(6) T-cplx(2) | Default `unbias=True` silently refits the Lasso solution (OP §3, CONF by reading); historical `ind_`/`coef_` bugs (TH:f8adda3) | Compat | compat-shim | P2 | Users with sklearn regressors get a documented wrapper. The native Lasso is OPT-28. |
 | OPT-28 | Lasso through sklearn (`WrappedOptimizer(Lasso(fit_intercept=False))`, or raw `Lasso` duck-typed) | `test/test_pysindy.py:152`; `test/test_sindyc.py:140-141` | Lasso T-core(2) T-ctrl(3) T-opt(5) T-cplx(2); E1 E10 E12 E15 | sklearn objective (1/2n)‖r‖² + α‖w‖₁ differs in scaling from the native ½ convention (OP §3, CONF by reading) | Core (Lasso) | native-M3 | P1 | Lasso is required core. The penalty scaling is documented and mapped from sklearn α. |
-| OPT-29 | Other sklearn sparse regressors through the wrapper: `ElasticNet`, `OrthogonalMatchingPursuit` (examples), any `fit`/`coef_` regressor | `test/test_pysindy.py:153`; `test/test_sindyc.py:142-143`; `examples/4_scikit_learn_compatibility.ipynb` | ElasticNet T-core(2) T-ctrl(3) T-opt(2) E4 E15; OMP E4(2) E15(2) | E4 is a stale notebook (v1 API, fails at v2.1.0; PINNED_REFERENCE CONF) | Evaluate (ecosystem integrations) | benchmark-adapter-only | P3 | Not required. Reachable through the compatibility wrapper (OPT-27) and compared in the bench. |
+| OPT-29 | Other sklearn sparse regressors through the wrapper: `ElasticNet`, `OrthogonalMatchingPursuit` (examples), any `fit`/`coef_` regressor | `test/test_pysindy.py:153`; `test/test_sindyc.py:142-143`; `examples/4_scikit_learn_compatibility.ipynb` | ElasticNet T-core(2) T-ctrl(3) T-opt(2) E4 E15; OMP E4(2) E15(2) | E4 is a stale notebook (v1 API, fails at v2.1.0; PINNED_REFERENCE CONF) | Evaluate (ecosystem integrations) | compat-shim | P3 | Not required. Reachable through the compatibility wrapper (OPT-27) and compared in the bench. [M7 audit, D-0031: relabelled from benchmark-adapter-only; compat WrappedOptimizer has provided it since M6d.] |
 | OPT-30 | SSR built-in path selection: with `kappa`, an L0 penalty `kappa·cond(Θ)·nnz` and `argmin(err_history_)`; with `kappa=None`, the **inflection** rule `_ind_inflection` (argmax of consecutive error ratios on the reversed path; raises on a one-point path or negative losses; argmin if any error is 0) | `optimizers/ssr.py:191-195,251-258,261-271` | T-opt `test_ssr_inflection`, `test_ssr_history_selection`, `test_ssr_inflection_bad_args`; E11 | Selection uses training error only and one path index for all targets (OP-B-4 CONF); inflection rule undocumented in the class docstring; history reworked three times (TH:4d27145, TH:6747bf7, TH:9b5130a) | Deferred (variant) | benchmark-adapter-only | P3 | Determines the support that differential tests compare, so adapter runs record the rule used. Native outer selection is ENS-04/PR-15. |
 | OPT-31 | FROLS built-in path selection: `loss_ = cumsum(ERR_global, axis=1) + kappa·cond(Θ)·(1..p)`, then a per-target `argmin` over `loss_[:max_iter+1]` | `optimizers/frols.py:149-153,255-265` | T-opt (FROLS tests); E11 | `cumsum` runs over targets, not steps, and the loss is cumulative error reduction rather than residual (OP-B-2 CONF); the full model is never in the history (OP-B-3 CONF) | Deferred (variant) | benchmark-adapter-only | P3 | As OPT-30. Labelled as the upstream rule, not Billings 2013. |
 | OPT-M1 | **main-only** `EvidenceGreedy(alpha=1.0, _sigma2=eps², max_iter=None, normalize_columns=True, copy_X=True, initial_guess=None, unbias=False, verbose=False)`: backward elimination on Bayesian evidence | `main:optimizers/evidence_greedy.py:13,153` | main: test_bindy(2) test_optimizers(3) | `normalize_columns=True` also normalizes targets (OP §1.6) | Evaluate (Bayesian) | benchmark-adapter-only | P3 | Unreleased (secondary scope). Paired with MOD-M1. |
@@ -385,7 +385,7 @@ The sites below emit a warning (or a `print`) **and continue with altered behavi
 
 ## 16. Coverage summary
 
-The denominator is every upstream row (sections 1–14): **171** rows, of which **159** are in v2.1.0 and **12** are main-only. FM-v1 had 163 rows; FM-v1.1 adds DAT-10, DIF-17, OPT-30, OPT-31, INT-13 and DIA-01; FM-v1.2 adds INT-14 and UTL-20. Every row has exactly one plan class, one disposition and one priority, and the generator's checks (`matrix_checks` in `research/upstream/inventory.py`, see Method §4) find no duplicate IDs and no malformed rows. These are accounting counts. They are not coverage of implementation, which is 0 because no package code exists yet.
+The denominator is every upstream row (sections 1–14): **171** rows, of which **159** are in v2.1.0 and **12** are main-only. FM-v1 had 163 rows; FM-v1.1 adds DAT-10, DIF-17, OPT-30, OPT-31, INT-13 and DIA-01; FM-v1.2 adds INT-14 and UTL-20. Every row has exactly one plan class, one disposition and one priority, and the generator's checks (`matrix_checks` in `research/upstream/inventory.py`, see Method §4) find no duplicate IDs and no malformed rows. These are accounting counts. They are not coverage of implementation (0 at FM-v1, when no package code existed; implementation status at M7 is in docs/reports/M7_FUNCTIONALITY_AUDIT.md).
 
 <!-- BEGIN GENERATED: counts section=16 (inventory.py from research/upstream/capability_rows.jsonl; do not edit by hand) -->
 **By plan class**
@@ -407,8 +407,8 @@ The denominator is every upstream row (sections 1–14): **171** rows, of which 
 | native-M4 | 18 | 1 | 19 |
 | native-M5 | 21 | 3 | 24 |
 | native-M6 | 1 | 0 | 1 |
-| compat-shim | 5 | 0 | 5 |
-| benchmark-adapter-only | 29 | 5 | 34 |
+| compat-shim | 6 | 0 | 6 |
+| benchmark-adapter-only | 28 | 5 | 33 |
 | deferred | 3 | 0 | 3 |
 | omit-with-reason | 29 | 3 | 32 |
 | **Total** | **159** | **12** | **171** |
@@ -434,7 +434,7 @@ Native total: 97 rows (56.7%).
 - **`deferred` is used only on Deferred-class rows**: LIB-10, INT-05 and INT-14, plus PR-31.
 - Five Required-class rows are not native, each deliberately: UTL-13, UTL-14, UTL-17, UTL-18 (example systems) and UTL-19 (example datasets). These are bench fixtures that the SINDy-Bench registry re-implements or regenerates independently of the fitter (§8.2), so they are P3.
 - INT-01 is class Deferred (exhaustive estimator compatibility) but is native-M3/P1. Only the parameter get/set/copy subset is native (Q-04).
-- `compat-shim` rows: LIB-05, LIB-13, OPT-27, SIM-02, INT-03.
+- `compat-shim` rows: LIB-05, LIB-13, OPT-27, OPT-29, SIM-02, INT-03.
 - Every `omit-with-reason` row is a private or internal helper, a deprecated or dead upstream feature, a defect with no capability behind it, a stale integration, or example-only code, with the reason stated in the row.
 
 ## 17. Open scope questions requiring a human decision
@@ -470,6 +470,10 @@ All scripts and their outputs are in `research/upstream/` (paths relative to the
 4. **Rows, counts and checks.** The rows live in `research/upstream/capability_rows.jsonl`. `research/upstream/inventory.py` renders them into this file (row tables and section 16 counts between GENERATED markers) and runs `matrix_checks`: no duplicate IDs; well-formed cells; known plan classes, dispositions and priorities; no Required-core or Required-scientific-path row omitted or deferred; `deferred` only on Deferred-class rows; the section 16 bullets and denominator sentence match the data. A violation fails the regeneration (exit 2). `python research/upstream/count.py` runs the same checks without the upstream clone. The superseded FM-v1 counter and the session-only `count_v11.py` are retired.
 
 ## 18. Changelog
+
+### M7 regeneration (2026-12-28, M7 review M7-R4)
+
+One disposition changed at the M7 freeze (D-0031): OPT-29 `benchmark-adapter-only` → `compat-shim` (the compat `WrappedOptimizer` provides it since M6d; the row keeps P3). The freeze commit edited `capability_rows.jsonl` but did not regenerate this file. Regenerated now: OPT-29 row, section 16 disposition table (compat-shim 5 → 6, benchmark-adapter-only 34 → 33 in v2.1.0 28 + main 5) and the compat-shim bullet. All other counts are unchanged and were re-checked against `capability_rows.jsonl` (171 upstream rows, 159 v2.1.0 + 12 main-only; native 97; P1 53, P2 42, P3 41, P4 35; PR rows P1 12, P2 13, P3 5, P4 1).
 
 ### FM-v1.2 generation change (2026-12-26, M1 review M-3)
 

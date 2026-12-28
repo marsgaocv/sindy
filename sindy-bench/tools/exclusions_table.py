@@ -22,10 +22,7 @@ ADAPTER = "PySINDy reference adapter `sindy-bench/adapters/pysindy_ref.py` (sind
 REPLACEMENT = {"benchmark-adapter-only": ADAPTER,
                "deferred": "actionable error; revisit when a registered workload needs it",
                "omit-with-reason": "as stated in the reason"}
-OVERRIDE = {   # rows whose replacement changed after the matrix row was written
-    "OPT-29": "compat `WrappedOptimizer` fits any `fit`/`coef_` regressor per target, and a raw "
-              "regressor passed to `SINDy` jointly (M6d); not native",
-}
+OVERRIDE: dict = {}   # rows whose replacement changed after the matrix row was written
 # (ID or "—", item, kind, reason, replacement, evidence): items without a FEATURE_MATRIX row
 EXTRA = [
     ("PDE-01, PDE-08 with LIB-05", "PDE or weak library inside a composite library "
@@ -33,7 +30,7 @@ EXTRA = [
      "the native field path takes a single PDE library; a composite field library is a new "
      "design (strong and weak terms on one grid), not a thin mapping",
      "one `PDELibrary`/`WeakPDELibrary` with `function_library=` for the pointwise terms",
-     "docs/pde.md; replay 20261227-223646: 3 failures, category (b)"),
+     "docs/pde.md; replay 20261228-022319: 3 failures, category (b)"),
     ("—", "forecasting a PDE model (`forecast`, `rhs`, `rollout_error`; method of lines)",
      "unsupported combination", "not implemented; field-derivative predictions only",
      "`NotImplementedError`", "docs/pde.md"),
@@ -57,7 +54,7 @@ EXTRA = [
      "`NotImplementedError`", "docs/pde.md"),
     ("DAT-03", "a Python list of sample times for one trajectory", "convention difference",
      "accepted as an array of times (upstream raises, CA-5.8)", "—",
-     "compat docstring; replay 20261227-223646: 4 failures, category (c)"),
+     "compat docstring; replay 20261228-022319: 4 failures, category (c)"),
     ("OPT-02", "`max_iter = 0` assigned after construction", "convention difference",
      "rejected with ValueError (upstream validates only in the constructor, OP-B-7)", "—",
      "compat docstring; replay: 3 failures, category (c)"),
@@ -102,6 +99,14 @@ EXTRA = [
     ("PR-17 (M6 models)", "`sindy.save` of HistoryModel, DirectForecaster, baselines, and of "
      "`model.selection`", "deferred", "not serialized yet", "refit from the recorded "
      "configuration (`model.selection.chosen_config`)", "docs/guide/forecasting.md"),
+    # ---- M7 freeze (D-0031; review M7-R4): a former exclusion now provided by the compat layer
+    ("OPT-29", "other sklearn sparse regressors through the wrapper (`ElasticNet`, "
+     "`OrthogonalMatchingPursuit`, any `fit`/`coef_` regressor)", "compat-shim (not native)",
+     "relabelled from benchmark-adapter-only at the M7 freeze: no native port of sklearn "
+     "regressors (C9); listed here because it is not a native capability",
+     "compat `WrappedOptimizer` fits any `fit`/`coef_` regressor per target, and a raw "
+     "regressor passed to `SINDy` jointly (M6d)",
+     "FEATURE_MATRIX OPT-29; D-0031; cap-marked tests in tests/sindy/test_m6d_numerics.py, test_compat.py, test_compat_m5c.py"),
     ("PR-31", "general missing-data inference (masks, gaps inside trajectories)", "deferred",
      "not implemented; non-finite input is refused (DAT-08)", "`ValueError` on non-finite "
      "input; split the trajectory at gaps (multi-trajectory input)", "FEATURE_MATRIX PR-31"),
@@ -176,5 +181,5 @@ def render(run: Path) -> str:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--replay", default=str(ROOT / "results/replay/20261227-223646"))
+    ap.add_argument("--replay", default=str(ROOT / "results/replay/20261228-022319"))
     print(render(Path(ap.parse_args().replay)))

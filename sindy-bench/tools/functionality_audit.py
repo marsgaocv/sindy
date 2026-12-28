@@ -8,6 +8,8 @@ Joins, for every capability row of research/upstream/capability_rows.jsonl:
   (research/upstream/test_link_validation_m7.jsonl). Writes docs/reports/M7_FUNCTIONALITY_AUDIT.md.
 
     python sindy-bench/tools/functionality_audit.py --replay results/replay/<stamp> \
+        --compare-replay results/replay/20261228-022319 \
+        --pending research/upstream/m7_audit_pending.md \
         --out docs/reports/M7_FUNCTIONALITY_AUDIT.md
 """
 from __future__ import annotations
@@ -168,6 +170,24 @@ def link_validation():
             "files": collections.Counter(r["id"].split("::")[0][5:] for r in v)}
 
 
+def compare_replays(new, old):
+    """Sentence comparing two replays' outcomes test by test (computed, not asserted)."""
+    if not old:
+        return "No earlier replay compared."
+    a = {r["id"]: r["replay_outcome"] for r in jl(Path(old) / "outcomes.jsonl")}
+    b = {r["id"]: r["replay_outcome"] for r in jl(Path(new) / "outcomes.jsonl")}
+    diff = sorted(k for k in a.keys() | b.keys() if a.get(k) != b.get(k))
+    summ = Path(old) / "summary.json"
+    prov = json.loads(summ.read_text()).get("primary", {}).get("provenance", {}) \
+        if summ.exists() else {}
+    at = prov.get("commit") or "an earlier commit"
+    if not diff:
+        return (f"The outcomes are identical, test by test, to replay {Path(old).name} "
+                f"(at {str(at)[:10]}), so the source changes in between lost no upstream pass.")
+    return (f"{len(diff)} outcome(s) differ from replay {Path(old).name}: "
+            + ", ".join(diff[:10]) + ("…" if len(diff) > 10 else "") + ".")
+
+
 def git(*a):
     return subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 
@@ -195,9 +215,7 @@ def render(b, lv, pending):
     w.append(f"- Native or compat rows with at least one package test carrying their `cap` marker: "
              f"{sum(bool(r['package_tests']) for r in nat)} of {len(nat)}.")
     w.append("- **Upstream replay at the audit commit:** " + f"{b['n_outcomes']} = " + " + ".join(
-        f"{tot.get(k, 0)} {k}" for k in OUTCOMES) + ". The outcomes are identical, test by test, "
-        "to replay 20261228-003334 (taken at ef7c89b0, before the M6.5c source changes), so "
-        "the M6.5c changes lost no upstream pass.")
+        f"{tot.get(k, 0)} {k}" for k in OUTCOMES) + ". " + b["replay_compare"])
     w.append(f"- **Heuristic test→capability links, M7 validation sample:** {lv['tests']} tests, "
              f"{lv['links']} links; precision {lv['correct']}/{lv['links']} = "
              f"{lv['correct'] / lv['links']:.0%} ({lv['ambiguous']} of the correct ones are "
@@ -336,31 +354,20 @@ def render(b, lv, pending):
             w.append("")
     for k in ("D1 FEATURE_MATRIX cell differs from capability_rows",
               "D2 replay disposition label differs from capability_rows",
-              "D3 excluded row missing from docs/EXCLUSIONS.md"):
+              "D3 excluded row missing from docs/EXCLUSIONS.md",
+              "D4 native/compat row without a package test carrying its cap marker"):
         if k not in b["disc"]:
             w.append(f"### {k} (0)")
             w.append("")
             w.append("None: the check passed.")
             w.append("")
+            if k in NOTES_PASSED:
+                w.append(NOTES_PASSED[k])
+                w.append("")
     return w
 
 
 NOTES = {
-    "D3 excluded row missing from docs/EXCLUSIONS.md":
-        "PR-31 (general missing-data inference, plan class Deferred, target `deferred`) is a "
-        "plan-requirement row; EXCLUSIONS.md lists only upstream rows plus combinations, so the "
-        "plan's own deferred item has no row there. Non-finite input is refused (DAT-08). Fix: "
-        "add an EXCLUSIONS row (deferred, `ValueError` on NaN, §6.3 Deferred).",
-    "D4 native/compat row without a package test carrying its cap marker":
-        "At the audit two more compat rows lacked a marked test and were closed by markers or "
-        "a test added in this audit: SIM-02 (`test_bug0002_0003_compat_odeint_is_explicit` now "
-        "carries `cap(\"SIM-02\")`) and LIB-13 (`test_identity_library_is_degree_one_polynomial_"
-        "without_bias`, new). **INT-03 remains unverified:** its only upstream test "
-        "(`test_pysindy.py::test_cross_validation`) is an intentional exclusion because it uses "
-        "`SINDyDerivative(kind=...)` (DIF-11/12/14), and no package test runs `GridSearchCV` over "
-        "compat `SINDy` (scikit-learn is absent from sindy-dev; only the replay env has it). The "
-        "compat-shim claim for INT-03 needs a fixture run in the replay environment, or the row "
-        "should be relabelled.",
     "D6 excluded row with upstream tests that pass unchanged":
         "Read test by test: OPT-05 (`copy_X`) -- `test_alternate_parameters[kwargs1]` passes "
         "because compat accepts and ignores `copy_X`, the test asserts the STLSQ fit (OPT-08); "
@@ -369,41 +376,61 @@ NOTES = {
         "ValueErrors while trimming itself is refused; OPT-18 (inequality constraints) -- "
         "`verbose_cvxpy` is accepted with a warning and the two bad-parameter ValueErrors are "
         "reproduced; INT-05 (optimizers as sklearn regressors, deferred) -- the two "
-        "`test_not_fitted` cases only need the not-fitted guard; OPT-29 (other sklearn regressors "
-        "through the wrapper) -- **genuinely provided by compat since M6d** (WrappedOptimizer fits "
-        "any `fit`/`coef_` regressor; EXCLUSIONS.md OVERRIDE row): the matrix disposition "
-        "`benchmark-adapter-only` is stale and should become `compat-shim` (open decision). In "
-        "the first four cases the excluded behaviour is not exercised: the disposition stands and "
-        "the replay correctly counts the tests as passes of their other linked rows.",
+        "`test_not_fitted` cases only need the not-fitted guard. In all four cases the excluded "
+        "behaviour is not exercised: the disposition stands and the replay correctly counts the "
+        "tests as passes of their other linked rows. (OPT-29, listed here in the first audit, "
+        "was relabelled `compat-shim` at the M7 freeze, D-0031, and is no longer excluded.)",
+}
+
+# notes printed under a check that passed (what closed an earlier finding)
+NOTES_PASSED = {
+    "D3 excluded row missing from docs/EXCLUSIONS.md":
+        "The first audit (31070d89) found PR-31 (general missing-data inference, deferred) "
+        "missing; EXCLUSIONS.md now has a PR-31 row (re-rendered by exclusions_table.py, M7 "
+        "review M7-R4).",
+    "D4 native/compat row without a package test carrying its cap marker":
+        "The first audit found INT-03 (`GridSearchCV` / `TimeSeriesSplit` over compat `SINDy`) "
+        "without evidence. `tests/sindy/test_int03_gridsearch.py` now runs a real scikit-learn "
+        "GridSearchCV with TimeSeriesSplit over compat `SINDy` (in the sindy-replay environment "
+        "when sindy-dev lacks scikit-learn): finite scores for every candidate, the right "
+        "best parameters, `best_estimator_` equal to a direct fit, and the documented NaN scores "
+        "for a scalar `t` (M7-R10). Three rows are covered more thinly than their wording (M7 "
+        "review M7-R20): OPT-16 -- the objective history is tested (`status.objective`), but the "
+        "relaxed iterate (`coef_full_`) is exposed neither natively nor by compat; INT-10 -- "
+        "native has no optional extras, and the refusal of a cvxpy feature is now marked "
+        "(`test_inequality_constraints_name_the_adapter`); there is still no missing-extra error "
+        "to test, because no extras are declared (C9); MOD-09 -- `test_not_fitted_errors` now "
+        "also covers `forecast`, `rhs`, `rollout_error`, `score`, `summary` and compat "
+        "`simulate`/`predict`/`coefficients`.",
 }
 
 
 HAND = """## 6. Discrepancies checked by hand (documentation drift)
 
-1. **FEATURE_MATRIX.md is stale outside its generated tables.** The preamble still says "No package
-   code exists yet", the footer is the M1 text ("implementation status = not started"), and there is
-   no M6 status note (the M4 and M5 notes exist). The generated row tables and the section 16
-   counts agree with `capability_rows.jsonl` (check D1). `research/upstream/capabilities.jsonl`
-   still carries `implementation_status: pending` and `owner: candidate` placeholders for every row
-   (ACCOUNTING.md says so explicitly). Fix: one regeneration with an M6/M7 status note.
-2. **docs/EXCLUSIONS.md cites replay 20261227-231814**; the latest replays (20261228-003334 and the
-   audit replay) have identical outcomes, so every "replay: n excluded" count in the table is still
-   right. Two EXTRA rows cite stamps that differ from what `exclusions_table.py` emits
-   (`20261227-223646` in the tool, `20261227-231814` in the file): the file was edited after
-   rendering, so it is not byte-for-byte reproducible from the tool. Fix: re-render with
-   `--replay results/replay/<frozen stamp>` and make the EXTRA citations follow the `--replay`
-   argument.
-3. **ACCOUNTING.md (M1) dispositions vs today:** native 97 / compat 5 / adapter 34 / deferred 3 /
-   omitted 32 at M1; today's rows give native 97 (M3 53, M4 19, M5 24, M6 1), compat 5, adapter
-   34, deferred 3, omitted 32 -- unchanged totals, so no row changed class after M1. The
-   "Example workflows" and "heuristic link" statistics in ACCOUNTING.md describe the M1 inventory
-   only.
-4. **CONTRACTS-v0.md wording** (details in docs/contracts/CONTRACT_TESTS.md): the C2 PDE term
-   form, the *provisional* labels of C2 order parity and C8, and C6 "float32 fitting refused"
-   (it is promoted to float64) no longer match the implementation.
-5. **Replay provenance:** 20261228-003334 ran at ef7c89b0, i.e. before the M6.5c source changes
-   (constraint blow-up rule, context messages). The audit replay at the current commit closes
-   that gap (no outcome changed).
+Re-checked at the regeneration after the M7 freeze (review M7-R4). The first audit (31070d89)
+listed five items; their state now:
+
+1. **FEATURE_MATRIX.md outside its generated tables.** The generated tables and section 16 counts
+   agree with `capability_rows.jsonl` (check D1), including OPT-29 `compat-shim`, which the freeze
+   commit changed in the rows without re-rendering (now re-rendered; §18 changelog entry
+   "M7 regeneration"). The preamble points to this audit for implementation status, and the
+   section 16 sentence "coverage of implementation is 0" is now dated to FM-v1. Still open: the
+   footer keeps the M1 text below the M4 and M5 status notes (kept as history), and
+   `research/upstream/capabilities.jsonl` still carries `implementation_status: pending`
+   placeholders (ACCOUNTING.md says so).
+2. **docs/EXCLUSIONS.md** is now byte-for-byte the output of
+   `sindy-bench/tools/exclusions_table.py` (default `--replay results/replay/20261228-022319`,
+   whose outcomes equal the audit replay's); the EXTRA rows cite the same stamp. OPT-29 left the
+   matrix-derived rows (68 instead of 69) and is listed among the extra rows as
+   `compat-shim (not native)`; PR-31 has its row.
+3. **ACCOUNTING.md dispositions:** compatibility adapter 6, benchmark-only 33 since the OPT-29
+   relabel (M1: 5 and 34); native 97, deferred 3, omitted 32 unchanged. OPT-29 is the only row
+   that changed class after M1.
+4. **CONTRACTS-v0.md wording:** settled by the v0.5 amendments (D-0031), see
+   docs/contracts/CONTRACT_TESTS.md.
+5. **Replay provenance:** the audit replay runs at the audit's input commit, after the M7-R5
+   change of the ConstrainedSR3 blow-up check; its outcomes are compared test by test with the
+   first audit's replay in section 1.
 """
 
 
@@ -412,8 +439,11 @@ def main(argv=None):
     ap.add_argument("--replay", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--pending", required=True, help="markdown file with the pending section")
+    ap.add_argument("--compare-replay", default=None,
+                    help="earlier replay to compare outcomes with, test by test")
     a = ap.parse_args(argv)
     b = build(a.replay)
+    b["replay_compare"] = compare_replays(a.replay, a.compare_replay)
     lv = link_validation()
     w = render(b, lv, None)
     text = "\n".join(w) + "\n" + HAND + "\n" + Path(a.pending).read_text()
