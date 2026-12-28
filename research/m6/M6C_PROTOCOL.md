@@ -246,3 +246,17 @@ protocol is replicated unchanged as `m6c-pilot-v1r-v1` (same 180 cases and seeds
 its run) and compared case by case with R20261227-230132 using `sindy-bench/tools/compare_runs.py`;
 v1 results stand unless the comparison finds an adapter-output difference, which would be
 reported here.
+
+## Addendum D result (M7 review M7-R14, 2026-12-28)
+
+The comparison of R20261227-230132 (v1) with R20261228-020113 (v1r) is committed as
+`results/reports/m6c_v1r_compare.json` (the default ignore list, `timings`) and
+`results/reports/m6c_v1r_compare_ignore_metadata.json` (`--ignore-metadata`, which also ignores
+`latency`, `tune_wall_s`, `wall_time` and `settings`). Under the default list, 0/180 cases match,
+because every `m6c_json` record differs in wall-clock fields and in the configuration echo. With
+`--ignore-metadata`, 122/180 cases match. The other 58 are x-only cases (oscillator 30 of 30,
+lorenz 28 of 30) that differ in `pred_CXT`; 6 of them also differ in `arms/CXT/ok[]`. That is the
+Addendum B change to the CXT arm. Every other prediction array is byte-identical, so no other
+adapter output differs. The v1 primary contrasts (P1, P2, P3a, P3b) stand. The earlier summary in
+`m65_findings.md` overstated this as "bitwise identical in every saved array"
+(`results/reports/m65_errata.md` E4).
