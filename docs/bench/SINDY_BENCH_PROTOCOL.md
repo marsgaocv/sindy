@@ -119,9 +119,9 @@ rows declaring PDE forecasting unsupported and 1 excluded system.
 
 | tier | content | protocol(s) | target (§8.2) | estimate on this host |
 |---|---|---|---|---|
-| Quick | `./h test --suite quick` (contracts, representative ODE, tiny PDE, forecast, changed paths; docs/TESTING.md) plus 3 bench cases (oscillator forecast, Lorenz discovery, KdV strong), default setting, seed 7001 | `m7-bench-quick-v1` | < 1 min | ≈ 40 s pytest + ≈ 7 s bench |
-| Standard | every panel system once (seed 7001), core-correct / pde-strong-correct / burgers_nu strong independent, noise 0 and 5 %: 74 cases × (default, selected) | `m7-bench-standard-{default,selected}-v1` | < 30 min | ≈ 760 CPU-s (default 305 s + selected 458 s), ≈ 3–4 min at 4 concurrent jobs |
-| Full | every catalog row × 5 development seeds × all settings (default, selected, reference; history) | `m7-baseline-*-v1` | hours | ≈ 27.7 CPU-h (§9), ≈ 3.5–4 h at 8 concurrent jobs |
+| Quick | `./h test --suite quick` (contracts, representative ODE, tiny PDE, forecast, changed paths; docs/TESTING.md) plus 3 bench cases (oscillator forecast, Lorenz discovery, KdV strong), default setting, seed 7001 | `m7-bench-quick-v1` | < 1 min | ≈ 40–50 s pytest; bench cases ≈ 49 case-s (≈ 20 s at 3 jobs) |
+| Standard | every panel system once (seed 7001), core-correct / pde-strong-correct / burgers_nu strong independent, noise 0 and 5 %: 74 cases × (default, selected) | `m7-bench-standard-{default,selected}-v1` | < 30 min | ≈ 2,840 case-s (default 1,341 + selected 1,494), ≈ 6 min at 8 jobs, ≈ 12 min at 4 |
+| Full | every catalog row × 5 development seeds × all settings (default, selected, reference; history) | `m7-baseline-*-v1` | hours | ≈ 53.8 case-h (§9), ≈ 7 h at 8 concurrent jobs |
 | Sealed | final test seeds and hidden transfer cases of the frozen finalists, no iterative feedback | — (M9, independent custody) | — | not generated (§12) |
 
 The Standard and Quick protocols use the same presets and case ids as the baseline protocols,
@@ -362,10 +362,13 @@ need a separate protocol.
   trajectory count with the paired CI per point.
 
 ## 9. Cost estimate and scheduling
-Per-case cost = data preparation (measured while generating the catalog) + worker wall
-(cost probe `research/bench/cost_probe_v1.json`: one worker subprocess per system and setting on
-smoke seed 9401, noise 5 %, sequential, host load recorded) + 1 s declared runner overhead
-(sandbox, scheduling); trajectory-count cases scale the worker time by the data size;
+Per-case cost (case-seconds; a run's wall time ≈ sum / `max_concurrent_jobs`) = data
+preparation (measured while generating the catalog) + worker wall (cost probe
+`research/bench/cost_probe_v1.json`: one worker subprocess per system and setting on smoke seed
+9401, noise 5 %, sequential, host load recorded) + a declared runner overhead of 15 s (in-process
+preparation of concurrent cases, sandboxed interpreter start, scoring, journalling: the M7 smoke
+R20261228-024758 measured 19–26 s beyond the worker at 4 jobs and host load ≈ 50, earlier
+candidate runs 3–23 s at 12 jobs); trajectory-count cases scale the worker time by the data size;
 partial-observation and context cases use the worker medians of the frozen M6c run
 (R20261227-230132). Estimates per catalog row are in `cost_est_s`.
 
@@ -382,21 +385,28 @@ M6.5 runs were active; worker wall including interpreter start-up: `import sindy
 | henon (map) | 0.6 | refused (0.6) | 3.5 |
 | PDE (discovery) | 0.7–2.1 | refused (0.6) | 3.0–3.4 (λ–ω refused) |
 
-Estimated totals over every catalog row and the 5 development seeds (serial CPU seconds;
-`summary` of `case_catalog.py`):
+Estimated totals over every catalog row and the 5 development seeds (`summary` of
+`case_catalog.py`; worker-only seconds in brackets show what the runner overhead adds):
 
-| setting | instances | estimate | largest contributors |
-|---|---|---|---|
-| default | 2,180 | 6,114 s (1.7 h) | rossler 974 s, lorenz 588 s |
-| selected | 2,180 | 12,054 s (3.3 h) | lorenz 2,029 s, fitzhugh_nagumo 1,301 s |
-| reference | 2,180 | 72,480 s (20.1 h) | rossler 38,057 s, lorenz 6,659 s, lorenz96 6,630 s |
-| history | 180 | 8,971 s (2.5 h) | lorenz (≈ 100 s per case) |
-| **total** | 6,720 | **≈ 99,600 s ≈ 27.7 CPU-h** | |
+| setting | instances | estimate (case-s) | [worker + prepare only] | largest worker contributors |
+|---|---|---|---|---|
+| default | 2,180 | 36,634 (10.2 h) | [6,114] | rossler, lorenz |
+| selected | 2,180 | 42,574 (11.8 h) | [12,054] | lorenz, fitzhugh_nagumo, lorenz96 |
+| reference | 2,180 | 103,000 (28.6 h) | [72,480] | rossler 38,057 s, lorenz 6,659 s, lorenz96 6,630 s |
+| history | 180 | 11,491 (3.2 h) | [8,971] | lorenz (≈ 100 s per case) |
+| **total** | 6,720 | **≈ 193,700 ≈ 53.8 case-h** | [≈ 99,600] | |
 
-At the protocols' `max_concurrent_jobs: 8` the Full baseline takes ≈ 3.5–4 h of wall time on an
-idle share of this host (longer when the reference Rössler cases run to the 900 s timeout).
-Standard: ≈ 760 CPU-s; Quick bench cases: ≈ 7 CPU-s. These are planning estimates from one
-probe per system under heavy host load; the run records give the actual costs.
+At the protocols' `max_concurrent_jobs: 8` the Full baseline takes ≈ 7 h of wall time (four
+runs, run back to back or two at a time within the host budget), longer when the reference
+Rössler cases run to the 900 s timeout. Standard: ≈ 2,840 case-s (≈ 6 min at 8 jobs); Quick
+bench cases: ≈ 49 case-s. These are planning estimates from one probe per system under heavy
+host load; the run records give the actual costs and replace them.
+
+Plumbing smoke (not evidence; seeds 9401–9402, ≤ 4 concurrent jobs): R20261228-024758
+(candidate: lorenz96 default forecasting, forced_duffing selected forecasting with the pool
+oracle, kdv strong default, kdv selected recorded `unsupported` by the package as declared) and
+R20261228-024851 (reference: henon_heiles forecasting). All five instances ended as the catalog
+declares (4 completed, 1 unsupported).
 
 ## 10. Timing protocol (§8.4)
 Timing claims come only from dedicated timing protocols (workstream 4), never from panel runs:
