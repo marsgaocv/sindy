@@ -200,6 +200,7 @@ class _Model:
             else differentiation
         self._fit = None
         self._rhs_cache = {}
+        self.selection = None          # SelectionReport when fitted by sindy.fit(tune=True)
 
     # ------------------------------------------------------------------ fitting
     def _common(self, x, u, feature_names, control_names):
@@ -285,6 +286,7 @@ class _Model:
                                      np.array(c_list),
                                      "inclusion": incl[0] if mode == "shared" else np.array(incl)}
         self._rhs_cache = {}
+        self.selection = None          # a new fit invalidates an earlier selection report
         return self
 
     def _display_inputs(self, names, control_names):
@@ -623,6 +625,8 @@ class _Model:
                          "after the states)")
         lines.append(self._data_line(st))
         lines.append(self._target_line(st))
+        if getattr(self, "selection", None) is not None:      # validation selection (PR-15)
+            lines += self.selection.summary_lines()
         return "\n".join(lines)
 
     def _data_line(self, st):
@@ -1034,8 +1038,24 @@ def _drop_first(out: BatchForecast) -> BatchForecast:
 
 
 def fit(x, dt=None, t=None, *, library=None, optimizer=None, differentiation=None,
-        **fit_kw) -> SINDy:
-    """One-call fit with default components (PR-20): `sindy.fit(X, dt=0.01)`."""
+        objective=None, tune: bool = False, validation=None, budget=None, horizons=None,
+        refit: bool = True, **fit_kw) -> SINDy:
+    """One-call fit with default components (PR-20): `sindy.fit(X, dt=0.01)`.
+
+    tune=True selects the configuration on validation data (PR-15, sindy.select.tune):
+    objective="discovery" | "forecasting", validation= explicit validation data (otherwise an
+    internal split of the raw observations), budget= number of candidate fits, horizons=
+    rollout horizons in steps, refit= refit on train + validation. The result carries
+    `model.selection` (SelectionReport). Selection options of sindy.select.tune pass through."""
+    if tune:
+        from . import select as _sel
+        return _sel.tune(x, dt, t, objective=objective or "discovery", validation=validation,
+                         budget=budget, horizons=horizons, refit=refit, library=library,
+                         optimizer=optimizer, differentiation=differentiation, **fit_kw)
+    given = [k for k, v in (("objective", objective), ("validation", validation),
+                            ("budget", budget), ("horizons", horizons)) if v is not None]
+    if given or refit is not True:
+        raise ValueError(f"{given or ['refit']} only apply with tune=True")
     return SINDy(library, optimizer, differentiation).fit(x, dt=dt, t=t, **fit_kw)
 
 
