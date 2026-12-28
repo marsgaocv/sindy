@@ -69,10 +69,14 @@ def test_unsupported_combinations_are_explicit():
 def test_generated_protocols_on_disk_match_the_spec(protos):
     for pid, p in protos.items():
         disk = (ROOT / "experiments" / f"{pid}.yaml").read_text()
+        loaded = runs.load_protocol(ROOT / "experiments" / f"{pid}.yaml")
+        # Generated protocols are written unfrozen; the lead's freeze flips only the
+        # `frozen` line (M7 freeze, E0421). Everything else must match byte for byte.
+        if loaded["frozen"]:
+            disk = disk.replace("\nfrozen: true\n", "\nfrozen: false\n", 1)
         assert disk == C.HEADER + yaml.safe_dump(p, sort_keys=False, width=100,
                                                  default_flow_style=None), pid
-        loaded = runs.load_protocol(ROOT / "experiments" / f"{pid}.yaml")
-        assert loaded["purpose"] == "development" and loaded["frozen"] is False
+        assert loaded["purpose"] == "development"
         assert all(s < 10000 for s in loaded["seeds"])
 
 

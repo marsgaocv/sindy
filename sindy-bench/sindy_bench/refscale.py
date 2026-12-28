@@ -13,7 +13,7 @@ channels max(|mean|, 1)) on a large, seed-independent reference ensemble instead
   override that changes the dynamics, ICs or sampling window: e.g. rho=35, F=10, e_low/e_high,
   damping=0, delta=0.1, n_steps; never the noise level, the split counts or a fit-only panel
   transform, which do not change the test trajectories);
-* REF_SPLITS = (16, 8, 8) trajectories pooled over the generator's three IC streams = 32 clean
+* REF_SPLITS = (128, 64, 64) trajectories pooled over the generator's three IC streams = 256 clean
   reference trajectories over the registered window (same burn-in, duration and sampling as the
   case trajectories);
 * reference seed REF_SEED = 9999: a development seed (< 10000, protocol §12), reserved here and
@@ -53,7 +53,7 @@ else:
 
 REF_SCALE_VERSION = "refscale-v2"
 REF_SEED = 9999
-REF_SPLITS = (16, 8, 8)                           # (n_train, n_valid, n_test) pooled: 32
+REF_SPLITS = (128, 64, 64)                        # (n_train, n_valid, n_test) pooled: 256
 # generator parameters that do not change the clean test trajectories of a case
 EXCLUDED = frozenset({"n_train", "n_valid", "n_test", "noise"})
 ROOT = Path(__file__).resolve().parents[2]
@@ -77,7 +77,7 @@ def key(system: str, overrides: dict | None) -> str:
 
 
 def compute(system: str, overrides: dict | None = None) -> np.ndarray:
-    """Per-channel reference scale (dim,) from the 32-trajectory reference ensemble."""
+    """Per-channel reference scale (dim,) from the 256-trajectory reference ensemble."""
     sysm = systems.REGISTRY[system]
     if sysm.kind not in ("ode", "map"):
         raise ValueError(f"{system}: reference scale is defined for ODE and map systems only "
