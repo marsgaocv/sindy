@@ -37,7 +37,7 @@ def _fingerprint(m, rep):
 
 
 @cap("PR-10", "PR-15")
-@pytest.mark.parametrize("kind", ["history", "discrete",
+@pytest.mark.parametrize("kind", [pytest.param("history", marks=pytest.mark.slow), "discrete",
                                   pytest.param("state", marks=pytest.mark.slow)])
 def test_default_horizons_reproduce_previous_behaviour_bitwise(kind):
     x = _oscillator(n=300)
