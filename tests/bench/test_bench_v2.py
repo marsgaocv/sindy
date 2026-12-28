@@ -274,7 +274,7 @@ def test_v2_protocols_are_generated_and_mirror_v1():
     for v1_id, v2_id in spec["protocols"].items():
         p1 = runs.load_protocol(ROOT / "experiments" / f"{v1_id}.yaml")
         p2 = runs.load_protocol(ROOT / "experiments" / f"{v2_id}.yaml")
-        assert p1["frozen"] is True and p2["frozen"] is False
+        assert p1["frozen"] is True and p2["frozen"] is True     # both frozen at M7 (D-0031)
         assert {k for k in set(p1) | set(p2) if p1.get(k) != p2.get(k)} <= V2_KEYS
         assert {k: v for k, v in p2["params"].items() if k != "bench_v2"} == p1["params"]
         assert p2["params"]["bench_v2"] == spec["bench_v2"]

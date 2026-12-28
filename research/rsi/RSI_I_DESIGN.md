@@ -1,6 +1,6 @@
 # RSI-I controlled-study design — v1, FREEZE-READY CANDIDATE
 
-> **Status: freeze-ready candidate v1 (2026-12-28). Not frozen: the lead freezes it** by copying
+> **Status: frozen as `research/rsi/RSI_I_DESIGN-v1.md` (D-0031). This working copy is not the frozen text.** Original note: the lead freezes it by copying
 > it to `research/rsi/RSI_I_DESIGN-v1.md` and recording its sha256, the schema's and
 > `tools/rsi/workspace_spec.yaml`'s in `research/DECISIONS.md`. Nothing here has been run with a
 > model. Every former open decision OD-RSI-01..21 is decided (§12). Exactly two inputs remain

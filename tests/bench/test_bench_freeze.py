@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,3 +72,15 @@ def test_manifest_covers_every_required_group_and_commit():
     if r.returncode not in (0, 1) or b"not a git repository" in r.stderr:
         return                                   # no git history available (e.g. an sdist)
     assert r.returncode == 0, "manifest commit is not an ancestor of HEAD"
+
+
+def test_freeze_manifest_v2_matches_the_tree():
+    """Protocol v2 / M7 construction checkpoint (D-0031): every hashed file is unchanged."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "freeze_manifest_v2", ROOT / "sindy-bench" / "tools" / "freeze_manifest_v2.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    if not m.MANIFEST.exists():
+        pytest.skip("v2 manifest not yet written")
+    assert m.check() == []

@@ -1,6 +1,6 @@
 # SINDy-Bench protocol v2: changes from v1
 
-**Status: DRAFT. Not frozen.** The lead freezes. This document lists only what changes from the
+**Status: FROZEN at M7 (2026-12-28, D-0031 (3); manifest `research/bench/FREEZE_MANIFEST_v2.json`).** Resolutions of the open items are in §9; the draft text above them is unchanged. This document lists only what changes from the
 frozen protocol v1 (`docs/bench/SINDY_BENCH_PROTOCOL.md`) and why. Each change cites the
 finding of the independent M7 review (`research/upstream/reviews/M7.md`, commit 9763efe0) that it
 fixes. v1, its freeze manifest and its runs stay frozen as historical evidence. Nothing here
@@ -412,3 +412,20 @@ record, including all forecast metrics, reproduces bit for bit.
   v1 records that time out under it are charged as method failures per v1. Their CPU time was
   not recorded, so v1 timeouts cannot be reclassified after the fact. Only a v2 rerun can
   separate them.
+
+## 9. Resolution at the v2 freeze (lead, D-0031)
+
+- **V2-1** frozen. The v2 development baselines are **rerun** (protocols m7-baseline-*-v2), not
+  rescored, so the v2 isolation, exclusive-core and CPU-budget rules apply to every record. The
+  v1 rescoring check (results/reports/m7_v2_rescore_check.json) stays as consistency evidence
+  only. The freeze manifest v2 also hashes `src/sindy` (review M7-R22) and the frozen RSI-I design.
+- **V2-2** ensemble raised to 256 clean trajectories (REF_SPLITS = (128, 64, 64)) before freezing.
+  Every per-channel scale moved by ≤ 6 % (Hénon–Heiles) and ≤ 2 % for most systems; Lorenz-96
+  channels now spread 4.42–4.48 and 3.63–3.70. No channel symmetrisation.
+- **V2-3** the M6.5b study is not rescored at the reference scale. Its reports stay as written,
+  with the disclosure in results/reports/m65_errata.md (E6): "divergence" there means the
+  training-scale error cap, which is inflated on one-lobe Lorenz seeds; the reviewer's recount on
+  non-finite failures alone gives the same B1 estimate (−0.133).
+- **V2-4** `./h` exports PYTHONHASHSEED=0, so evaluator-side scoring is deterministic to the last
+  bit; `metrics.py` is unchanged.
+- **V2-5** v1 timeouts remain v1 evidence only and are not reclassified.

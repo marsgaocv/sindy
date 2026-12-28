@@ -73,7 +73,11 @@ def main(argv=None) -> int:
     bad = 0
     for path, text in build().items():
         if a.check:
-            if not path.exists() or path.read_text() != text:
+            disk = path.read_text() if path.exists() else None
+            if disk is not None and "\nfrozen: true\n" in disk:
+                # the lead's freeze flips only the `frozen` line (D-0031); all else must match
+                disk = disk.replace("\nfrozen: true\n", "\nfrozen: false\n", 1)
+            if disk != text:
                 print(f"stale: {path.relative_to(ROOT)}")
                 bad += 1
         else:

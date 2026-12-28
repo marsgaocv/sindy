@@ -106,3 +106,12 @@ truncation was disclosed in `M65B_PROTOCOL.md` §3, but not beside the recommend
 (100, 250, 500). For state tuning, the van der Pol control is unaffected. The recommendation for
 history/context tuning should be read as untested at 250 and 500 steps on a non-chaotic system.
 Confirming it needs a control with a validation block of at least 500 steps.
+
+## E6 (added at the M7 v2 freeze, D-0031; review M7-R6/R15)
+
+M6.5b normalised forecast errors by the training-segment scale, which is inflated on Lorenz seeds
+whose short training trajectory stays on one lobe (3 of 15 seeds), and its "divergence" is the
+error-cap event, not a non-finite blow-up. The study is not rescored (SINDy-Bench v2 §9 V2-3).
+The independent reviewer's recount using non-finite failures only gives the same B1 estimate
+(−0.133); the B1/B2 conclusions are unchanged, but absolute divergence rates on those seeds should
+be read as cap exceedances.
