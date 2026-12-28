@@ -19,8 +19,9 @@ and the same coefficients Ξ as the strong form solve Θ Ξ ≈ y. Terms are eva
                          (-1)^|β| Σ_δ≤β C(β, δ) ∫ ∂^δ f · ∂^(α-β) u_c · ∂^(β-δ) φ, with the
                          remaining pointwise derivatives from the library's spatial method.
 Quadrature: per axis, composite trapezoid on the window's grid points with a least-norm
-moment correction (exact for Legendre polynomials up to degree min((n-1)//2, 2p+1); see
-`axis_vector`), tensor product over axes. Window endpoints are grid points, where φ and its
+moment correction (exact for Legendre polynomials up to a degree K <= min((n-1)//2, 2p+1),
+capped so the weights' norm stays within 4x trapezoid's; see `axis_vector`), tensor product
+over axes. Window endpoints are grid points, where φ and its
 first p-1 derivatives vanish.
 Differences from PySINDy 2.1.0 WeakPDELibrary (documented in docs/pde.md): windows are index
 boxes from `seed` at fit time (not the global RNG in __init__), sized in grid points
@@ -30,23 +31,46 @@ error, not a silent increase); time and space coordinates come from the fit call
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from collections import OrderedDict, namedtuple
 from functools import lru_cache
-from math import comb, gamma, sqrt, pi
+from math import comb, factorial, gamma, sqrt, pi
 
 import numpy as np
-from numpy.polynomial import Polynomial, legendre
+from numpy.polynomial import legendre
+from scipy.linalg import solve_triangular
 
 from . import libraries as _lib
 from .pde import Grid, PDELibrary, as_field, derivative_along, partial
 
 
 def bump(s, p: int, d: int = 0) -> np.ndarray:
-    """d-th derivative of ψ(s) = (1 - s²)^p, zero outside [-1, 1] (PDE-M2)."""
-    poly = Polynomial([1.0, 0.0, -1.0]) ** p
-    if d:
-        poly = poly.deriv(d)
+    """d-th derivative of ψ(s) = (1 - s²)^p, zero outside [-1, 1] (PDE-M2).
+
+    Evaluated through Rodrigues' formula (stable for large p and d; the power basis loses up to
+    ~9 digits at p = 24 and all of them at p = 48, M5 re-review 2 R2-1):
+        d ≤ p:  ∂^d ψ = (-2)^d d! (1 - s²)^(p-d) P_d^(p-d, p-d)(s)
+        d > p:  ∂^d ψ = (-2)^p d! / 2^(d-p) · P_(2p-d)^(d-p, d-p)(s)   (zero for d > 2p)
+    with the symmetric Jacobi polynomials P_n^(a,a) from their three-term recurrence."""
     s = np.asarray(s, dtype=np.float64)
-    return np.where(np.abs(s) <= 1.0, poly(s), 0.0)
+    if d > 2 * p:
+        return np.zeros(s.shape)
+    if d <= p:
+        v = (-2.0) ** d * factorial(d) * (1.0 - s * s) ** (p - d) * _jacobi_sym(d, p - d, s)
+    else:
+        v = (-2.0) ** p * (factorial(d) / 2.0 ** (d - p)) * _jacobi_sym(2 * p - d, d - p, s)
+    return np.where(np.abs(s) <= 1.0, v, 0.0)
+
+
+def _jacobi_sym(n: int, a: int, x: np.ndarray) -> np.ndarray:
+    """Jacobi P_n^(a,a)(x): P_0 = 1, P_1 = (a+1)x,
+    k(k+2a) P_k = (k+a)[(2k+2a-1) x P_(k-1) - (k+a-1) P_(k-2)]."""
+    p0 = np.ones(x.shape)
+    if n == 0:
+        return p0
+    p1 = (a + 1.0) * x
+    for k in range(2, n + 1):
+        p0, p1 = p1, (k + a) * ((2 * k + 2 * a - 1) * x * p1 - (k + a - 1) * p0) / (k * (k + 2 * a))
+    return p1
 
 
 def bump_integral(p: int) -> float:
@@ -62,25 +86,43 @@ def trapezoid_weights(c: np.ndarray) -> np.ndarray:
     return w
 
 
+GROWTH = 4.0          # ||w|| <= GROWTH·||trapezoid w|| (noise amplification bound, R2-1)
+_DIAG_TOL = 1e-8      # Legendre degrees whose QR pivot falls below this (relative) are not used
+
+
 def axis_vector(c: np.ndarray, p: int, m: int) -> np.ndarray:
     """Weights w with Σ_i w_i u(c_i) ≈ ∫ u ∂^m ψ over the window c (endpoints = window bounds).
 
     Composite trapezoid on u·∂^m ψ, then the least-norm correction that makes the rule exact
-    for Legendre polynomials P_0..P_K, K = min((n-1)//2, 2p+1) (M5-R1). Plain trapezoid is
-    accurate on well-resolved windows but on short ones (≈ 2p+1 points) breaks the exact
-    moments ∫ s^k ∂^m ψ (e.g. ∫ ∂²ψ = 0), so a constant part of u leaks into derivative
-    columns (O(1) relative error at 9 points). The correction vanishes as the trapezoid
-    rule converges; K ≤ (n-1)//2 keeps the weights' norm near trapezoid's (noise). The exact
-    moments come from Gauss-Legendre quadrature (exact for these polynomial integrands, and
-    stable for large p, unlike power-basis antiderivatives: re-review N-1). Weights depend on
-    the window only through its normalized nodes s, so they are cached (re-review N-2)."""
+    for Legendre polynomials P_0..P_K (M5-R1). Plain trapezoid is accurate on well-resolved
+    windows but on short ones (≈ 2p+1 points) breaks the exact moments ∫ s^k ∂^m ψ (e.g.
+    ∫ ∂²ψ = 0), so a constant part of u leaks into derivative columns (O(1) relative error at
+    9 points). The correction vanishes as the trapezoid rule converges.
+    K is the largest degree ≤ min((n-1)//2, 2p+1) such that the Legendre basis on the nodes is
+    well conditioned (QR pivots ≥ 1e-8 relative) and the corrected weights' norm stays within
+    GROWTH = 4 times trapezoid's, so noise is never amplified much beyond plain trapezoid
+    (second re-review R2-1: with K = 2p+1 the norm grew 60-1e4x for m close to p or p ≥ 40).
+    If even K = 0 breaks the bound the rule is plain trapezoid (`quadrature_degree` returns
+    -1; weak_rows reports it). The exact moments come from Gauss-Legendre quadrature of the
+    stably evaluated `bump`. Weights depend on the window only through its normalized nodes
+    s, so they are cached (re-review N-2; bounded by bytes, R2-2)."""
+    w, _ = _scaled(c, p, m)
+    return w
+
+
+def quadrature_degree(c: np.ndarray, p: int, m: int) -> tuple:
+    """(K used, K_max = min((n-1)//2, 2p+1)) for this window; K = -1 means plain trapezoid."""
+    return _scaled(c, p, m)[1]
+
+
+def _scaled(c, p, m):
     a, b = c[0], c[-1]
     s = (2.0 * c - (a + b)) / (b - a)
-    w = _unit_weights(p, m, tuple(np.round(s, 12).tolist()))   # key tolerant of offset round-off
-    return w * (b - a) / 2 * (2.0 / (b - a)) ** m
+    w, ks = _unit_weights(p, m, s)
+    return w * (b - a) / 2 * (2.0 / (b - a)) ** m, ks
 
 
-@lru_cache(maxsize=4096)
+@lru_cache(maxsize=1024)
 def _moments(p: int, m: int, K: int) -> np.ndarray:
     """∫_{-1}^{1} ∂^m ψ(s) P_k(s) ds, k = 0..K, by Gauss-Legendre with p + K//2 + 2 nodes
     (the integrand has degree 2p - m + K)."""
@@ -88,16 +130,69 @@ def _moments(p: int, m: int, K: int) -> np.ndarray:
     return legendre.legvander(g, K).T @ (gw * bump(g, p, m))
 
 
-@lru_cache(maxsize=4096)
-def _unit_weights(p: int, m: int, s: tuple) -> np.ndarray:
-    s = np.asarray(s)
-    w = trapezoid_weights(s) * bump(s, p, m)
-    K = min((s.size - 1) // 2, 2 * p + 1)
-    V = legendre.legvander(s, K).T
-    r = _moments(p, m, K) - V @ w
-    w = w + V.T @ np.linalg.lstsq(V @ V.T, r, rcond=None)[0]
+def _compute_weights(p: int, m: int, s: np.ndarray):
+    """Unit-window weights and (K, K_max); see axis_vector. Legendre rows are scaled to
+    orthonormality on [-1, 1]; one QR of the Vandermonde gives the least-norm correction for
+    every K at once (nested column spaces), so choosing K costs one factorization."""
+    w0 = trapezoid_weights(s) * bump(s, p, m)
+    kmax = min((s.size - 1) // 2, 2 * p + 1)
+    sc = np.sqrt(np.arange(kmax + 1) + 0.5)
+    v = legendre.legvander(s, kmax) * sc                       # (n, K+1)
+    r = _moments(p, m, kmax) * sc - v.T @ w0
+    q, rr = np.linalg.qr(v)
+    piv = np.abs(np.diag(rr))
+    good = piv >= _DIAG_TOL * piv[0]
+    kc = kmax if good.all() else int(np.argmin(good)) - 1
+    z = solve_triangular(rr[:kc + 1, :kc + 1].T, r[:kc + 1], lower=True)
+    dws = np.cumsum(q[:, :kc + 1] * z, axis=1)                 # correction for K = 0..kc
+    bound = GROWTH * np.linalg.norm(w0)
+    k = kc
+    while k >= 0 and np.linalg.norm(w0 + dws[:, k]) > bound:
+        k -= 1
+    w = w0 + dws[:, k] if k >= 0 else w0
     w.flags.writeable = False
-    return w
+    return w, (k, kmax)
+
+
+class _WeightCache:
+    """LRU cache of unit-window weights keyed by (p, m, normalized nodes rounded to 1e-12),
+    bounded by bytes (keys + values; default 32 MB) instead of entries (second re-review R2-2:
+    4096 entries of 1001-point non-uniform windows held 153 MB). Uniform grids need a handful
+    of entries. Returned arrays are read-only; axis_vector's scaling makes a fresh copy."""
+
+    def __init__(self, max_bytes: int = 32 * 2 ** 20):
+        self.max_bytes = int(max_bytes)
+        self._d = OrderedDict()
+        self.bytes = self.hits = self.misses = 0
+
+    def __call__(self, p, m, s):
+        key = (p, m, (np.round(s, 12) + 0.0).tobytes())       # + 0.0: -0.0 and 0.0 share a key
+        hit = self._d.get(key)
+        if hit is not None:
+            self._d.move_to_end(key)
+            self.hits += 1
+            return hit
+        self.misses += 1
+        val = _compute_weights(p, m, np.asarray(s, dtype=np.float64))
+        size = len(key[2]) + val[0].nbytes + 200
+        if size <= self.max_bytes:
+            self._d[key] = val
+            self.bytes += size
+            while self.bytes > self.max_bytes:
+                k, (w, _) = self._d.popitem(last=False)
+                self.bytes -= len(k[2]) + w.nbytes + 200
+        return val
+
+    def cache_info(self):
+        return _CacheInfo(self.hits, self.misses, len(self._d), self.bytes, self.max_bytes)
+
+    def cache_clear(self):
+        self._d.clear()
+        self.bytes = self.hits = self.misses = 0
+
+
+_CacheInfo = namedtuple("CacheInfo", "hits misses currsize bytes max_bytes")
+_unit_weights = _WeightCache()
 
 
 @dataclass(frozen=True)
@@ -244,13 +339,13 @@ class WeakPDELibrary:
         wins = self.windows(shape)
         coords = [t] + list(grid.coords)
         cols, kinds = self._pieces(u, grid)
-        vec_cache = {}
+        vec_cache, degrees = {}, {}
 
         def vec(k, ax, m):
             key = (k, ax, m)
             if key not in vec_cache:
                 lo, hi = wins[k][ax]
-                vec_cache[key] = axis_vector(coords[ax][lo:hi], self.p, m)
+                vec_cache[key], degrees[key] = _scaled(coords[ax][lo:hi], self.p, m)
             return vec_cache[key]
 
         def integrate(g, tm, beta):
@@ -269,6 +364,16 @@ class WeakPDELibrary:
                 theta[:, j] += c * integrate(g, 0, beta)
         zero = (0,) * grid.ndim
         y = np.stack([-integrate(u[..., c], 1, zero) for c in range(u.shape[-1])], axis=1)
+        ks = list(degrees.values())
+        quad = {"n_vectors": len(ks), "min_K": min(k for k, _ in ks),
+                "n_capped": sum(k < kmax for k, kmax in ks),
+                "n_trapezoid": sum(k < 0 for k, _ in ks)}
+        if quad["n_trapezoid"]:
+            import warnings
+            warnings.warn(f"{quad['n_trapezoid']} of {len(ks)} weak quadrature vectors fell back "
+                          f"to plain trapezoid (moment correction would amplify the weights > "
+                          f"{GROWTH:g}x); consider a smaller p or larger windows", UserWarning,
+                          stacklevel=3)
         info = {"n_windows": len(wins), "window_points": list(self.window_sizes(shape)),
                 "windows": [[list(w) for w in win] for win in wins],
                 "window_extent": [[float(coords[ax][hi - 1] - coords[ax][lo])
@@ -276,7 +381,9 @@ class WeakPDELibrary:
                 "p": self.p, "seed": self.seed,
                 "test_function": "separable (1 - s^2)^p per axis on [-1, 1]",
                 "quadrature": "moment-corrected composite trapezoid per axis (exact to Legendre degree "
-                              "min((n-1)//2, 2p+1)), tensor product",
+                              "K <= min((n-1)//2, 2p+1), capped so ||w|| <= 4 ||w_trapezoid||), "
+                              "tensor product",
+                "quadrature_degrees": quad,
                 "term_forms": kinds}
         return theta, y, info
 

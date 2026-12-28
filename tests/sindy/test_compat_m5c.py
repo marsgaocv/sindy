@@ -173,7 +173,7 @@ def test_unsupported_wrapped_regressor_is_refused_in_sindy():
         def get_params(self):
             return {}
 
-    with pytest.raises(NotImplementedError, match="OPT-29"):
+    with pytest.raises(ps.InvalidParameterError, match="implementing 'fit' and 'predict'"):
         ps.SINDy(optimizer=ps.WrappedOptimizer(ElasticNet())).fit(RNG.standard_normal((20, 2)),
                                                                   t=0.1)
     with pytest.raises(ps.NotFittedError):
