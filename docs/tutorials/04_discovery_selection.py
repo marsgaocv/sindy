@@ -1,0 +1,87 @@
+"""Tutorial 04: validation-based selection for discovery (objective="discovery").
+
+Run: PYTHONPATH=src python docs/tutorials/04_discovery_selection.py
+
+A lightly damped oscillator  x' = v,  v' = -x - 0.05 v  has a weak damping term (0.05) below
+the default STLSQ threshold (0.1), so the default fit misses it. `tune=True` builds a
+candidate pool from the training data (threshold grid scaled to the data, differentiation,
+library degree), scores every candidate on validation data only, and picks the simplest
+candidate within one standard error of the best validation derivative error (1-SE rule; with
+a single validation unit, a frozen 5 % tolerance). The report is `model.selection`.
+
+Known limitation (results/reports/m6c_pilot.md; docs/guide/selection.md, "noise floor
+caveat"): on noisy data the validation derivative error includes the noise floor of the
+reference derivative, and a relative tolerance (or one SE) then tolerates the error of
+dropping a weak term. Section 3 shows this: with 1 % noise the damping term is dropped.
+"""
+import numpy as np
+from scipy.integrate import solve_ivp
+
+import sindy
+
+C, dt = 0.05, 0.02
+
+
+def traj(x0, n):
+    t = dt * np.arange(n)
+    f = lambda _, s: [s[1], -s[0] - C * s[1]]
+    return solve_ivp(f, (0, t[-1]), x0, t_eval=t, method="DOP853", rtol=1e-12, atol=1e-12).y.T
+
+
+train = [traj(x0, 200) for x0 in ([1.0, 0.0], [0.0, 1.5])]
+valid = [traj(x0, 200) for x0 in ([-1.0, 1.0], [2.0, 0.0], [0.5, -0.5])]
+names = ["x", "v"]
+
+
+def has_damping(model):
+    return model.coefficients[model.term_names.index("v"), names.index("v")] != 0
+
+
+# 1. Default fit: the weak term is thresholded away.
+default = sindy.fit(train, dt=dt, feature_names=names)
+print("default fit (STLSQ threshold 0.1):")
+default.print()
+
+# 2. Discovery selection with explicit validation trajectories (3 independent units -> 1-SE).
+#    degrees=(1, 2) narrows the library-degree axis of the pool (default 1, 2, 3) to keep this
+#    tutorial fast; every other pool axis is the default.
+model = sindy.fit(train, dt=dt, feature_names=names, objective="discovery", tune=True,
+                  validation=valid, degrees=(1, 2))
+print("\nselected (objective='discovery'):")
+print(model.summary())
+
+rep = model.selection
+rows = sorted(rep.table, key=lambda r: (r["derivative"], r["n_terms"]))[:5]
+print("\nfive best candidates by validation derivative error (model.selection.table);")
+print("many are numerically tied, and the rule takes the one with the fewest terms:")
+print(f"{'#':>4} {'terms':>5} {'threshold':>10} {'derivative':>11} {'rollout':>9}")
+for r in rows:
+    print(f"{r['index']:>4} {r['n_terms']:>5} {r['sparsity']:>10.4g} {r['derivative']:>11.3g} "
+          f"{r['rollout']:>9.3g}")
+cfg = rep.chosen_config
+print(f"chosen #{rep.chosen}: library degree {cfg['library']['degree']}, "
+      f"threshold {cfg['optimizer']['threshold']:.4g}, differentiation {cfg['differentiation']}")
+print(f"rule {rep.rule}: bound {rep.selection['bound']:.3g}, {rep.n_fits} fits, "
+      f"{rep.wall_time:.2f} s")
+
+# 3. The limitation: one noisy trajectory (1 % noise), internal chronological split.
+rng = np.random.default_rng(0)
+x = traj([1.0, 0.0], 800)
+x_noisy = x + 0.01 * x.std(axis=0) * rng.standard_normal(x.shape)
+noisy = sindy.fit(x_noisy, dt=dt, feature_names=names, objective="discovery", tune=True,
+                  degrees=(1, 2))
+print(f"\n1 % noise, rule {noisy.selection.rule}: {noisy.equations()}  "
+      f"-> damping term kept: {has_damping(noisy)}")
+
+# 4. Checks.
+true = np.zeros_like(model.coefficients)
+true[model.term_names.index("v"), 0] = 1.0
+true[model.term_names.index("x"), 1] = -1.0
+true[model.term_names.index("v"), 1] = -C
+assert not has_damping(default)                             # default misses the 0.05 term
+np.testing.assert_array_equal(model.coefficients != 0, true != 0)   # exact support
+assert np.abs(model.coefficients - true).max() < 1e-4
+assert rep.rule == "1se" and rep.objective == "discovery" and not rep.fallback
+assert "selection: objective=discovery" in model.summary()
+assert not has_damping(noisy)                               # the documented limitation
+print("04_discovery_selection: all checks passed")

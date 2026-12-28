@@ -50,7 +50,10 @@ and oversubscription), the differential framework and the most recently changed 
 - `test_burgers_resolution_refinement` (bench isolation splits);
 - `test_control_forecast_interpolation_kinds_and_no_extrapolation`;
 - `test_m1_batch_member_isolation_any_library`;
-- `test_comparator_detects_injections` (differential self-test).
+- `test_comparator_detects_injections` (differential self-test);
+- the executable tutorials (`tests/docs/test_tutorials.py::test_tutorial_runs`, one subprocess per
+  `docs/tutorials/*.py`, about 20 s in total); the index check
+  `test_tutorial_index_is_complete` stays in Quick.
 
 **Full** adds the tests marked `slow` and `reference`:
 - `slow`: the M4 and M5 negative controls (`tests/bench/test_negative_controls_m4.py`,
