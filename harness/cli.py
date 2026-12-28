@@ -124,8 +124,8 @@ def cmd_status(args) -> int:
 
 # ----------------------------------------------------------------------------- test
 def cmd_test(args) -> int:
-    marker = {"quick": "not slow and not reference", "standard": "not reference",
-              "full": ""}[args.suite]
+    marker = {"quick": "not standard and not slow and not reference",   # docs/TESTING.md
+              "standard": "not slow and not reference", "full": ""}[args.suite]
     ts = time.strftime("%Y%m%d-%H%M%S")
     outdir = config.ROOT / "results" / "tests"
     outdir.mkdir(parents=True, exist_ok=True)

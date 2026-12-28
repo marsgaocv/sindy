@@ -61,6 +61,7 @@ def test_oscillator_analytic_derivative():
     assert np.abs(fd[2:-2] - dx[2:-2]).max() < 1e-3
 
 
+@pytest.mark.standard
 def test_burgers_resolution_refinement():
     """Generator verified by refinement: 512 vs 1024 internal grid agree on the 256-point output."""
     p = dict(systems.BURGERS_SMALL.defaults, n_steps=21, n_train=1, n_valid=1, n_test=1)

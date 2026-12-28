@@ -137,7 +137,7 @@ def test_r3_nearly_inconsistent_constraints_warn_and_fail():
         r = ConstrainedSR3(constraint_lhs=c3, constraint_rhs=np.r_[d, 1.0], lam=1e-4,
                            max_iter=50).fit(th, y)
     assert r.status.state == "failed" and not r.status.ok
-    assert "violate the constraints" in r.status.message
+    assert "FAILED" in r.status.message and "nearly dependent" in r.status.message   # R2-3
     assert r.status.constraint_residual > 1e-6
 
 

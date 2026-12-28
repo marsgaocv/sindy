@@ -8,8 +8,8 @@ Covered: SINDy and DiscreteSINDy fit / predict / simulate / score / coefficients
 print / get_feature_names / complexity, with controls `u` and multiple trajectories;
 PolynomialLibrary, FourierLibrary, CustomLibrary, IdentityLibrary, `+`, `*` / TensoredLibrary,
 GeneralizedLibrary, ParameterizedLibrary; STLSQ (including sparse_ind), SR3 (including weighted
-regularizers), ConstrainedSR3 (equality constraints), EnsembleOptimizer, WrappedOptimizer(sklearn
-Lasso); reorder_constraints; FiniteDifference (uniform and
+regularizers), ConstrainedSR3 (equality constraints), EnsembleOptimizer, WrappedOptimizer (sklearn Lasso on the
+native Lasso; compat optimizers and other fit/coef_ regressors per target); reorder_constraints; FiniteDifference (uniform and
 non-uniform t, periodic), SmoothedFiniteDifference, SINDyDerivative(kind="savitzky_golay"),
 SpectralDerivative, each along any array axis; PDELibrary and WeakPDELibrary, with SINDy fit /
 predict / score on PySINDy fields (*spatial, time, coord) (time axis -2), and the pooled
@@ -166,6 +166,18 @@ try:   # optional scikit-learn conformance (Q-04); the native package never impo
 except ImportError:  # pragma: no cover - exercised in the clean-install gate
     _Estimator, SKLEARN = object, False
     _SkConvergence, _SkNotFitted = UserWarning, ValueError
+
+
+try:   # sklearn's validation error (ValueError and TypeError); private module, so separate
+    from sklearn.utils._param_validation import InvalidParameterError as _SkInvalid
+    _INVALID = (_SkInvalid,)
+except ImportError:  # pragma: no cover - exercised in the clean-install gate
+    _INVALID = (ValueError, TypeError)
+
+
+class InvalidParameterError(*_INVALID):
+    """Invalid estimator argument (WrappedOptimizer around an object without fit / predict);
+    a ValueError and TypeError, and sklearn's InvalidParameterError when it is installed."""
 
 
 class NotFittedError(_NativeNotFitted, *(() if not SKLEARN else (_SkNotFitted,))):
@@ -728,15 +740,24 @@ class EnsembleOptimizer(_Opt):
 
 
 class WrappedOptimizer(_Opt):
-    """Maps a scikit-learn `Lasso(fit_intercept=False)` onto the native Lasso (OPT-27/28).
-    scikit-learn itself is never imported; the regressor's parameters are read by name.
-    Other regressors can be constructed (upstream builds them in test parametrizations) but
-    fit() raises NotImplementedError naming OPT-29."""
+    """Fits the wrapped regressor once per target, as PySINDy (MultiOutputRegressor), OPT-27..29:
+    * scikit-learn `Lasso(fit_intercept=False)` maps onto the native Lasso (its parameters are
+      read by name; scikit-learn itself is never imported for this);
+    * a compat optimizer of this module (STLSQ, SR3, ConstrainedSR3 without constraints,
+      EnsembleOptimizer) is unwrapped to its native configuration;
+    * any other object with callable `fit` and `predict` is copied per target (sklearn clone
+      when available, else deepcopy), fitted on (Θ, y_i), and read through `coef_`; its
+      intercept is ignored (the library owns the bias, as upstream).
+    Around the last two, normalize_columns and unbias act as in PySINDy's BaseOptimizer
+    (support |coef| > 1e-14, unbias = least squares on the support). An object without a
+    callable fit or predict raises InvalidParameterError at fit time (upstream validates in
+    MultiOutputRegressor.fit); one without coef_ raises AttributeError. A raw regressor (not
+    wrapped) passed to SINDy is fitted once on (Θ, Y) and read through coef_, as upstream."""
 
     def __init__(self, optimizer, normalize_columns=False, unbias=True):
         self._store(locals())
-        if type(optimizer).__name__ != "Lasso":
-            self.native = None
+        if type(optimizer).__name__ != "Lasso" or isinstance(optimizer, _Opt):
+            self.native = WrappedPerTarget(optimizer, bool(normalize_columns), bool(unbias))
             return
         p = optimizer.get_params()
         if p.get("fit_intercept", True):
@@ -744,6 +765,75 @@ class WrappedOptimizer(_Opt):
         if p.get("positive") or p.get("selection", "cyclic") != "cyclic":
             raise _nyi("OPT-29", "Lasso(positive=True) or random selection")
         self.native = _o.Lasso(p["alpha"], p["max_iter"], p["tol"], normalize_columns, unbias)
+
+    def _fit_native(self):
+        native = super()._fit_native()
+        if isinstance(native, WrappedPerTarget):
+            native.validate()
+        return native
+
+
+class WrappedPerTarget:
+    """Native optimizer protocol (fit -> Result, params) for WrappedOptimizer around a compat
+    optimizer or a generic fit / coef_ regressor; see WrappedOptimizer."""
+
+    joint = False      # raw regressor passed to SINDy: one fit on (Θ, Y), as upstream 2.1.0
+
+    def __init__(self, est, normalize_columns, unbias):
+        self.est, self.normalize_columns, self.unbias = est, normalize_columns, unbias
+
+    def validate(self):
+        if isinstance(self.est, _Opt):
+            return
+        for m in ("fit", "predict"):
+            if not callable(getattr(self.est, m, None)):
+                raise InvalidParameterError(
+                    f"The 'estimator' parameter of MultiOutputRegressor must be an object "
+                    f"implementing 'fit' and 'predict'. Got {self.est!r} instead.")
+
+    def _copy(self):
+        if SKLEARN and hasattr(self.est, "get_params"):
+            from sklearn.base import clone
+            return clone(self.est)
+        import copy
+        return copy.deepcopy(self.est)
+
+    def fit(self, theta, y, sample_weight=None):
+        self.validate()
+        theta, y, _ = _o._check_inputs(theta, y, sample_weight)    # rows scaled by sqrt(w)
+        xs, norms = _o._normalize(theta, self.normalize_columns)
+        n, p = xs.shape
+        cols, notes, iters = [], [], [0]
+        if self.joint:
+            e = self._copy()
+            e.fit(xs, y)
+            cols = list(np.reshape(np.asarray(e.coef_, dtype=np.float64), (-1, p)))
+        for i in range(0 if self.joint else y.shape[1]):
+            if isinstance(self.est, _Opt):
+                res = self.est._fit_native().fit(xs, y[:, [i]])
+                cols.append(res.coef[:, 0])
+                notes.append(res.status.state)
+                iters.append(res.status.iterations)
+            else:
+                e = self._copy()
+                e.fit(xs, y[:, i])
+                cols.append(np.reshape(np.asarray(e.coef_, dtype=np.float64), (-1, p))[0])
+        coef = np.stack(cols, axis=1)
+        support = np.abs(coef) > 1e-14
+        if self.unbias and support.any():
+            coef = _o._unbias(xs, y, support)[0]
+        if norms is not None:
+            coef = coef / norms[:, None]
+        state = next((s for s in notes if s != "converged"), "converged")
+        name = type(self.est).__name__
+        return _o.Result(coef, support, _o.SolverStatus(
+            state, max(iters), f"WrappedOptimizer({name}) fitted per target"
+            + (f" (inner states {notes})" if notes else ""),
+            column_scale=None if norms is None else tuple(map(float, norms))))
+
+    def params(self):
+        return {"type": "compat_wrapped", "estimator": type(self.est).__name__,
+                "normalize_columns": self.normalize_columns, "unbias": self.unbias}
 
 
 def reorder_constraints(arr, n_features, output_order="feature"):
@@ -765,6 +855,10 @@ def _native_opt(opt):
         return opt
     if type(opt).__name__ == "Lasso":         # raw sklearn Lasso: upstream fits it as-is, no unbias
         return WrappedOptimizer(opt, unbias=False)
+    if callable(getattr(opt, "fit", None)) and callable(getattr(opt, "predict", None)):
+        w = WrappedOptimizer(opt, unbias=False)  # other raw regressors: one joint fit, as upstream
+        w.native.joint = True
+        return w
     raise _nyi("MOD-11", f"optimizer of type {type(opt).__name__}")
 
 

@@ -166,9 +166,10 @@ def test_library_width_checked_and_size():
 def test_unsupported_wrapped_regressor_defers_refusal_to_fit():
     class ElasticNet:
         pass
-    opt = ps.WrappedOptimizer(ElasticNet())
-    with pytest.raises(NotImplementedError, match="OPT-29"):
+    opt = ps.WrappedOptimizer(ElasticNet())           # no fit: refused at fit, as upstream
+    with pytest.raises(ValueError, match="implementing 'fit' and 'predict'"):
         opt.fit(np.ones((5, 2)), np.ones(5))
+    assert issubclass(ps.InvalidParameterError, (ValueError, TypeError))
     with pytest.raises(sindy.NotFittedError):
         ps.STLSQ().complexity
 

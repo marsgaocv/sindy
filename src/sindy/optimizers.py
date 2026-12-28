@@ -583,7 +583,8 @@ class SR3(_Config):
         rank, ncol, conds = (full_rank,) * y.shape[1], (p,) * y.shape[1], (cond,) * y.shape[1]
         coef = w
         if kkt is not None:
-            coef, support, note = self._output(solve, kkt, cons, xty + w / self.nu, w, support)
+            coef, support, note, violated = self._output(solve, kkt, cons, xty + w / self.nu, w,
+                                                          support)
             msg += note
         if self.unbias and support.any():
             coef, rank, ncol, conds, _ = _unbias(xs, y, support)
@@ -591,10 +592,18 @@ class SR3(_Config):
         if norms is not None:
             coef = coef / norms[:, None]
         res = None if cons is None else self._residual(coef)
-        if res is not None and self.project_output and self._violated(coef):
+        if res is not None and self.project_output and violated:
             state = "failed"            # M5-R3: projected output must satisfy the constraints
             msg += (f"; FAILED: projected coefficients violate the constraints (max residual "
                     f"{res:.3g}); C is nearly rank-deficient or inconsistent in floating point")
+        elif res is not None and self.project_output:
+            amp = _amplification(coef if norms is None else coef * norms[:, None], solve(xty))
+            if cons[4] > _COND_WARN and amp > _COND_WARN:
+                state = "failed"        # R2-3: blown up along a nearly dependent direction
+                msg += (f"; FAILED: the constraints are nearly dependent (cond {cons[4]:.3g}) "
+                        f"and force coefficients {amp:.3g}x larger than the unconstrained fit; "
+                        "they are not determined in floating point (max residual "
+                        f"{res:.3g})")
         status = SolverStatus(state, it, msg, rank, ncol, conds, (),
                               None if norms is None else tuple(map(float, norms)), tuple(obj),
                               constraint_residual=res)
@@ -626,6 +635,36 @@ def reorder_constraints(c, n_features: int, output_order: str = "feature") -> np
 
 _COND_WARN = 1.0 / np.sqrt(np.finfo(np.float64).eps)    # constraint rows: warn above this cond
 _CONS_TOL = 1e-8                                         # projected-output residual, relative
+
+
+def _amplification(coef, ref) -> float:
+    """||Ξ|| / ||Ξ_ref|| (Frobenius, solve units); inf when the reference is zero and Ξ is not."""
+    a, b = float(np.linalg.norm(coef)), float(np.linalg.norm(ref))
+    return a / b if b > 0 else (np.inf if a > 0 else 0.0)
+
+
+def _row_violation(cs, d, x, kkt_cond: float) -> bool:
+    """True when some constraint row i is violated beyond round-off, in solve units:
+        |C_i ξ - d_i| > tol·(|d_i| + Σ_j |C_ij ξ_j|) + 64·eps·κ·||C_i||·||ξ||,   tol = 1e-8,
+    κ the condition number of the projection's Schur complement (its backward-error level).
+    Every term scales with a row of C and its d_i, and with Ξ and d together, so the test does
+    not depend on row scaling or on the units of the data (second re-review R2-3: the earlier
+    absolute ||C_i|| term hid violations when Ξ and d were small). A solution blown up along a
+    nearly dependent direction can pass it (it is backward stable); fit() reports that case
+    separately (row cond > 1/√eps and ||Ξ|| > 1/√eps times the unconstrained solve's)."""
+    x = np.asarray(x).ravel()
+    lhs = cs @ x
+    scale = _CONS_TOL * (np.abs(d) + np.abs(cs) @ np.abs(x)) \
+        + 64.0 * _EPS * kkt_cond * np.linalg.norm(cs, axis=1) * np.linalg.norm(x)
+    return bool(np.any(np.abs(lhs - d) > scale))
+
+
+def _row_cond(c) -> float:
+    """Condition number of the row-normalized constraint matrix over its numerical rank."""
+    rn = np.linalg.norm(c, axis=1)
+    s = np.linalg.svd(c / np.where(rn > 0, rn, 1.0)[:, None], compute_uv=False)
+    s = s[s > _EPS * max(c.shape) * (s[0] if s.size else 0.0)]
+    return float(s[0] / s[-1]) if s.size else float("inf")
 
 
 def _row_basis(c, d, what="constraints"):
@@ -704,6 +743,9 @@ class ConstrainedSR3(SR3):
     coefficients (nonzero columns of C) are added to it (reported in status.message).
     project_output=False returns w itself, as PySINDy, which in general violates the
     constraints. status.constraint_residual is max |C·vec(Ξ) - d| of the returned coefficients.
+    status.state is "failed" when the projected output violates a row beyond round-off
+    (_row_violation, independent of the units of Ξ and of row scaling) or when nearly dependent
+    rows force coefficients more than 1/√eps times the unconstrained solve's (R2-3).
     Inequality constraints (OPT-18) are not native: see `inequality_constraints`."""
     constraint_lhs: np.ndarray | None = field(default=None, compare=False)
     constraint_rhs: np.ndarray | None = field(default=None, compare=False)
@@ -754,14 +796,18 @@ class ConstrainedSR3(SR3):
             warnings.warn(f"{c.shape[0] - r} of {c.shape[0]} equality constraints are redundant "
                           f"(rank {r}); fitting with an equivalent basis of {r} rows (OPT-17)",
                           UserWarning, stacklevel=4)
-        return rows, rhs, r, cs
+        return rows, rhs, r, cs, _row_cond(cs)
 
     def _output(self, solve, kkt, cons, g, w, support):
-        rows, rhs, r, cs = cons
+        """(coef, support, note, violated) in solve units; see the class docstring. A support
+        whose projection violates a constraint row (_row_violation) is replaced by the larger
+        one; `violated` is True when the final projection still does."""
+        rows, rhs, r, cs = cons[:4]
         note = f"; {cs.shape[0]} constraints (rank {r}, KKT cond {kkt.cond:.3g})"
         if not self.project_output:
-            return w, support, note + ", output = sparse iterate w (constraints not enforced)"
+            return w, support, note + ", output = sparse iterate w (constraints not enforced)", False
         p, d = w.shape
+        found = None
         for allowed, how in ((support, "support of w"),
                              (support | np.any(cs != 0, axis=0).reshape(p, d),
                               "support of w plus the constrained coefficients")):
@@ -771,25 +817,25 @@ class ConstrainedSR3(SR3):
                 frows, frhs, _ = _row_basis(fix, np.concatenate([rhs, np.zeros(off.size)]))
             except ValueError:
                 continue                 # this support cannot satisfy the constraints
-            coef = np.where(allowed, _EqualityKKT(solve, frows, frhs, p, d, kkt.floor).solve(g),
-                            0.0)
-            return coef, allowed, note + f", output projected on the {how}"
-        raise RuntimeError("unreachable: constraints are consistent on their own columns")
+            fk = _EqualityKKT(solve, frows, frhs, p, d, kkt.floor)
+            coef = np.where(allowed, fk.solve(g), 0.0)
+            bad = _row_violation(cs, self.constraint_rhs, coef, fk.cond)
+            found = (coef, allowed, note + f", output projected on the {how}", bad)
+            if not bad:
+                break                    # else try the larger support (R2-3)
+        if found is None:
+            raise RuntimeError("unreachable: constraints are consistent on their own columns")
+        return found
+
+    def _violated(self, coef) -> bool:
+        """Per-row violation test (_row_violation) of physical coefficients that are not a KKT
+        solution (e.g. an ensemble aggregate, M5-R4): backward-error level with κ = 1."""
+        c = self._feature_order(*coef.shape)
+        return _row_violation(c, self.constraint_rhs, coef, 1.0)
 
     def _residual(self, coef):
         c = self._feature_order(*coef.shape)
         return float(np.max(np.abs(c @ coef.ravel() - self.constraint_rhs)))
-
-    def _violated(self, coef) -> bool:
-        """True when some row i has |C_i ξ - d_i| > tol · (|d_i| + Σ_j |C_ij ξ_j| + ||C_i||),
-        i.e. above round-off relative to the magnitude of that row's terms (invariant to
-        scaling a row of C with its d_i; re-review N-3). Not invariant to the units of Ξ: the
-        ||C_i|| term can hide a violation when the coefficients are very small (second
-        re-review R2-3); the "nearly dependent" warning of _row_basis covers that case."""
-        c = self._feature_order(*coef.shape)
-        x = coef.ravel()
-        scale = np.abs(self.constraint_rhs) + np.abs(c) @ np.abs(x) + np.linalg.norm(c, axis=1)
-        return bool(np.any(np.abs(c @ x - self.constraint_rhs) > _CONS_TOL * scale))
 
 
 # --------------------------------------------------------------------------- Lasso

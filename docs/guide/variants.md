@@ -34,11 +34,18 @@ model.solver_status.constraint_residual            # ||C vec(Ξ) - d||_inf
   rows (rank deficiency of C) emit a `UserWarning`, and the system is replaced by an
   orthonormal basis of its rows. Nearly dependent rows (condition number of the retained
   rows above 1/√eps ≈ 6.7e7) emit a `UserWarning`. With `project_output=True`, a returned
-  `Ξ` is reported as `state="failed"` when some row i has |C_i ξ - d_i| > 1e-8·(|d_i| +
-  Σ_j |C_ij ξ_j| + ‖C_i‖) (review M5-R3, re-review N-3). Known limitation (second re-review
-  R2-3): the test depends on the problem's units, so a nearly inconsistent system with very small
-  data can return blown-up coefficients with `state="converged"`. The "nearly dependent" warning
-  still fires in that case, so treat that warning as a failure.
+  `Ξ` is reported as `state="failed"` in two cases (review M5-R3, re-reviews N-3 and R2-3):
+  (a) some row i has |C_i ξ - d_i| > 1e-8·(|d_i| + Σ_j |C_ij ξ_j|) + 64·eps·κ·‖C_i‖·‖ξ‖
+  in the units of the solve (κ the condition number of the projection's Schur complement);
+  every term scales with a row of C and its d_i and with Ξ and d together, so the test does not
+  depend on row scaling or on the units of the data; a support of the sparse variable whose
+  projection fails the test is replaced by the larger support (the constrained coefficients
+  added); (b) the rows are nearly dependent (condition above 1/√eps) and the constrained
+  coefficients are more than 1/√eps times larger than the unconstrained ridge solve: a
+  nearly inconsistent system whose solution is blown up along an almost null direction. Such a
+  solution is backward stable, so (a) cannot see it; (b) catches it at every data scale (tested
+  at 1, 1e-6, 1e-10 and 1e6). Up to M5 the test had an absolute ‖C_i‖ term, which hid both cases
+  when Ξ and d were small.
 - `project_output=True` (default, a class-3 change) returns a final constrained least-squares
   solve on the support of the sparse variable, so the returned `Ξ` satisfies the constraints
   to rounding. Upstream returns the sparse variable, which does not satisfy them in general.
@@ -91,7 +98,7 @@ model.ensemble.inclusion    # (P, D) fraction of models with a nonzero entry
   With a `ConstrainedSR3` base optimizer only `"mean"` preserves the linear equality
   constraints (every member satisfies them, so their average does); the median in general does
   not. The ensemble status reports `constraint_residual` of the aggregate and warns when the
-  aggregate violates the constraints by the same per-row test (review M5-R4).
+  aggregate violates the constraints by the per-row test (a) (review M5-R4).
 - `seed` seeds a fresh `numpy.random.default_rng` on every fit, and the global RNG is not
   touched. With `seed=None` the entropy drawn is recorded in the solver message.
 - The trajectory modes: `shared` and `independent` work with any base optimizer.

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.mark.cap("PDE-01", "PDE-08", "DIF-08", "DIF-10", "OPT-17", "OPT-13", "OPT-10",
                  "ENS-01", "LIB-17")
+@pytest.mark.slow
 def test_m5_negative_controls_all_detected(tmp_path):
     # writes to tmp_path only: running the suite never rewrites the committed evidence;
     # the frozen M4 controls are covered by test_negative_controls_m4.py (--skip-m4 here)
