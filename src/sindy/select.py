@@ -1108,7 +1108,8 @@ def _merge(segs, sp):
 
 
 # =========================================================================== context hook
-def tune_context(context, *, kind, dt, u, lags, library, optimizer, differentiation, fit_kw):
+def tune_context(context, *, kind, dt, u, lags, library, optimizer, differentiation, fit_kw,
+                 horizons=None):
     """Context-internal selection for sindy.forecast(..., tune=True) (PR-10, PR-15).
 
     Uses only the context: chronological train | purge gap | valid inside it, objective
@@ -1117,9 +1118,16 @@ def tune_context(context, *, kind, dt, u, lags, library, optimizer, differentiat
     pool axis. kind: "state" (SINDy; axes differentiation, degree, threshold), "discrete"
     (DiscreteSINDy; degree, threshold) or "history" (HistoryModel; lags=None tunes L over
     (1, 2, 4, 8) capped by the training block, an int fixes it; degree, threshold).
+    horizons: validation rollout horizons in steps (None: DEFAULT_HORIZONS, unchanged
+    behaviour); horizons longer than the validation block allows are reduced as for the default.
     Returns (fitted model, SelectionReport, fallback message: "" when selection ran, else why
     the frozen defaults were fitted; the report is then flagged fallback=True)."""
     fit_kw = dict(fit_kw or {})
+    if horizons is not None:
+        horizons = tuple(horizons)
+        if not horizons or any(isinstance(h, bool) or int(h) != h or h < 1 for h in horizons):
+            raise ValueError("horizons must be positive step counts")
+        horizons = tuple(int(h) for h in horizons)
     if kind == "state":
         axes = {}
         if library is not None:
@@ -1129,7 +1137,8 @@ def tune_context(context, *, kind, dt, u, lags, library, optimizer, differentiat
         if optimizer is not None:
             axes["thresholds"] = ()
         m = tune(context, dt=dt, u=u, objective="forecasting", refit="all", library=library,
-                 optimizer=optimizer, differentiation=differentiation, **axes, **fit_kw)
+                 optimizer=optimizer, differentiation=differentiation, horizons=horizons,
+                 **axes, **fit_kw)
         rep = m.selection
         msg = next((w for w in rep.warnings if w.startswith("frozen-default")), "") \
             if rep.fallback else ""
@@ -1138,7 +1147,7 @@ def tune_context(context, *, kind, dt, u, lags, library, optimizer, differentiat
         raise ValueError(f"kind must be 'state', 'discrete' or 'history', got {kind!r}")
     if differentiation is not None:
         raise ValueError(f'differentiation applies to kind="state" only, not "{kind}"')
-    return _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw)
+    return _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons)
 
 
 def _map_model(kind, c, lags_default=1):
@@ -1162,7 +1171,7 @@ def _map_rows(kind, x, u, lags, library):
     return library.transform(zu), y
 
 
-def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw):
+def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons=None):
     t0 = time.perf_counter()
     x = as_states(context, "context")
     uu = None if u is None else as_states(u, "u")
@@ -1183,7 +1192,7 @@ def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw):
     warn = []
     n_in = (base_l * d if kind == "history" else d) + n_u
     min_tr = max(MIN_TRAIN, 2 * len(lib0.terms(n_in)))
-    hz_all = DEFAULT_HORIZONS
+    hz_all = DEFAULT_HORIZONS if horizons is None else horizons
     min_va = max(MIN_VALID, base_l + min(hz_all) + 1)
     base = {"kind": kind, "lags": base_l if kind == "history" else None,
             "library": _params(lib0), "optimizer": _params(opt0),

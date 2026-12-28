@@ -155,6 +155,9 @@ def score(prep: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
     if "m6c_json" in o:                          # M6c pilot adapter (adapters/m6c_pilot.py)
         out.update(score_m6c(o, ev, truth, spec))
         return out
+    if "m65b_json" in o:                         # M6.5b stability adapter (adapters/m65b_stability.py)
+        out.update(score_m65b(o, ev, truth, spec))
+        return out
     terms = [_canon(tm) for tm in json.loads(str(o["terms_json"]))]
     coef = o["coef"]                                    # (P, D) canonical convention
     D = spec["dim"]
@@ -306,6 +309,89 @@ def score_m6c(o, ev, truth, spec) -> dict[str, Any]:
                        "identity_refit_equals_tuned": pool["identity_refit_equals_tuned"]}
     res["timings"] = meta["timings"]
     return {"m6c": res}
+
+
+# ----------------------------------------------------------------------------- M6.5b stability
+# Self-contained block (plan docs/plans/M6.5.md §M6.5b; adapter adapters/m65b_stability.py).
+M65B_FULL_ARMS = ("S_short", "S_long", "HT_short", "HT_long")     # forecasts on every step 1..H
+M65B_KEYS = ("chosen", "lags", "lags_chosen", "lags_searched", "degree", "threshold", "order",
+             "n_terms", "n_terms_chosen", "n_fits", "n_regressions", "n_candidates",
+             "refit_regressions", "tune_wall_s", "wall_s", "fallback", "horizons_used",
+             "refit_support_changed", "same_pool_as_short", "replay_checked", "pool_n")
+
+
+def _m65b_forecast(pred, target, scale, idx, horizons, dt, H):
+    """_m6c_forecast over ALL eligible forecasts (failures charged the cap), plus the divergence
+    rate (a forecast that fails — non-finite or out of the package bound — or whose error
+    exceeds the cap at any saved step), and completed-case errors (forecasts without a failure;
+    None if every forecast failed), reported separately."""
+    r = _m6c_forecast(pred, target, scale, idx, horizons, dt, H)
+    e = _m6c_errors(pred, target[:, idx - 1], scale)
+    bad = np.logical_or.accumulate(~np.isfinite(e), axis=1)
+    failed = bad.any(axis=1)
+    with np.errstate(invalid="ignore"):
+        div = failed | np.any(np.where(bad, False, e > M6C_CAP), axis=1)
+    pos = {int(s): i for i, s in enumerate(idx)}
+    r.update({"n_forecasts": int(e.shape[0]), "n_failed": int(failed.sum()),
+              "divergence_rate": float(div.mean()), "diverged": div.tolist(),
+              "failed": failed.tolist()})
+    ok = ~failed
+    if ok.any():
+        nr = {f"completed_nrmse_h{h}": float(np.minimum(e[ok, pos[h]], M6C_CAP).mean())
+              for h in horizons if h in pos}
+        r.update(nr)
+        r["completed_score"] = float(np.mean(list(nr.values())))
+    else:
+        r["completed_score"] = None
+    return r
+
+
+def score_m65b(o, ev, truth, spec) -> dict[str, Any]:
+    """Scores every arm of the M6.5b adapter against the clean futures of the observed channels
+    (evaluator only): per-horizon capped NRMSE, score, VPT, failure and divergence rates over all
+    eligible forecasts, completed-case errors, support metrics where a truth exists (state arms;
+    oscillator x-only delay truth), chosen configuration and cost."""
+    meta = json.loads(str(o["m65b_json"]))
+    obs, pairs, H, hz, dt = meta["observed"], meta["pairs"], meta["H"], meta["horizons"], \
+        meta["dt"]
+    clean = ev["clean_test"]
+    scale = np.maximum(np.asarray(ev["scale"])[obs], metrics.SCALE_FLOOR)
+    target = np.stack([clean[b, k + 1:k + 1 + H][:, obs] for b, k in pairs])
+    full, gi = np.arange(1, H + 1), np.asarray(meta["grid_idx"], dtype=int)
+    D = len(obs)
+    full_obs = D == spec["dim"]
+    dtruth = None if full_obs else m6c_delay_truth(spec["system"], obs, ev["params"])
+    res: dict[str, Any] = {"family": meta["family"], "b3": meta["b3"], "arms": {}}
+    for name, a in meta["arms"].items():
+        if name.startswith("_"):
+            continue
+        r: dict[str, Any] = {"error": a.get("error")}
+        if f"pred_{name}" in o:
+            p = o[f"pred_{name}"]
+            if name in M65B_FULL_ARMS:
+                r.update(_m65b_forecast(p, target, scale, full, hz, dt, H))
+                r["vpt_grid_mean"] = _m6c_forecast(p[:, gi - 1], target, scale, gi, hz, dt,
+                                                   H)["vpt_mean"]
+            else:
+                r.update(_m65b_forecast(p, target, scale, gi, hz, dt, H))
+                r["vpt_grid_mean"] = r["vpt_mean"]
+        if f"coef_{name}" in o:
+            c = o[f"coef_{name}"]
+            if full_obs and "terms" in a:
+                r.update(_m6c_support(c, [tuple(t) for t in a["terms"]], truth, D))
+            elif dtruth is not None and "term_names" in a:
+                r.update(_m6c_support(c, a["term_names"], dtruth, D))
+        for k in M65B_KEYS:
+            if k in a:
+                r[k] = a[k]
+        res["arms"][name] = r
+    if "_b3" in meta["arms"]:
+        b = meta["arms"]["_b3"]
+        res["b3_design"] = {"V": b["V"], "n_origins": b["n_origins"], "n_grid": len(b["grid"]),
+                            "skipped": b["skipped"]}
+    res["timings"] = meta["timings"]
+    return {"m65b": res}
+# ----------------------------------------------------------------------------- end M6.5b
 
 
 Q08_SUPPORT_KEYS = ("exact_recovery", "support_f1", "support_precision", "support_recall",

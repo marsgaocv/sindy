@@ -1,0 +1,54 @@
+protocol_id: m65b-stability-draft-v0
+stage: M6.5b
+description: >
+  DRAFT (not evidence): harness smoke of the M6.5b forecast-stability adapter on two non-study
+  development seeds before freezing m65b-stability-v1 (plan docs/plans/M6.5.md §M6.5b). b1 short
+  vs long validation rollout horizons (state family: lorenz, rossler, van_der_pol; history
+  family x only: lorenz, rossler, oscillator), b2 chosen history length, b3 direct vs recursive
+  at matched budgets with persistence and LinearAR controls (views: x-only lorenz, rossler,
+  oscillator; full lorenz). Same design as v1 on a small grid.
+purpose: development
+suite: full
+dtype: float64
+splits: by_trajectory (train / valid / test from disjoint IC seeds; observed test forecast-set trajectories give origins; clean futures evaluator-only)
+selection: validation
+hardware: cpu
+threads: 1
+allow_paid_jobs: false
+sandbox: true
+frozen: false
+timeout_s: 3600
+statistical_unit: dataset (system, view, noise, seed); clusters (cell, seed)
+scoring_version: score-v1
+failure_handling: record every case and arm; failed/timeout cases are final; failed forecasts charged the cap 10
+allowed_adapters: [m65b_stability]
+systems: [lorenz, rossler, van_der_pol, oscillator]
+tasks: [forecasting]
+seeds: [9303, 9304]
+max_concurrent_jobs: 8
+params:
+  observed_test: true
+  system: {n_test: 4}
+  method:
+    m65b:
+      integrator: {method: LSODA, rtol: 1.0e-8, atol: 1.0e-8}
+      grid: 50
+      horizon_steps: 500
+      horizons: [1, 10, 100, 500]
+      short_horizons: [10, 25, 50]
+      long_horizons: [100, 250, 500]
+      b3_full_systems: [lorenz]
+      b3: {lags: [1, 2, 4, 8], degrees: [1, 2], n_thresholds: 6,
+           ar_orders: [1, 2, 4, 8, 16, 32], n_origins: 20}
+case_params:
+  lorenz: {method: {m65b: {horizon_steps: 2500, horizons: [1, 50, 500, 2500]}}}
+  rossler: {method: {m65b: {horizon_steps: 2500, horizons: [1, 50, 500, 2500]}}}
+presets:
+  full: {method: {m65b: {family: state, observed: all}}}
+  partial: {method: {m65b: {family: history, observed: [0]}}}
+exclude:
+- {system: oscillator, preset: full}
+- {system: van_der_pol, preset: partial}
+grid:
+  preset: [full, partial]
+  system.noise: [0.0, 0.05]
