@@ -164,3 +164,16 @@ justified". `shared_support` is promoted under the same rule, on its own equival
 
 `results/reports/m5a_batched.md` and `.json` (from the run records), the run id(s), the journal
 entries (`./h log attempt|decision --milestone M5`). Failed or interrupted runs are kept.
+
+## Addendum A (2026-12-27, after a development smoke test of the generators, before any measured run)
+
+A development run of the `eq_tb` generator (21 members, not a measured run) showed that the
+selected coefficient (the smallest |ξ| ≥ 1e-3) is too poorly determined to be placed within a
+few ulps of τ: ulp-level changes of the target scale move it by 10²–10⁴ ulps, so most members
+of `eq_tb` end hundreds of ulps from τ. `eq_tb` is kept unchanged in `m5a-batched-v1` (its
+achieved offsets are reported). A supplementary frozen protocol **`experiments/m5a-tb-v1.yaml`**
+runs the same cell with `select: largest` (the largest |ξ| of the member: a well-determined
+coefficient; in the smoke test 17/21 members landed within ±4 ulps, 3 exactly at τ), with the
+same criteria (§5) and the same promotion consequence (any mismatch is a P1 failure). The
+search was also given multiplicative steps before the ulp walk (closest value kept); this
+changes how close the generator gets, not what is compared.
