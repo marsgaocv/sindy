@@ -1,0 +1,104 @@
+protocol_id: m5a-timing-rep-v1
+stage: M5a
+description: Informative replication of the B=128 and B=1024 timing cells of m5a-batched-v1 (research/m5/M5A_PROTOCOL.md
+  Addendum B) at 2 concurrent jobs; same cells, method and data. Does not change the promotion decision
+  taken on m5a-batched-v1 run 1.
+purpose: development
+suite: standard
+dtype: float64
+splits: none (implementation microbenchmark; correctness vs the scalar M4 loop)
+selection: default
+hardware: cpu
+threads: 1
+max_concurrent_jobs: 2
+allow_paid_jobs: false
+sandbox: true
+frozen: true
+timeout_s: 7200
+statistical_unit: paired repeats within a timing cell (not scientific replicates); members for equivalence
+scoring_version: m5a-v1
+failure_handling: record every cell; informative only
+allowed_adapters:
+- m5a_batched
+systems:
+- m5a
+tasks:
+- batched
+seeds:
+- 0
+metrics:
+- paired median speedup loop/batched (min, max, IQR of per-pair ratios)
+- per-path median and IQR
+- peak RSS and tracemalloc peak per path
+- equivalence mismatches per criterion
+params:
+  T: 1000
+  dt: 0.002
+  degree: 2
+  fd_order: 2
+  optimizer:
+    threshold: 0.1
+    alpha: 0.05
+    max_iter: 20
+  warmups: 2
+  repeats: 7
+  ns_log10_delta:
+  - -7
+  - -2
+  tb:
+    members: 64
+    tau: 0.1
+    ulp_offsets:
+    - -3
+    - -2
+    - -1
+    - 0
+    - 1
+    - 2
+    - 3
+    min_abs: 0.001
+  variants_B: 32
+  perm_B: 128
+  cells:
+    t_wc_B128:
+      kind: timing
+      cls: wc
+      B: 128
+    t_wc_B1024:
+      kind: timing
+      cls: wc
+      B: 1024
+    t_ns_B128:
+      kind: timing
+      cls: ns
+      B: 128
+    t_ns_B1024:
+      kind: timing
+      cls: ns
+      B: 1024
+    t_rd_B128:
+      kind: timing
+      cls: rd
+      B: 128
+    t_rd_B1024:
+      kind: timing
+      cls: rd
+      B: 1024
+    t_mx_B128:
+      kind: timing
+      cls: mx
+      B: 128
+    t_mx_B1024:
+      kind: timing
+      cls: mx
+      B: 1024
+grid:
+  cell:
+  - t_wc_B128
+  - t_wc_B1024
+  - t_ns_B128
+  - t_ns_B1024
+  - t_rd_B128
+  - t_rd_B1024
+  - t_mx_B128
+  - t_mx_B1024

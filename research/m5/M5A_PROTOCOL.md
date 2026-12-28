@@ -177,3 +177,13 @@ coefficient; in the smoke test 17/21 members landed within ±4 ulps, 3 exactly a
 same criteria (§5) and the same promotion consequence (any mismatch is a P1 failure). The
 search was also given multiplicative steps before the ulp walk (closest value kept); this
 changes how close the generator gets, not what is compared.
+
+## Addendum B (2026-12-27, after run R20261227-171046-m5a-batched-v1-m5a_batched-bed6)
+
+The promotion rule was applied to run 1 of `m5a-batched-v1` as preregistered (P2 fails; see
+`results/reports/m5a_batched.md`). Its B = 1024 end-to-end cells were visibly perturbed (8
+concurrent jobs next to the N = 1e7 adversarial cells, host load ≈ 20 from other users; e.g.
+the optimizer-only loop median exceeded the complete-fit loop median). An **informative**
+replication, `experiments/m5a-timing-rep-v1.yaml` (frozen), repeats the B = 128 and B = 1024
+timing cells unchanged at 2 concurrent jobs. It **cannot change the decision** taken on run 1;
+it is reported next to it as a sharper estimate of the end-to-end gain.
