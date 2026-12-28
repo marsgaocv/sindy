@@ -6,11 +6,12 @@ State: M0–M6 verified. M6 pushed: github main = tag checkpoint/m6-verified = 2
 data (no `purpose: test`, never read /home/mars/sindy_private). Push needs the per-command
 `GIT_SSH_COMMAND="ssh -F /dev/null -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes"`.
 
-In flight (worktree agents): M6.5a selection adapter/analysis; M6.5b stability adapter/analysis
-(+ tune_context horizons passthrough); M6.5c constraint check, evaluator clean-state fix,
-m6c-pilot-v1r replication protocol, WrappedOptimizer bug entry; RSI-I design draft (research/rsi/).
+Done: M6.5 (D-0030); M7 freeze v1 → independent review NOT VERIFIED (research/upstream/reviews/M7.md)
+→ fixes merged (D-0031): bench protocol v2 frozen (92429efb, manifest v2 248594d1), v2 baselines
+(ef8f3867, results/reports/m7_baseline_v2.md), RSI-I design v1 frozen, audits regenerated, perf
+repeated baseline, F-0021/F-0022. docs/plans/M8.md is a PROPOSAL (not authorized).
 
-Then: merge → write preregistrations research/m6_5/M65A_PROTOCOL.md, M65B_PROTOCOL.md → freeze
-m65a-selection-v1, m65b-stability-v1, m6c-pilot-v1r → run → analyse → findings + recommended
-defaults (user decision) → M7 freeze package (docs/plans/M7.md) → review + re-review → tag → report.
-On resume: `./h ci`; `git branch | grep worktree`; re-brief from docs/plans/M6.5.md.
+Next: independent re-review of the fixes (same reviewer) → fix any findings → tag
+`checkpoint/m7-frozen` locally (no push) → end-of-M7 report with user decisions (O-1 / M7.1 re-freeze,
+RSI-I spend + model versions, M8 authorization). Then STOP.
+On resume: `./h ci`; `git branch | grep worktree`; read research/upstream/reviews/M7*.md.
