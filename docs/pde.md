@@ -1,0 +1,134 @@
+# PDEs on gridded data (M5b)
+
+`sindy` identifies PDEs u_t = Θ(u, ∂u) Ξ from fields sampled on rectilinear grids, in strong
+form (pointwise spatial derivatives) or weak form (integrals against test functions). Runnable
+example: `examples/pde_burgers.py` (Burgers, clean and 5 % noise, both forms).
+
+```python
+import sindy
+grid = sindy.Grid(x, periodic=True)                     # one coordinate array per spatial axis
+lib = sindy.PDELibrary(sindy.Polynomial(2, include_bias=False), derivative_order=3,
+                       include_bias=True)               # or sindy.WeakPDELibrary(..., n_windows=200)
+model = sindy.SINDy(lib, sindy.STLSQ(threshold=0.05, alpha=1e-5)).fit(u, dt=0.1, grid=grid)
+model.print()                                           # (u)' =  0.100 u_xx + -1.000 u u_x
+u_t = model.predict_derivative(u)                       # grid-shaped, same layout as u
+```
+
+## Data layout and grid metadata (DAT-09, PR-04)
+
+* One trajectory is a field `u` of shape **(T, *space, D)**: time first, then one axis per
+  spatial dimension in grid order, channels last. Several trajectories: a (B, T, *space, D)
+  array or a list of (T_i, *space, D) fields (time lengths may differ; the spatial grid is
+  shared). A single channel still needs its channel axis (`u[..., None]`).
+* Fields are declared by `grid=`. Shape alone never makes data spatial: without a grid a 3-D
+  array is a batch of ODE trajectories (B, T, D), exactly as before M5.
+* `Grid(*coords, periodic=..., names=...)`: strictly increasing coordinates per axis (uniform or
+  not), a periodic flag per axis (a periodic axis must be uniform; its period is n·h, the
+  endpoint is not repeated), axis names (default x, y, z; used in term names).
+  `Grid.uniform(shape, spacing, periodic, origin)` builds uniform grids. `grid.cell_weights()`
+  gives quadrature weights (h per point on periodic axes, trapezoid otherwise).
+* Other layouts: `sindy.to_canonical(u, "xtc")` reorders PySINDy's (X, T, D); letters b, t, c
+  and x, y, z name the axes. Wrong layouts raise errors that name the expected shape; a field
+  whose first axis matches the grid is reported as a likely time/space swap.
+* Time sampling: `dt=` or `t=` (uniform or irregular; irregular time grids use Fornberg
+  weights on the actual times, as for ODEs).
+
+## Spatial derivatives (DIF-08, DIF-10)
+
+`sindy.pde.derivative_along(f, grid, axis, d, method, order)` and `sindy.pde.partial(f, grid,
+alpha)` differentiate along any spatial axis:
+
+| method | axes | notes |
+|---|---|---|
+| `"finite_difference"`, non-periodic axis | any spacing | Fornberg weights; centred interior, one-sided boundary stencils of the same accuracy (the time-axis rules) |
+| `"finite_difference"`, periodic axis | uniform | centred stencils wrapped around the period; even `order` only |
+| `"spectral"` | periodic, uniform | FFT (i k)^d; the Nyquist mode of odd derivatives is dropped; refuses non-periodic axes |
+
+Mixed derivatives are applied axis by axis (the full order along one axis at once).
+Verification (`results/reports/m5b_verification.json`): observed refinement orders match the
+nominal order (2, 4, 6 periodic; 2, 4 with boundaries; 2 on stretched grids), spectral error
+4e-15 at n = 32, axis permutations reproduce derivatives exactly.
+
+## Strong form: `PDELibrary` (PDE-01..04, PDE-06/07)
+
+`PDELibrary(function_library=Polynomial(3, include_bias=False), derivative_order=2,
+include_bias=False, include_interaction=True, multiindices=None, method="finite_difference",
+order=2)`. Columns, in PySINDy 2.1.0 order: `[1] + f_j(u) + ∂^α u_c + f_j(u)·∂^α u_c` (α outer,
+channel inner; products by (α, channel) then j). Multi-indices default to all α with
+1 ≤ |α| ≤ derivative_order in `itertools.product` order; `multiindices=[(2, 0), (0, 2)]`
+selects custom ones. Names use the axis names: `u`, `u_x`, `u_xx`, `u_xy`, `u u_x`, `u^2 u_xx`;
+terms are `("pde", f, (α, c))`. The function library is any `sindy` library applied pointwise to
+the channels. Coefficients are in physical units of the grid coordinates and time (scaling x by
+s scales the u_xx coefficient by s²).
+
+## Weak form: `WeakPDELibrary` (PDE-08/09/11, PDE-M1/M2)
+
+Same terms, names and coefficients as `PDELibrary`, plus `n_windows` (windows per trajectory,
+PySINDy `K`), `window` (points per window along (t, *space)), `p` (test-function exponent) and
+`seed`. For each window Ω_k (an index box inside the trajectory), φ_k = ∏ ψ(s) with
+ψ(s) = (1 − s²)^p on the window mapped to [−1, 1]; rows are the target −∫u ∂_t φ_k and the
+columns ∫θ_j φ_k, integrated with the composite trapezoid rule on the window's grid points
+(tensor product). Derivatives move onto φ by integration by parts:
+
+| term | weak evaluation |
+|---|---|
+| 1, f_j(u) | ∫ f_j φ |
+| ∂^α u_c | (−1)^{abs(α)} ∫ u_c ∂^α φ (derivative-free) |
+| u_c^a ∂_k u_c | −1/(a+1) ∫ u_c^{a+1} ∂_k φ (exact conservative form, derivative-free) |
+| other f_j ∂^α u_c | β = α // 2 moved onto f φ by the product rule (PySINDy's split); the rest uses pointwise derivatives (`method`, `order`) |
+
+`model.field_info["weak"]` reports, per trajectory, the windows (index ranges), points per
+window, physical extent, p, seed, test function, quadrature and the form of every term
+("weak", "conservative", "semi-weak"). Windows are formed within each trajectory, so they never
+cross trajectory or split boundaries; equally shaped trajectories get the same windows.
+`p` must be at least the largest derivative order moved onto φ (1 for the time derivative),
+otherwise the boundary terms would not vanish (an error).
+
+Deviations from PySINDy 2.1.0 `WeakPDELibrary` (by design): windows come from an explicit seed at
+fit time (not the global RNG in `__init__`, LD-H2) and are sized in grid points (not half-widths
+`H_xt`); `p` below the derivative order is an error (upstream silently raises p; p = 0 gives a
+zero target, LD-C10); trapezoid quadrature on the window points (upstream O(h²) weights,
+LD §4.5); u^a u_x is integrated exactly in conservative form (upstream differentiates u
+pointwise). `predict_derivative` of a weak model evaluates the strong form of the same terms
+pointwise (upstream `predict` returns weak-form features), and `score` is the pointwise field
+R² with the model's time differentiation.
+
+## Trajectory modes, prediction and scoring
+
+`mode="shared" | "independent" | "shared_support"` work on fields as on ODE trajectories: rows
+are formed per trajectory (derivatives, weak integrals), then pooled, fitted separately, or
+fitted with a common group-thresholded support (STLSQ). `weights="trajectories"` is available
+in shared mode. A non-PDE library with `grid=` (DAT-10) applies the library pointwise and pools
+every grid point as a sample. `predict_derivative(u, grid=None)` returns (T, *space, D) for one
+field, a (B, ...) array for a batch array and a list for a list; the output follows the input
+grid (pass `grid=` for a different resolution). `model.grid`, `model.field_info` describe the fit.
+
+## Unsupported combinations (each raises an actionable error unless noted)
+
+| combination | behaviour |
+|---|---|
+| forecasting a PDE model: `forecast`, `rhs`, `rollout_error` (method of lines) | `NotImplementedError`; field-derivative predictions only |
+| `sindy.save` of a model fitted on fields | `NotImplementedError` |
+| controls `u=` / `control_names=` with fields | `NotImplementedError` |
+| `sample_weight=` with fields | `NotImplementedError` |
+| `x_dot=` with `WeakPDELibrary` | `ValueError` (the weak target is formed from the field) |
+| `PDELibrary` / `WeakPDELibrary` without `grid=`, or in `DiscreteSINDy` | `ValueError` |
+| spectral derivative on a non-periodic axis | `ValueError` |
+| periodic axis with non-uniform coordinates | `ValueError` |
+| odd finite-difference order on a periodic axis | `ValueError` (use an even order) |
+| curvilinear or non-rectilinear grids (coordinates not 1-D per axis) | `ValueError` |
+| different spatial grids for different trajectories in one fit | `ValueError` (spatial shape must match the grid) |
+| missing data, NaN or partial fields | `ValueError` |
+| complex fields | `TypeError` |
+| weak windows wrapping around a periodic boundary | not supported: windows stay inside the grid (no error) |
+| weak `p` below the derivative order moved onto φ, `p = 0` | `ValueError` |
+| `mode="shared_support"` with an optimizer without `fit_group` (SR3, Lasso) | `NotImplementedError` |
+| implicit PDE terms (temporal derivatives in the library, SINDy-PI for PDEs) | not provided (no parameter) |
+| PySINDy-compatible `PDELibrary`, `WeakPDELibrary`, `SpectralDerivative` in `sindy.compat.pysindy` | `NotImplementedError`; use the native API above |
+| mixed weak terms other than u_c^a ∂_k u_c | supported, but keep pointwise derivatives ("semi-weak"; noise-sensitive) |
+
+## Evidence
+
+`research/m5/M5B_PROTOCOL.md` (preregistration), `results/reports/m5b_pde.md` (Burgers and
+λ–ω, strong vs weak at 0/1/5 % noise, three trajectory modes, PySINDy 2.1.0 parity),
+`results/reports/m5b_verification.json`, tests `tests/sindy/test_m5b_*.py`.

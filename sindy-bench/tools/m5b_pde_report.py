@@ -203,6 +203,9 @@ def render(rep):
                  f"{c['same_support']}/{c['n']} | {_f(c['median_max_abs_coef_diff'])} | "
                  f"{_f(c['max_max_abs_coef_diff'])} | {_f(c['median_deriv_pred_rel_diff'])} | "
                  f"{_f(c['median_fit_s_candidate'])} / {_f(c['median_fit_s_reference'])} |")
+    if rep.get("assessment"):
+        L += ["", "## Hypotheses (preregistered, M5B_PROTOCOL.md §5)", ""] + \
+            [f"- {a}" for a in rep["assessment"]]
     if rep.get("verification"):
         v = rep["verification"]
         L += ["", "## Numerical verification (sindy-bench/tools/m5b_verify.py)", "",
@@ -276,6 +279,9 @@ def main():
            "strong_vs_weak": strong_vs_weak(cand), "parity": par,
            "parity_summary": parity_summary(par),
            "verification": json.loads(vpath.read_text()) if vpath.exists() else None}
+    apath = Path(a.out).with_name(Path(a.out).name + "_assessment.json")
+    if apath.exists():                       # hand-written assessment, checked against tables
+        rep["assessment"] = json.loads(apath.read_text())
     out = Path(a.out)
     out.with_suffix(".json").write_text(json.dumps(rep, indent=1))
     out.with_suffix(".md").write_text(render(rep))

@@ -165,3 +165,30 @@ def test_windows_never_cross_trajectory_boundaries():
     # a concatenated pseudo-trajectory would have windows spanning both: the model never
     # concatenates, the rows per trajectory are reported separately
     assert m.field_info["n_rows"] == [30]
+
+
+@cap("PDE-09", "PDE-03")
+def test_weak_custom_multiindices_and_spatial_method():
+    from test_m5b_libraries import advdiff
+    g, t, u, _ = advdiff(nx=64, nt=81)
+    lib = WeakPDELibrary(sindy.Polynomial(1, include_bias=False), multiindices=[(1,), (2,)],
+                         n_windows=40, window=(41, 33), p=4, method="spectral")
+    assert lib.names(["u"], "x") == ["u", "u_x", "u_xx", "u u_x", "u u_xx"]
+    assert lib.terms(1, 1) == lib.strong.terms(1, 1) and lib.strong.method == "spectral"
+    m = sindy.SINDy(lib, sindy.STLSQ(threshold=0.02, alpha=0.0)).fit(u, dt=t[1] - t[0], grid=g)
+    assert np.allclose(m.coefficients[[1, 2], 0], [-0.7, 0.15], rtol=5e-4)   # p=4 quadrature
+    assert m.field_info["weak"][0]["term_forms"] == ["weak", "weak", "weak", "conservative",
+                                                     "semi-weak"]
+
+
+@cap("PDE-01", "PDE-08")
+def test_pde_example_runs():
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    r = subprocess.run([sys.executable, str(root / "examples" / "pde_burgers.py")],
+                       capture_output=True, text=True, timeout=300,
+                       env={**os.environ, "PYTHONPATH": str(root / "src")})
+    assert r.returncode == 0 and "PDE EXAMPLE OK" in r.stdout, r.stderr[-2000:]

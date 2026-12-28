@@ -857,10 +857,17 @@ class SINDy(_Model):
                 + (", equal trajectory weights" if st.weights == "trajectories" else ""))
 
     def _target_line(self, st):
+        fi = self._fit.get("field")
+        if fi is not None and fi["form"] == "weak":
+            w = fi["weak"][0]
+            return (f"targets: weak form -∫u ∂_t φ, {w['n_windows']} windows of "
+                    f"{w['window_points']} points per trajectory, p={w['p']}, {w['quadrature']}"
+                    f"; grid {self._fit['grid']!r}")
+        grid = "" if fi is None else f"; {fi['form']} PDE rows on {self._fit['grid']!r}"
         return "derivatives: " + ("supplied" if st.derivatives_supplied else
                                   f"{self.differentiation.params().get('type')}, regression on "
                                   + ("smoothed" if st.regressed_on_smoothed else "raw")
-                                  + " state")
+                                  + " state") + grid
 
 
 class DiscreteSINDy(_Model):
