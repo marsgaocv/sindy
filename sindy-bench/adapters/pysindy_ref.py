@@ -19,15 +19,25 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from harness.worker_io import main  # noqa: E402
+from sindy_bench import variants  # noqa: E402
 
 import pysindy as ps  # noqa: E402
 
 _PDE_NAME = re.compile(r"^(?:x0(?:\^(\d+))?)?(?:x0_(1+))?$")
 
 
-def _library(spec_lib, x_grid=None):
+def _library(spec_lib, x_grid=None, n_state=None, n_u=0):
     t = spec_lib["type"]
+    if t == "parameterized":                     # M5c: SINDy-CP (LIB-17)
+        f, q = spec_lib["feature"], spec_lib["parameter"]
+        return ps.ParameterizedLibrary(
+            feature_library=ps.PolynomialLibrary(degree=f["degree"],
+                                                 include_bias=f.get("include_bias", True)),
+            parameter_library=ps.PolynomialLibrary(degree=q["degree"],
+                                                   include_bias=q.get("include_bias", True)),
+            num_features=n_state, num_parameters=n_u)
     if t == "polynomial":
         return ps.PolynomialLibrary(degree=spec_lib["degree"],
                                     include_bias=spec_lib.get("include_bias", True))
@@ -52,13 +62,40 @@ def _library(spec_lib, x_grid=None):
     raise NotImplementedError(f"library {t}")
 
 
-def _optimizer(o):
+def _optimizer(o, terms=None, n_out=None):
+    """`terms` (canonical, the library's column order) and `n_out` serve the M5c specs only."""
+    if o["type"] == "ensemble":                  # M5c (ENS-01..03); global RNG seeded per fit
+        agg = {"median": None, "mean": lambda c: np.mean(c, axis=0)}[o.get("aggregator",
+                                                                           "median")]
+        return ps.EnsembleOptimizer(_optimizer(o["base"], terms, n_out),
+                                    bagging=o.get("bagging", True),
+                                    library_ensemble=o.get("library_ensemble", False),
+                                    n_models=o["n_models"], n_subset=o.get("n_subset"),
+                                    replace=o.get("replace", True),
+                                    n_candidates_to_drop=o.get("n_candidates_to_drop", 1),
+                                    ensemble_aggregator=agg)
+    if o["type"] == "constrained_sr3":           # M5c (OPT-17), equality constraints only
+        c, d = variants.constraint_matrix(o["constraints"], terms, n_out)
+        order = o.get("order", "feature")
+        return ps.ConstrainedSR3(
+            reg_weight_lam=o["threshold"], regularizer=o.get("regularizer", "L0"),
+            relax_coeff_nu=o.get("nu", 1.0), max_iter=o.get("max_iter", 30),
+            tol=o.get("tol", 1e-5),
+            constraint_lhs=c if order == "feature" else variants.to_target_order(c, len(terms)),
+            constraint_rhs=d, constraint_order=order, equality_constraints=True)
     if o["type"] == "stlsq":
+        kw = {}
+        if "sparse_ind" in o:                    # M5c (OPT-10)
+            kw = {"sparse_ind": variants.sparse_columns(o["sparse_ind"], terms),
+                  "unbias": o.get("unbias", True)}
         return ps.STLSQ(threshold=o["threshold"], alpha=o.get("alpha", 0.05),
                         max_iter=o.get("max_iter", 20),
-                        normalize_columns=o.get("normalize_columns", False))
+                        normalize_columns=o.get("normalize_columns", False), **kw)
     if o["type"] == "sr3":
-        return ps.SR3(reg_weight_lam=o["threshold"], regularizer=o.get("regularizer", "L0"),
+        lam = o["threshold"]
+        if "weights" in o:                       # M5c (OPT-13): array (n_targets, n_features)
+            lam = (o["threshold"] * variants.term_weights(o["weights"], terms, n_out)).T
+        return ps.SR3(reg_weight_lam=lam, regularizer=o.get("regularizer", "L0"),
                       relax_coeff_nu=o.get("nu", 1.0), max_iter=o.get("max_iter", 30),
                       tol=o.get("tol", 1e-5))
     if o["type"] == "lasso":
@@ -121,6 +158,8 @@ def _parse_ode_name(name, d):
     e = [0] * d
     if name != "1":
         for tok in name.split(" "):
+            if tok == "1":                       # tensored names, e.g. "1 x0" (M5c, LIB-17)
+                continue
             mm = _MONO.match(tok)
             if not mm:
                 raise RuntimeError(f"cannot parse ODE feature name {name!r}")
@@ -300,10 +339,124 @@ def run_pde_ref(inp):
             "timings": timings, "extra": extra, "artifacts": {"output": spec["output_path"]}}
 
 
+def run_variant_ref(inp):
+    """M5c variant cases (method.variant: true; ODE, shared mode). Canonical terms are read
+    from the fitted library before the optimizer is built (constraints, weights and sparse_ind
+    are specified by term). PySINDy's STLSQ(sparse_ind) stores only the sparse columns in
+    coef_; the full matrix is rebuilt from coef_ and optvar_non_sparse_, predictions are
+    Θ(x)·Ξ, and forecasts are not attempted (SINDy.simulate uses the truncated coef_)."""
+    import resource
+    import tracemalloc
+    spec = inp["spec"]
+    m = spec["method"]
+    if m.get("mode", "shared") != "shared":
+        raise NotImplementedError("M5c reference cases are shared-mode only")
+    fit = np.load(spec["fit_path"])
+    query = np.load(spec["query_path"])
+    t = fit["t"]
+    xs = [x.astype(np.float64) for x in fit["x_train"]]
+    us = [u.astype(np.float64) for u in fit["u_train"]] if "u_train" in fit.files else None
+    d, n_u = xs[0].shape[1], (us[0].shape[1] if us is not None else 0)
+    names = [f"x{i}" for i in range(d + n_u)]
+    z = np.hstack([xs[0], us[0]]) if us is not None else xs[0]
+    lib0 = _library(m["library"], n_state=d, n_u=n_u).fit(z)
+    terms = [_parse_ode_name(n, d + n_u) for n in lib0.get_feature_names(names)]
+    o = m["optimizer"]
+    seed = o.get("seed")
+
+    def fit_once():
+        mdl = ps.SINDy(feature_library=_library(m["library"], n_state=d, n_u=n_u),
+                       optimizer=_optimizer(o, terms, d),
+                       differentiation_method=_differentiation(m.get("differentiation", {})))
+        kw = {"feature_names": names}
+        if us is not None:
+            kw["u"] = us if len(us) > 1 else us[0]
+        if seed is not None:
+            np.random.seed(seed)                  # upstream ensembles use the global RNG
+        mdl.fit(xs if len(xs) > 1 else xs[0], t=float(t[1] - t[0]), **kw)
+        return mdl
+    timing = spec.get("timing") or {}
+    warm, reps = int(timing.get("warmups", 0)), int(timing.get("repeats", 1))
+    fit_times = []
+    with warnings.catch_warnings(record=True) as wlist:
+        warnings.simplefilter("always")
+        for i in range(warm + reps):
+            t0 = time.perf_counter()
+            model = fit_once()
+            if i >= warm:
+                fit_times.append(time.perf_counter() - t0)
+        metrics = {}
+        if timing.get("memory"):
+            tracemalloc.start()
+            fit_once()
+            metrics["fit_alloc_peak_mb"] = tracemalloc.get_traced_memory()[1] / 2 ** 20
+            tracemalloc.stop()
+    metrics["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+    opt = model.optimizer
+    sparse = getattr(opt, "sparse_ind", None) is not None
+    if sparse:
+        coef = np.zeros((len(terms), d))
+        keep = np.setxor1d(opt.sparse_ind, range(len(terms)))
+        coef[opt.sparse_ind] = np.asarray(opt.coef_).T
+        coef[keep] = np.asarray(opt.optvar_non_sparse_).T
+    else:
+        coef = np.asarray(model.coefficients(), dtype=np.float64).T
+    got = [_parse_ode_name(n, d + n_u) for n in model.get_feature_names()]
+    if got != terms:
+        raise RuntimeError("fitted feature names differ from the pre-fit library terms")
+    out = {"coef": coef, "terms_json": np.array(json.dumps(terms)),
+           "feature_names_json": np.array(json.dumps(model.get_feature_names()))}
+    if hasattr(opt, "coef_list"):
+        out["coef_list"] = np.stack([np.asarray(c).T for c in opt.coef_list])
+        out["inclusion"] = np.mean(out["coef_list"] != 0, axis=0)
+    timings = {"fit_s_median": float(np.median(fit_times)), "fit_s_all": fit_times,
+               "fit_repeats": reps, "fit_warmups": warm}
+    lib = model.feature_library
+    t0 = time.perf_counter()
+    uq = query["u_query"] if "u_query" in query.files else [None] * len(query["x_query"])
+    out["deriv_pred"] = np.stack([np.asarray(lib.transform(
+        xq if u is None else np.hstack([xq, u]))) @ coef for xq, u in zip(query["x_query"], uq)])
+    timings["predict_s"] = time.perf_counter() - t0
+    extra = {"warnings": sorted({f"{w.category.__name__}: {str(w.message)[:160]}"
+                                 for w in wlist}), "n_features": len(terms)}
+    if sparse:
+        extra["forecast"] = ("unsupported: PySINDy STLSQ(sparse_ind) keeps only the sparse "
+                             "columns in coef_, so SINDy.simulate cannot use the full model")
+    elif spec["task"] in ("forecasting", "discovery"):
+        sim = m.get("simulate", {"method": "LSODA", "rtol": 1e-12, "atol": 1e-12})
+        tf = query["t_forecast"]
+        fc, fails = [], 0
+        t0 = time.perf_counter()
+        for j, x0 in enumerate(query["x0"]):
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                try:
+                    uk = ({"u": _spline(tf, query["u_forecast"][j])} if us is not None else {})
+                    y = np.asarray(model.simulate(x0, tf, integrator="solve_ivp",
+                                                  integrator_kws=dict(sim), **uk))
+                except Exception as exc:  # noqa: BLE001 - recorded as a forecast failure
+                    extra.setdefault("simulate_errors", []).append(repr(exc)[:200])
+                    y = np.empty((0, d))
+            if y.shape[0] != len(tf):
+                fails += 1
+                pad = np.full((len(tf), d), np.nan)
+                pad[: y.shape[0]] = y
+                y = pad
+            fc.append(y)
+        timings["simulate_s"] = time.perf_counter() - t0
+        out["forecast"] = np.stack(fc)
+        extra["simulate_truncated"] = fails
+    np.savez(spec["output_path"], **out)
+    return {"metrics": metrics, "timings": timings, "extra": extra,
+            "artifacts": {"output": spec["output_path"]}}
+
+
 def run_case(inp):
     spec = inp["spec"]
     if spec["kind"] == "pde":                                   # M5b
         return run_pde_ref(inp)
+    if spec["method"].get("variant"):                           # M5c
+        return run_variant_ref(inp)
     kind, m = spec["kind"], spec["method"]
     fit = np.load(spec["fit_path"])
     query = np.load(spec["query_path"])
