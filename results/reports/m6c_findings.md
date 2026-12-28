@@ -8,7 +8,9 @@
 - **Data:** development data only (seeds 6001–6010, the generator's test split). The M9 final
   and hidden tiers were not touched.
 - **Scope of every statement below:** one development pilot, 10 seeds, 4 systems (plus 2
-  partially observed views), one sample size per system and noise levels 0 / 1 / 5 %.
+  partially observed views), one sample size per system and noise levels 0 / 1 / 5 %. Pool-candidate forecasts were
+  stored as float32 (≤ 1e-8 absolute); this affects only the post hoc oracle in clean cells
+  (review n-6, disclosure added after re-review n-14).
 
 ## Corrections after the independent review (research/upstream/reviews/M6.md)
 
@@ -81,7 +83,7 @@ Arm means over 10 seeds. Score = mean capped NRMSE over horizons; lower is bette
 | van_der_pol 5 % | 0.142 | 0.165 | 0.046 | 0.67 | 0.60 | 1.00 | SD score, SD F1 |
 
 - **Clean data.** Both selections recover the exact support and forecast at integration
-  accuracy. VPT is censored at 5 time units except Lorenz. The defaults are worse wherever they
+  accuracy. VPT is censored at the horizon in every clean cell, including SD and SF on clean Lorenz (10 of 10 seeds; re-review N-9). The defaults are worse wherever they
   cannot represent the truth or where the threshold equals the true coefficient: Van der Pol
   (x²y needs degree 3, F1 0.67), Duffing (x³, F1 0.78), and the oscillator (true −0.1 at the
   default threshold 0.1, F1 0.67).
@@ -107,8 +109,10 @@ Arm means over 10 seeds. Score = mean capped NRMSE over horizons; lower is bette
   - Clean cells, selected models: ≤ 1e-7 relative, except SD on Van der Pol (4.4e-5).
   - Clean cells, defaults: 0.63 on Duffing and 0.45 on Van der Pol (missing terms), 0.05 on the
     oscillator and 2e-4 on Lorenz.
-  - Noise: it tracks F1. It is largest where SD drops terms at 5 %: Duffing 0.56, Van der Pol
-    0.50, Lorenz 0.34; SF on the same cells gives 0.34, 0.008 and 0.14.
+  - Noise: on the three 4-term systems it tracks F1 and is largest where SD drops terms at 5 %:
+    Duffing 0.56 and Van der Pol 0.50 (SF: 0.34 and 0.008). On Lorenz 5 % the gap is in the
+    coefficient values, not the support: SD and SF have the same F1 (0.873) and the same mean
+    number of active terms (6.0), but errors 0.34 and 0.14 (corrected after re-review N-1).
 
 ## 3. Why the discovery rule underfits under noise (exploratory, post hoc)
 
@@ -197,7 +201,7 @@ Arm means over 10 seeds. Score = mean capped NRMSE over horizons; lower is bette
   | Duffing | 2000 | 3.6–5.0 s |
   | Lorenz | 5000 | 9.2–15.9 s |
 
-  A default fit takes 0.03–0.3 s.
+  The default arm, a fit plus its 6 forecasts, takes 0.03–0.39 s (re-review N-6).
 - **History tuning:** 82 fits, 1.2–2.0 s.
 - **The budget (200) does not bound the bootstrap refits.** `n_bootstrap=0` reduces a selection
   to 122 fits (docs/guide/selection.md).

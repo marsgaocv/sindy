@@ -32,8 +32,8 @@ Format: `D-NNNN · date · status · decision · rationale · evidence`.
 - D-0027 · 2026-12-28 · adopted (lead; recorded for the user's review at the M6 report) · **M6 changes to default behaviour, plan deviations and post hoc findings not acted on.**
   - **(1) Weak quadrature degree cap (R2-1 fix; review M6-R4).** On irregular grids at the default p = 4, the K cap engages on some short windows. This is a change in default behaviour, justified independently of any benchmark result:
     - It bounds the weight norm to ≤ 4× trapezoid.
-    - Measured on a 101×128 irregular heat problem, the exact clean residual goes from 6.1e-6 to 1.7e-4, but under 0.1 % noise the median coefficient error goes from 0.003 to 0.001 and the mean F1 from 0.72 to 1.00.
-    - Uniform grids are unchanged to ≤ 3e-12. Documented in docs/pde.md.
+    - Measured on a 101×128 irregular heat problem, the exact clean residual goes from 6.1e-6 to 1.7e-4; on a separate problem (12 seeds, irregular t and x, 200 windows) under 0.1 % noise the median coefficient error goes from 0.003 to 0.001 and the mean F1 from 0.72 to 1.00.
+    - At p = 4, uniform grids are unchanged to ≤ 3e-12; at large p they change by design (R2-1). Documented in docs/pde.md. (Wording corrected after re-review N-7/N-8.)
   - **(2) ConstrainedSR3 failure rule (R2-3).**
     - A support-of-w projection that violates a row now moves to the larger support. This fixes a silent violation at scale ≥ 1e4.
     - Fits whose rows are nearly dependent and whose coefficients are blown up are reported `failed`.

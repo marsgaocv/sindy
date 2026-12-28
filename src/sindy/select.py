@@ -950,8 +950,9 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
     if validation is not None:
         # review M6-R8: the internal-split options do not apply to explicit validation data
         ignored = [f"{k}={val!r}" for k, val, default in (
-            ("test_fraction", test_fraction, 0.0), ("scheme", scheme, "block"),
-            ("n_valid_blocks", n_valid_blocks, 1)) if val != default]
+            ("valid_fraction", valid_fraction, 0.25), ("test_fraction", test_fraction, 0.0),
+            ("scheme", scheme, "block"), ("n_folds", n_folds, 3),
+            ("n_valid_blocks", n_valid_blocks, 1)) if val != default]   # + re-review N-3
         if ignored:
             raise ValueError(f"validation= was given, so {', '.join(ignored)} would be ignored: "
                              "with explicit validation data all of x trains and every "

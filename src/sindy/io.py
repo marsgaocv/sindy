@@ -46,6 +46,10 @@ def _term_json(t):
 
 
 def to_dict(model) -> dict:
+    if not hasattr(model, "_get"):     # re-review N-2: HistoryModel, DirectForecaster, baselines
+        from ._validate import unsupported
+        raise unsupported("PR-17", f"saving a {type(model).__name__} (only SINDy models are "
+                          "serialized; refit from the recorded configuration)")
     f = model._get("coef") is not None and model._fit
     if f.get("grid") is not None:
         from ._validate import unsupported

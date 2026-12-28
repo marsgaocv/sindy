@@ -227,3 +227,12 @@ directly and did tune L over 1, 2, 4, 8.
 After the review, `sindy.forecast(kind="history", tune=True, lags=None)` also tunes L. A rerun of
 this protocol on the current code would therefore produce a different CXT partial-view arm. The
 v1 results describe the code at the frozen commit.
+
+## Addendum C (after the run; analysis-rule disclosure from re-review N-5; no effect on v1 results)
+
+After the review fix n-7, `cell_p1` charges a failed case M6C_CAP = 10 in both arms. Such a case
+adds 0 to the per-cell difference, but it raises the cell's mean SF score and so widens the ±5 %
+equivalence margin of §6, which makes "supported" easier to reach. Example from the re-review
+probe: marking one duffing/full/0 case as failed moves that cell's margin from about 4e-9 to 0.05.
+v1 has 0 failed cases, so its verdicts are unaffected. Future protocols should compute the margin
+over completed cases only (M7 freeze item).

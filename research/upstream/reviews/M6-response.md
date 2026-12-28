@@ -40,3 +40,18 @@
 Suites and replay after the fixes (at ef7c89b0, clean): Full suite 848 passed, 1 skipped (sklearn) in
 407 s; replay 20261228-003334: 671 = 333 pass, 15 failure, 284 exclusion, 0 pending, 17 missing
 environment, 22 upstream failure (unchanged from 20261227-231814).
+
+## Response to the re-review (research/upstream/reviews/M6-rereview.md, commit 639c4da1: VERIFIED)
+
+| id | action | evidence |
+|---|---|---|
+| N-1 | fixed (doc) | m6c_findings.md §2: "drops terms" limited to the 4-term systems; Lorenz 5 % gap stated as coefficient values (F1 0.873 both, 6.0 terms) |
+| N-2 | fixed (code) | `sindy.save`/`to_dict` raise `NotImplementedError` (PR-17) for non-SINDy objects; test `test_m6rr_n2_…` |
+| N-3 | fixed (code) | `validation=` also refuses non-default `valid_fraction` and `n_folds`; tests `test_m6rr_n3_…` (2 cases) |
+| N-4 | fixed (tests) | 3 tests: finite error above the cap, horizon at Hc, latency mean; each kills its mutation (cap removed, `h < Hc`, max latency) checked by hand, file restored. The VPT `>`→`>=` boundary mutant is not covered (exact-0.5 errors are not constructible robustly); recorded for M7 |
+| N-5 | recorded | M6C_PROTOCOL.md Addendum C; margin over completed cases is an M7 freeze item |
+| N-6 | fixed (doc) | default arm timing 0.03–0.39 s including forecasts |
+| N-7, N-8 | fixed (doc) | docs/pde.md and D-0027 (1): the two problems separated; "(p = 4)" scope added |
+| N-9 | fixed (doc) | VPT censoring sentence corrected (clean Lorenz also censored) |
+| n-14 | fixed (doc) | float32 pool disclosure added to the findings scope |
+| n-11, n-12, n-13 | open (M7) | "inf x" wording at y ≈ 0; R5 threshold to be stated in variants.md; message digits |

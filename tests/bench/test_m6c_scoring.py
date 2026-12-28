@@ -252,3 +252,34 @@ def test_m6rn7_cell_p1_charges_failed_cases_like_the_primary_contrasts():
     pc = an.per_cell(rows, "x/full/0", ["SD", "SF"], rng)
     assert pc["failed_cases"] == 1
     assert pc["arms"]["SF"]["score"]["mean"] == pytest.approx((0.5 + 0.5 + an.CAP) / 3)
+
+
+@cap("PR-06")
+def test_m6rr_n4_finite_errors_are_capped_not_charged_as_failures():
+    """Re-review N-4: a huge but finite error is capped at M6C_CAP and is not a failure."""
+    a = _case(lambda t: t + 1e6)
+    for h in (1, 5, 20):
+        assert a["A"][f"nrmse_h{h}"] == evaluate.M6C_CAP
+    assert a["A"]["score"] == evaluate.M6C_CAP and a["A"]["failure_rate"] == 0.0
+
+
+@cap("PR-06")
+def test_m6rr_n4_context_horizon_equal_to_hc_is_kept():
+    """Re-review N-4: a horizon equal to the context forecast length Hc is scored (h <= Hc)."""
+    a = _case(lambda t: t.copy())          # H = Hc = 20 and horizons include 20
+    assert "nrmse_h20" in a["CX0"] and a["CX0"]["nrmse_h20"] == 0.0
+
+
+@cap("PR-06")
+def test_m6rr_n4_context_latency_is_the_mean_over_entries():
+    """Re-review N-4: context latency is aggregated by mean, not max."""
+    rng = np.random.default_rng(0)
+    clean = rng.standard_normal((2, 200, 2)).cumsum(axis=1)
+    ctgt = np.stack([clean[b, 120:140] for b in range(2)])
+    meta = {"family": "state", "observed": [0, 1], "pairs": [(0, 8)], "H": 20, "horizons": [1, 20],
+            "dt": 0.1, "Tc": 120, "Hc": 20, "timings": {},
+            "arms": {"CX0": {"latency": [{"total": 1.0}, {"total": 3.0}]}}}
+    o = {"m6c_json": np.array(json.dumps(meta)), "pred_CX0": ctgt.copy()}
+    ev = {"clean_test": clean, "scale": clean[0].std(axis=0), "params": {}}
+    a = evaluate.score_m6c(o, ev, {}, {"dim": 2, "system": "x"})["m6c"]["arms"]
+    assert a["CX0"]["latency_total_s"] == 2.0

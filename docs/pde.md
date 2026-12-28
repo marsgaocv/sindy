@@ -155,10 +155,11 @@ trapezoid and `weak_rows` warns (`info["quadrature_degrees"]` reports the degree
 irregular grids with few points per window the corrected rule is still less accurate than on
 uniform ones, so prefer windows of 41 points or more there. **Default behaviour change in M6 (irregular grids
 only; D-0027):** at the default p = 4 the cap engages on some short irregular windows, which
-trades clean accuracy for bounded noise amplification. Measured by the M6 review on a 101×128
-irregular heat problem: the exact clean residual went from 6.1e-6 to 1.7e-4. Under 0.1 % noise
-the median coefficient error went from 0.003 to 0.001 and the mean F1 from 0.72 to 1.00. Uniform
-grids are unchanged to ≤ 3e-12 relative. The weights are cached by window
+trades clean accuracy for bounded noise amplification. Measured by the M6 review: on a 101×128
+irregular heat problem the exact clean residual went from 6.1e-6 to 1.7e-4; on a separate
+problem (12 seeds, irregular t and x, 200 windows, 0.1 % noise) the median coefficient error
+went from 0.003 to 0.001 and the mean F1 from 0.72 to 1.00. At p = 4, uniform grids are
+unchanged to ≤ 3e-12 relative; at large p (e.g. 24) they change by design (R2-1, 1.3e-6). The weights are cached by window
 shape in a byte-bounded LRU (32 MB; R2-2). Windows need at least 2p+1 points per axis (an error below).
 
 ## Evidence

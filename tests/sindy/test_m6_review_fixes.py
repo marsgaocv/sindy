@@ -205,3 +205,21 @@ def test_m6rn3_context_failure_message_uses_absolute_time():
         assert not s.ok and "after the context end" in s.message
         tm = float(s.message.split("(t=")[1].split(")")[0])
         assert tm == pytest.approx(s.t_last_valid + step)
+
+
+def test_m6rr_n2_saving_a_history_model_is_an_actionable_error(tmp_path):
+    import sindy
+    rng = np.random.default_rng(0)
+    x = np.cumsum(rng.standard_normal((200, 1)), axis=0) * 0.01
+    m = sindy.forecasting.HistoryModel(lags=2).fit(x)
+    with pytest.raises(NotImplementedError, match="PR-17"):
+        sindy.save(m, tmp_path / "m.json")
+
+
+@pytest.mark.parametrize("kw", [{"valid_fraction": 0.3}, {"n_folds": 5}])
+def test_m6rr_n3_validation_rejects_unused_split_options(kw):
+    import sindy
+    t = np.linspace(0, 10, 501)
+    x = np.c_[np.cos(t), -np.sin(t)]
+    with pytest.raises(ValueError, match="would be ignored"):
+        sindy.fit(x, t=t, tune=True, validation={"x": x, "t": t}, **kw)
