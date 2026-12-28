@@ -1,0 +1,5543 @@
+{
+ "schema": "run_config/v1",
+ "run_id": "R20261227-174756-m4-differential-v1-candidate-0923",
+ "created": "2026-12-27T17:47:56.331-08:00",
+ "host": "rackjesh",
+ "protocol_path": "experiments/m4-differential-v1.yaml",
+ "protocol": {
+  "protocol_id": "m4-differential-v1",
+  "description": "M4 paired differential comparison of the new paths, candidate (src/sindy) vs pinned PySINDy 2.1.0: multi-trajectory shared fits, independent mode (vs one PySINDy fit per trajectory), irregular per-trajectory time grids, tensored libraries, controlled systems (matched cubic control interpolant on both sides), discrete-time maps. Matched algorithms, libraries, thresholds, differentiation, integrator (LSODA rtol=atol=1e-10) and precision (float64). Strict-parity comparison; accuracy against the registered truth reported for both sides. Differences are triaged as implementation differences vs numerical-method changes (plan S6).",
+  "purpose": "differential",
+  "suite": "standard",
+  "dtype": "float64",
+  "splits": "by_trajectory (train/valid/test from disjoint IC seeds; test split into disjoint derivative-query and forecast sets)",
+  "selection": "default",
+  "hardware": "cpu",
+  "threads": 1,
+  "allow_paid_jobs": false,
+  "sandbox": true,
+  "frozen": true,
+  "timeout_s": 1800,
+  "statistical_unit": "trajectory-seed",
+  "scoring_version": "score-v1",
+  "failure_handling": "record every case; failed/timeout are final; forecast failure counted per trajectory",
+  "allowed_adapters": [
+   "reference",
+   "candidate"
+  ],
+  "systems": [
+   "oscillator",
+   "lorenz",
+   "van_der_pol",
+   "duffing",
+   "lotka_volterra",
+   "forced_oscillator",
+   "henon"
+  ],
+  "tasks": [
+   "discovery"
+  ],
+  "seeds": [
+   11,
+   29
+  ],
+  "max_concurrent_jobs": 12,
+  "params": {
+   "timing": {
+    "warmups": 1,
+    "repeats": 3
+   },
+   "method": {
+    "differentiation": {
+     "type": "finite_difference",
+     "order": 2
+    },
+    "optimizer": {
+     "type": "stlsq",
+     "threshold": 0.1,
+     "alpha": 0.05,
+     "max_iter": 20,
+     "normalize_columns": false
+    },
+    "simulate": {
+     "method": "LSODA",
+     "rtol": 1e-10,
+     "atol": 1e-10
+    }
+   }
+  },
+  "case_params": {
+   "oscillator": {
+    "method": {
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "optimizer": {
+      "threshold": 0.05
+     }
+    }
+   },
+   "lorenz": {
+    "method": {
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    }
+   },
+   "van_der_pol": {
+    "method": {
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     }
+    }
+   },
+   "duffing": {
+    "method": {
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     }
+    }
+   },
+   "lotka_volterra": {
+    "method": {
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    }
+   },
+   "forced_oscillator": {
+    "method": {
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "optimizer": {
+      "threshold": 0.05
+     }
+    }
+   },
+   "henon": {
+    "system": {
+     "n_steps": 40
+    },
+    "method": {
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "optimizer": {
+      "threshold": 0.05
+     }
+    }
+   }
+  },
+  "presets": {
+   "multi_shared": {
+    "system": {
+     "n_train": 4
+    }
+   },
+   "multi_sr3": {
+    "system": {
+     "n_train": 4
+    },
+    "method": {
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 100
+     }
+    }
+   },
+   "independent": {
+    "system": {
+     "n_train": 3
+    },
+    "method": {
+     "mode": "independent"
+    }
+   },
+   "irregular": {
+    "system": {
+     "n_train": 2
+    },
+    "method": {
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    }
+   },
+   "irregular_fd1": {
+    "system": {
+     "n_train": 2
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 1
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    }
+   },
+   "tensor": {
+    "system": {
+     "n_train": 2
+    },
+    "method": {
+     "library": {
+      "type": "polynomial+tensor",
+      "degree": 1,
+      "factors": [
+       {
+        "degree": 1,
+        "inputs": [
+         1
+        ]
+       },
+       {
+        "degree": 2,
+        "inputs": [
+         0
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "control": {},
+   "control_irregular": {
+    "method": {
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    }
+   },
+   "control_independent": {
+    "method": {
+     "mode": "independent"
+    }
+   },
+   "discrete": {},
+   "discrete_independent": {
+    "method": {
+     "mode": "independent"
+    }
+   }
+  },
+  "grid": {
+   "preset": [
+    "multi_shared",
+    "multi_sr3",
+    "independent",
+    "irregular",
+    "irregular_fd1",
+    "tensor",
+    "control",
+    "control_irregular",
+    "control_independent",
+    "discrete",
+    "discrete_independent"
+   ],
+   "system.noise": [
+    0.0,
+    0.01
+   ]
+  },
+  "exclude": [
+   {
+    "system": "oscillator",
+    "preset": "tensor"
+   },
+   {
+    "system": "oscillator",
+    "preset": "control"
+   },
+   {
+    "system": "oscillator",
+    "preset": "control_irregular"
+   },
+   {
+    "system": "oscillator",
+    "preset": "control_independent"
+   },
+   {
+    "system": "oscillator",
+    "preset": "discrete"
+   },
+   {
+    "system": "oscillator",
+    "preset": "discrete_independent"
+   },
+   {
+    "system": "lorenz",
+    "preset": "tensor"
+   },
+   {
+    "system": "lorenz",
+    "preset": "control"
+   },
+   {
+    "system": "lorenz",
+    "preset": "control_irregular"
+   },
+   {
+    "system": "lorenz",
+    "preset": "control_independent"
+   },
+   {
+    "system": "lorenz",
+    "preset": "discrete"
+   },
+   {
+    "system": "lorenz",
+    "preset": "discrete_independent"
+   },
+   {
+    "system": "van_der_pol",
+    "preset": "multi_sr3"
+   },
+   {
+    "system": "van_der_pol",
+    "preset": "irregular_fd1"
+   },
+   {
+    "system": "van_der_pol",
+    "preset": "control"
+   },
+   {
+    "system": "van_der_pol",
+    "preset": "control_irregular"
+   },
+   {
+    "system": "van_der_pol",
+    "preset": "control_independent"
+   },
+   {
+    "system": "van_der_pol",
+    "preset": "discrete"
+   },
+   {
+    "system": "van_der_pol",
+    "preset": "discrete_independent"
+   },
+   {
+    "system": "duffing",
+    "preset": "multi_sr3"
+   },
+   {
+    "system": "duffing",
+    "preset": "irregular_fd1"
+   },
+   {
+    "system": "duffing",
+    "preset": "tensor"
+   },
+   {
+    "system": "duffing",
+    "preset": "control"
+   },
+   {
+    "system": "duffing",
+    "preset": "control_irregular"
+   },
+   {
+    "system": "duffing",
+    "preset": "control_independent"
+   },
+   {
+    "system": "duffing",
+    "preset": "discrete"
+   },
+   {
+    "system": "duffing",
+    "preset": "discrete_independent"
+   },
+   {
+    "system": "lotka_volterra",
+    "preset": "multi_sr3"
+   },
+   {
+    "system": "lotka_volterra",
+    "preset": "irregular_fd1"
+   },
+   {
+    "system": "lotka_volterra",
+    "preset": "control"
+   },
+   {
+    "system": "lotka_volterra",
+    "preset": "control_irregular"
+   },
+   {
+    "system": "lotka_volterra",
+    "preset": "control_independent"
+   },
+   {
+    "system": "lotka_volterra",
+    "preset": "discrete"
+   },
+   {
+    "system": "lotka_volterra",
+    "preset": "discrete_independent"
+   },
+   {
+    "system": "forced_oscillator",
+    "preset": "multi_shared"
+   },
+   {
+    "system": "forced_oscillator",
+    "preset": "multi_sr3"
+   },
+   {
+    "system": "forced_oscillator",
+    "preset": "independent"
+   },
+   {
+    "system": "forced_oscillator",
+    "preset": "irregular"
+   },
+   {
+    "system": "forced_oscillator",
+    "preset": "irregular_fd1"
+   },
+   {
+    "system": "forced_oscillator",
+    "preset": "tensor"
+   },
+   {
+    "system": "forced_oscillator",
+    "preset": "discrete"
+   },
+   {
+    "system": "forced_oscillator",
+    "preset": "discrete_independent"
+   },
+   {
+    "system": "henon",
+    "preset": "multi_shared"
+   },
+   {
+    "system": "henon",
+    "preset": "multi_sr3"
+   },
+   {
+    "system": "henon",
+    "preset": "independent"
+   },
+   {
+    "system": "henon",
+    "preset": "irregular"
+   },
+   {
+    "system": "henon",
+    "preset": "irregular_fd1"
+   },
+   {
+    "system": "henon",
+    "preset": "tensor"
+   },
+   {
+    "system": "henon",
+    "preset": "control"
+   },
+   {
+    "system": "henon",
+    "preset": "control_irregular"
+   },
+   {
+    "system": "henon",
+    "preset": "control_independent"
+   }
+  ]
+ },
+ "protocol_sha256": "29cfbf37906dbdab80cc5081231fecf8cd291d019255f91ac9d42f39e80060e6",
+ "adapter": "candidate",
+ "adapter_spec": {
+  "env": "sindy-dev",
+  "script": "sindy-bench/adapters/sindy_candidate.py",
+  "bench": true,
+  "description": "the production package src/sindy (NumPy/SciPy)"
+ },
+ "env": {
+  "env": "sindy-dev",
+  "python": "3.11.13",
+  "freeze_sha256": "26747457afa514f9"
+ },
+ "code": {
+  "commit": "4c2c6675532a9c4b25d5d6e5a97cf8d836938175",
+  "dirty": false,
+  "dirty_hash": null,
+  "branch": "work/m5"
+ },
+ "budget_id": "local-2026-12-v1",
+ "note": "M5 paired regression vs M4 candidate run c431 (current work/m5)",
+ "cases": [
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s11/r0/preset=multi_shared/system.noise=0.0",
+   "task_key": "ee70617ebd9e87bd"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s11/r0/preset=multi_shared/system.noise=0.01",
+   "task_key": "92b18c714e4d6664"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_sr3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "sr3",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 100,
+      "normalize_columns": false,
+      "regularizer": "L0",
+      "nu": 1.0
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s11/r0/preset=multi_sr3/system.noise=0.0",
+   "task_key": "6ba71cfed17a8b9f"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_sr3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "sr3",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 100,
+      "normalize_columns": false,
+      "regularizer": "L0",
+      "nu": 1.0
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s11/r0/preset=multi_sr3/system.noise=0.01",
+   "task_key": "2aa7a62680dc5073"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s11/r0/preset=independent/system.noise=0.0",
+   "task_key": "0e5fb6b9e89dacec"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s11/r0/preset=independent/system.noise=0.01",
+   "task_key": "a58b320944af41e2"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s11/r0/preset=irregular/system.noise=0.0",
+   "task_key": "f10c0d5769d83c0b"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s11/r0/preset=irregular/system.noise=0.01",
+   "task_key": "6567b4903e3502c6"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular_fd1",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 1
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s11/r0/preset=irregular_fd1/system.noise=0.0",
+   "task_key": "8b5a74af0abea667"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular_fd1",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 1
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s11/r0/preset=irregular_fd1/system.noise=0.01",
+   "task_key": "0682438ecac523a3"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s29/r0/preset=multi_shared/system.noise=0.0",
+   "task_key": "b678d175d7c283e6"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s29/r0/preset=multi_shared/system.noise=0.01",
+   "task_key": "fbc389b2a409d697"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_sr3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "sr3",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 100,
+      "normalize_columns": false,
+      "regularizer": "L0",
+      "nu": 1.0
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s29/r0/preset=multi_sr3/system.noise=0.0",
+   "task_key": "b5f68213bef759ec"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_sr3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "sr3",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 100,
+      "normalize_columns": false,
+      "regularizer": "L0",
+      "nu": 1.0
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s29/r0/preset=multi_sr3/system.noise=0.01",
+   "task_key": "e256d319f1a4593b"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s29/r0/preset=independent/system.noise=0.0",
+   "task_key": "94f3a6881719fc2c"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s29/r0/preset=independent/system.noise=0.01",
+   "task_key": "82164295f5052262"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s29/r0/preset=irregular/system.noise=0.0",
+   "task_key": "846823cabde62a7c"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s29/r0/preset=irregular/system.noise=0.01",
+   "task_key": "3ef2a5d4d4ccc5d1"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular_fd1",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 1
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s29/r0/preset=irregular_fd1/system.noise=0.0",
+   "task_key": "dda548993af45878"
+  },
+  {
+   "system": "oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular_fd1",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 1
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/discovery/s29/r0/preset=irregular_fd1/system.noise=0.01",
+   "task_key": "cf18b90eae80ba4d"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s11/r0/preset=multi_shared/system.noise=0.0",
+   "task_key": "13f50f6621b11beb"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s11/r0/preset=multi_shared/system.noise=0.01",
+   "task_key": "1edb7b3791e0247f"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_sr3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "sr3",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 100,
+      "normalize_columns": false,
+      "regularizer": "L0",
+      "nu": 1.0
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s11/r0/preset=multi_sr3/system.noise=0.0",
+   "task_key": "9140189e43567db4"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_sr3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "sr3",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 100,
+      "normalize_columns": false,
+      "regularizer": "L0",
+      "nu": 1.0
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s11/r0/preset=multi_sr3/system.noise=0.01",
+   "task_key": "a7711a37307ced10"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s11/r0/preset=independent/system.noise=0.0",
+   "task_key": "8e4a7ccd73e9e1c0"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s11/r0/preset=independent/system.noise=0.01",
+   "task_key": "2edf56973951a035"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s11/r0/preset=irregular/system.noise=0.0",
+   "task_key": "038ec6b357a389d0"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s11/r0/preset=irregular/system.noise=0.01",
+   "task_key": "338cff23c8676f96"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular_fd1",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 1
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s11/r0/preset=irregular_fd1/system.noise=0.0",
+   "task_key": "07704865ffd748f4"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular_fd1",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 1
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s11/r0/preset=irregular_fd1/system.noise=0.01",
+   "task_key": "c0208b48bb8c86a7"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=multi_shared/system.noise=0.0",
+   "task_key": "06c914dcde8ade74"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=multi_shared/system.noise=0.01",
+   "task_key": "4d27c17612745a1a"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_sr3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "sr3",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 100,
+      "normalize_columns": false,
+      "regularizer": "L0",
+      "nu": 1.0
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=multi_sr3/system.noise=0.0",
+   "task_key": "fe6d32d4d9502ca0"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_sr3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "sr3",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 100,
+      "normalize_columns": false,
+      "regularizer": "L0",
+      "nu": 1.0
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=multi_sr3/system.noise=0.01",
+   "task_key": "a032fcfa7c89b039"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=independent/system.noise=0.0",
+   "task_key": "2e8b66bb8f16556b"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=independent/system.noise=0.01",
+   "task_key": "01641a89a1625c39"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=irregular/system.noise=0.0",
+   "task_key": "920a029252479194"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=irregular/system.noise=0.01",
+   "task_key": "8970bb54cdf7dd37"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular_fd1",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 1
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=irregular_fd1/system.noise=0.0",
+   "task_key": "ef4b14bd8859fd99"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular_fd1",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 1
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=irregular_fd1/system.noise=0.01",
+   "task_key": "dbe5979fa030aebe"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s11/r0/preset=multi_shared/system.noise=0.0",
+   "task_key": "16103557697bc7c4"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s11/r0/preset=multi_shared/system.noise=0.01",
+   "task_key": "d6065a152e91fca4"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s11/r0/preset=independent/system.noise=0.0",
+   "task_key": "7a0df45bb5507cdc"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s11/r0/preset=independent/system.noise=0.01",
+   "task_key": "1d0d43337a9fe3e8"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s11/r0/preset=irregular/system.noise=0.0",
+   "task_key": "c20981f664fda7ca"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s11/r0/preset=irregular/system.noise=0.01",
+   "task_key": "311fb50e372d8fef"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "tensor",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial+tensor",
+      "degree": 1,
+      "factors": [
+       {
+        "degree": 1,
+        "inputs": [
+         1
+        ]
+       },
+       {
+        "degree": 2,
+        "inputs": [
+         0
+        ]
+       }
+      ]
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s11/r0/preset=tensor/system.noise=0.0",
+   "task_key": "7c248079c3cd9888"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "tensor",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial+tensor",
+      "degree": 1,
+      "factors": [
+       {
+        "degree": 1,
+        "inputs": [
+         1
+        ]
+       },
+       {
+        "degree": 2,
+        "inputs": [
+         0
+        ]
+       }
+      ]
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s11/r0/preset=tensor/system.noise=0.01",
+   "task_key": "486e9f91e334557e"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s29/r0/preset=multi_shared/system.noise=0.0",
+   "task_key": "1320303ce5979278"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s29/r0/preset=multi_shared/system.noise=0.01",
+   "task_key": "aa9b1b85ef5aac37"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s29/r0/preset=independent/system.noise=0.0",
+   "task_key": "1d64c0f8150589a5"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s29/r0/preset=independent/system.noise=0.01",
+   "task_key": "a7d181e29da75ab1"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s29/r0/preset=irregular/system.noise=0.0",
+   "task_key": "ab3add51d75592e2"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s29/r0/preset=irregular/system.noise=0.01",
+   "task_key": "f22f4f795b68a4e4"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "tensor",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial+tensor",
+      "degree": 1,
+      "factors": [
+       {
+        "degree": 1,
+        "inputs": [
+         1
+        ]
+       },
+       {
+        "degree": 2,
+        "inputs": [
+         0
+        ]
+       }
+      ]
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s29/r0/preset=tensor/system.noise=0.0",
+   "task_key": "d35199db1846c5eb"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "tensor",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial+tensor",
+      "degree": 1,
+      "factors": [
+       {
+        "degree": 1,
+        "inputs": [
+         1
+        ]
+       },
+       {
+        "degree": 2,
+        "inputs": [
+         0
+        ]
+       }
+      ]
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/discovery/s29/r0/preset=tensor/system.noise=0.01",
+   "task_key": "380878e9426618b4"
+  },
+  {
+   "system": "duffing",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "duffing/discovery/s11/r0/preset=multi_shared/system.noise=0.0",
+   "task_key": "1801394a81fba4bc"
+  },
+  {
+   "system": "duffing",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "duffing/discovery/s11/r0/preset=multi_shared/system.noise=0.01",
+   "task_key": "971efa5237314699"
+  },
+  {
+   "system": "duffing",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "duffing/discovery/s11/r0/preset=independent/system.noise=0.0",
+   "task_key": "4a955046669be92e"
+  },
+  {
+   "system": "duffing",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "duffing/discovery/s11/r0/preset=independent/system.noise=0.01",
+   "task_key": "b7e1e5ffdd757642"
+  },
+  {
+   "system": "duffing",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "duffing/discovery/s11/r0/preset=irregular/system.noise=0.0",
+   "task_key": "b05f10cdd71069db"
+  },
+  {
+   "system": "duffing",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "duffing/discovery/s11/r0/preset=irregular/system.noise=0.01",
+   "task_key": "f18d11a363094d13"
+  },
+  {
+   "system": "duffing",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "duffing/discovery/s29/r0/preset=multi_shared/system.noise=0.0",
+   "task_key": "625d10c292e21f77"
+  },
+  {
+   "system": "duffing",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "duffing/discovery/s29/r0/preset=multi_shared/system.noise=0.01",
+   "task_key": "47eae6252721ba5e"
+  },
+  {
+   "system": "duffing",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "duffing/discovery/s29/r0/preset=independent/system.noise=0.0",
+   "task_key": "10d0ecfaeaaed32b"
+  },
+  {
+   "system": "duffing",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "duffing/discovery/s29/r0/preset=independent/system.noise=0.01",
+   "task_key": "0c92d43a6bf2c076"
+  },
+  {
+   "system": "duffing",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "duffing/discovery/s29/r0/preset=irregular/system.noise=0.0",
+   "task_key": "66ad5ef1eb526edb"
+  },
+  {
+   "system": "duffing",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 3
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "duffing/discovery/s29/r0/preset=irregular/system.noise=0.01",
+   "task_key": "97599e6443c5d489"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s11/r0/preset=multi_shared/system.noise=0.0",
+   "task_key": "fb166607e67e7c78"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s11/r0/preset=multi_shared/system.noise=0.01",
+   "task_key": "ddb244a99c3bd337"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s11/r0/preset=independent/system.noise=0.0",
+   "task_key": "ab64a6c6e6f09f50"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s11/r0/preset=independent/system.noise=0.01",
+   "task_key": "adf7593bb702871e"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s11/r0/preset=irregular/system.noise=0.0",
+   "task_key": "bc5c8d8bdd1fa579"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s11/r0/preset=irregular/system.noise=0.01",
+   "task_key": "e1cc31619a919d25"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "tensor",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial+tensor",
+      "degree": 1,
+      "factors": [
+       {
+        "degree": 1,
+        "inputs": [
+         1
+        ]
+       },
+       {
+        "degree": 2,
+        "inputs": [
+         0
+        ]
+       }
+      ]
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s11/r0/preset=tensor/system.noise=0.0",
+   "task_key": "b10df1d568590752"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "tensor",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial+tensor",
+      "degree": 1,
+      "factors": [
+       {
+        "degree": 1,
+        "inputs": [
+         1
+        ]
+       },
+       {
+        "degree": 2,
+        "inputs": [
+         0
+        ]
+       }
+      ]
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s11/r0/preset=tensor/system.noise=0.01",
+   "task_key": "14658c9d914df946"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s29/r0/preset=multi_shared/system.noise=0.0",
+   "task_key": "f7e6b3174772ff4f"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "multi_shared",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_train": 4,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s29/r0/preset=multi_shared/system.noise=0.01",
+   "task_key": "13d427e432febf9b"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s29/r0/preset=independent/system.noise=0.0",
+   "task_key": "9fb3f5a807a5344c"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "independent",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s29/r0/preset=independent/system.noise=0.01",
+   "task_key": "d93d7542156f971d"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s29/r0/preset=irregular/system.noise=0.0",
+   "task_key": "dbc5dfd5347ed617"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "irregular",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s29/r0/preset=irregular/system.noise=0.01",
+   "task_key": "a8434a45c95ac732"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "tensor",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial+tensor",
+      "degree": 1,
+      "factors": [
+       {
+        "degree": 1,
+        "inputs": [
+         1
+        ]
+       },
+       {
+        "degree": 2,
+        "inputs": [
+         0
+        ]
+       }
+      ]
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s29/r0/preset=tensor/system.noise=0.0",
+   "task_key": "61facdc43183c114"
+  },
+  {
+   "system": "lotka_volterra",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "tensor",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial+tensor",
+      "degree": 1,
+      "factors": [
+       {
+        "degree": 1,
+        "inputs": [
+         1
+        ]
+       },
+       {
+        "degree": 2,
+        "inputs": [
+         0
+        ]
+       }
+      ]
+     }
+    },
+    "system": {
+     "n_train": 2,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lotka_volterra/discovery/s29/r0/preset=tensor/system.noise=0.01",
+   "task_key": "c971f1078513532f"
+  },
+  {
+   "system": "forced_oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "control",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "forced_oscillator/discovery/s11/r0/preset=control/system.noise=0.0",
+   "task_key": "ce7c203d7d3a6bcb"
+  },
+  {
+   "system": "forced_oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "control",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "forced_oscillator/discovery/s11/r0/preset=control/system.noise=0.01",
+   "task_key": "99cccddf4fde519d"
+  },
+  {
+   "system": "forced_oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "control_irregular",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "forced_oscillator/discovery/s11/r0/preset=control_irregular/system.noise=0.0",
+   "task_key": "75bcd2fee0df28c1"
+  },
+  {
+   "system": "forced_oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "control_irregular",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "forced_oscillator/discovery/s11/r0/preset=control_irregular/system.noise=0.01",
+   "task_key": "7d2f5bfa454fd211"
+  },
+  {
+   "system": "forced_oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "control_independent",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "forced_oscillator/discovery/s11/r0/preset=control_independent/system.noise=0.0",
+   "task_key": "e4386e8b10c6104e"
+  },
+  {
+   "system": "forced_oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "control_independent",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "forced_oscillator/discovery/s11/r0/preset=control_independent/system.noise=0.01",
+   "task_key": "6023d5d64a1059e2"
+  },
+  {
+   "system": "forced_oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "control",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "forced_oscillator/discovery/s29/r0/preset=control/system.noise=0.0",
+   "task_key": "3d7f42115a9fbc1d"
+  },
+  {
+   "system": "forced_oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "control",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "forced_oscillator/discovery/s29/r0/preset=control/system.noise=0.01",
+   "task_key": "41f7b5da4d118fc8"
+  },
+  {
+   "system": "forced_oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "control_irregular",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "forced_oscillator/discovery/s29/r0/preset=control_irregular/system.noise=0.0",
+   "task_key": "722d9c5fdbb7aa8a"
+  },
+  {
+   "system": "forced_oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "control_irregular",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "sampling": {
+      "type": "irregular_subsample",
+      "keep": 0.6
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "forced_oscillator/discovery/s29/r0/preset=control_irregular/system.noise=0.01",
+   "task_key": "6b1f1d1cb5ad2f94"
+  },
+  {
+   "system": "forced_oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "control_independent",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "forced_oscillator/discovery/s29/r0/preset=control_independent/system.noise=0.0",
+   "task_key": "fe485c493e7b4391"
+  },
+  {
+   "system": "forced_oscillator",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "control_independent",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "forced_oscillator/discovery/s29/r0/preset=control_independent/system.noise=0.01",
+   "task_key": "db099f9499ef80cb"
+  },
+  {
+   "system": "henon",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "discrete",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_steps": 40,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "henon/discovery/s11/r0/preset=discrete/system.noise=0.0",
+   "task_key": "74662b6ade96f22c"
+  },
+  {
+   "system": "henon",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "discrete",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_steps": 40,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "henon/discovery/s11/r0/preset=discrete/system.noise=0.01",
+   "task_key": "57ef91df218b2c82"
+  },
+  {
+   "system": "henon",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "discrete_independent",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_steps": 40,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "henon/discovery/s11/r0/preset=discrete_independent/system.noise=0.0",
+   "task_key": "950e1702454ab304"
+  },
+  {
+   "system": "henon",
+   "task": "discovery",
+   "mode": null,
+   "seed": 11,
+   "replicate": 0,
+   "grid": {
+    "preset": "discrete_independent",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_steps": 40,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "henon/discovery/s11/r0/preset=discrete_independent/system.noise=0.01",
+   "task_key": "631f64c1edb8e93f"
+  },
+  {
+   "system": "henon",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "discrete",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_steps": 40,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "henon/discovery/s29/r0/preset=discrete/system.noise=0.0",
+   "task_key": "a04f2a3cbff509ed"
+  },
+  {
+   "system": "henon",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "discrete",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     }
+    },
+    "system": {
+     "n_steps": 40,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "henon/discovery/s29/r0/preset=discrete/system.noise=0.01",
+   "task_key": "34a32c933e18445e"
+  },
+  {
+   "system": "henon",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "discrete_independent",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_steps": 40,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "henon/discovery/s29/r0/preset=discrete_independent/system.noise=0.0",
+   "task_key": "3462b56ca6b8afed"
+  },
+  {
+   "system": "henon",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "discrete_independent",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3
+    },
+    "method": {
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "normalize_columns": false
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "mode": "independent"
+    },
+    "system": {
+     "n_steps": 40,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "henon/discovery/s29/r0/preset=discrete_independent/system.noise=0.01",
+   "task_key": "d126f5f0345cccf0"
+  }
+ ]
+}
