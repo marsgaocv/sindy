@@ -1,0 +1,262 @@
+protocol_id: m5c-variants-v2
+description: 'Rerun of m5c-variants-v1 after the preregistered failure handling (Addendum A of research/m5/M5C_PROTOCOL.md: Schur-complement guard fix); identical cases, methods and criteria. M5c differential comparison of the selected SINDy variants (preregistration
+  research/m5/M5C_PROTOCOL.md): equality-constrained SR3 (both constraint orders; PySINDy
+  sparse iterate and native constrained output), weighted SR3 (l0, l1, l2), STLSQ sparse_ind
+  (alpha 0 / 0.05, with and without unbiasing), ensembles (bagging with and without
+  replacement, library ensemble, multi-trajectory bagging; distributional comparison) and the
+  parameterized library (SINDy-CP on a Hopf family). Candidate (src/sindy) vs pinned PySINDy
+  2.1.0 on matched data, libraries, thresholds, differentiation and integrator; float64.
+  Parity is reported separately from accuracy; differences are labelled implementation (1),
+  numerical method (2) or algorithm / convention (3) as preregistered.'
+purpose: differential
+suite: standard
+dtype: float64
+splits: by_trajectory (train/valid/test from disjoint IC seeds; test split into disjoint
+  derivative-query and forecast sets)
+selection: default
+hardware: cpu
+threads: 1
+allow_paid_jobs: false
+sandbox: true
+frozen: true
+timeout_s: 1800
+statistical_unit: dataset-seed (paired across adapters)
+scoring_version: score-v1
+failure_handling: record every case; failed/timeout are final; reference failures are
+  recorded as reference outcomes, not retried
+allowed_adapters:
+- reference
+- candidate
+systems:
+- lorenz
+- hopf_mu
+tasks:
+- discovery
+seeds:
+- 29
+- 37
+- 41
+max_concurrent_jobs: 8
+params:
+  timing:
+    warmups: 1
+    repeats: 3
+    memory: true
+  method:
+    variant: true
+    differentiation:
+      type: finite_difference
+      order: 2
+    library:
+      type: polynomial
+      degree: 2
+    simulate:
+      method: LSODA
+      rtol: 1.0e-10
+      atol: 1.0e-10
+case_params:
+  hopf_mu:
+    method:
+      library:
+        type: parameterized
+        feature:
+          degree: 3
+        parameter:
+          degree: 1
+presets:
+  csr3_raw:
+    method:
+      optimizer: &csr3
+        type: constrained_sr3
+        threshold: 0.005
+        regularizer: L0
+        nu: 1.0
+        max_iter: 200
+        tol: 1.0e-05
+        order: target
+        project_output: false
+        constraints:
+        - coef:
+          - [0, [1, 0, 0], 1.0]
+          - [0, [0, 1, 0], 1.0]
+          rhs: 0.0
+        - coef:
+          - [1, [1, 0, 1], 1.0]
+          - [2, [1, 1, 0], 1.0]
+          rhs: 0.0
+  csr3_raw_feature:
+    method:
+      optimizer:
+        <<: *csr3
+        order: feature
+  csr3_projected:
+    method:
+      optimizer:
+        <<: *csr3
+        project_output: true
+  csr3_pin_raw:
+    method:
+      optimizer: &pin
+        <<: *csr3
+        constraints:
+        - coef:
+          - [1, [1, 0, 1], 1.0]
+          - [2, [1, 1, 0], 1.0]
+          rhs: 0.0
+        - coef:
+          - [2, [0, 0, 0], 1.0]
+          rhs: 0.05
+  csr3_pin_projected:
+    method:
+      optimizer:
+        <<: *pin
+        project_output: true
+  wsr3_l0:
+    method:
+      optimizer:
+        type: sr3
+        regularizer: weighted_l0
+        threshold: 0.005
+        nu: 1.0
+        max_iter: 200
+        weights:
+          rule: degree
+          scale: 1.0
+  wsr3_l1:
+    method:
+      optimizer:
+        type: sr3
+        regularizer: weighted_l1
+        threshold: 0.05
+        nu: 1.0
+        max_iter: 200
+        weights:
+          rule: degree
+          scale: 1.0
+  wsr3_l2:
+    method:
+      optimizer:
+        type: sr3
+        regularizer: weighted_l2
+        threshold: 0.01
+        nu: 1.0
+        max_iter: 200
+        weights:
+          rule: degree
+          scale: 1.0
+  sparse_a0:
+    method:
+      optimizer: &sparse
+        type: stlsq
+        threshold: 0.1
+        alpha: 0.0
+        max_iter: 20
+        unbias: false
+        sparse_ind:
+          rule: degree_ge
+          value: 2
+  sparse_ridge:
+    method:
+      optimizer:
+        <<: *sparse
+        alpha: 0.05
+  sparse_ridge_unbias:
+    method:
+      optimizer:
+        <<: *sparse
+        alpha: 0.05
+        unbias: true
+  ens_bag:
+    method:
+      optimizer: &ens
+        type: ensemble
+        seed: 20261228
+        n_models: 100
+        bagging: true
+        library_ensemble: false
+        replace: true
+        aggregator: median
+        base:
+          type: stlsq
+          threshold: 0.1
+          alpha: 0.05
+          max_iter: 20
+  ens_bag_norep_mean:
+    method:
+      optimizer:
+        <<: *ens
+        replace: false
+        aggregator: mean
+  ens_lib:
+    method:
+      optimizer:
+        <<: *ens
+        bagging: false
+        library_ensemble: true
+        n_candidates_to_drop: 1
+  ens_bag_multi:
+    system:
+      n_train: 3
+    method:
+      optimizer: *ens
+  param_lib:
+    method:
+      optimizer:
+        type: stlsq
+        threshold: 0.05
+        alpha: 0.05
+        max_iter: 20
+grid:
+  preset:
+  - csr3_raw
+  - csr3_raw_feature
+  - csr3_projected
+  - csr3_pin_raw
+  - csr3_pin_projected
+  - wsr3_l0
+  - wsr3_l1
+  - wsr3_l2
+  - sparse_a0
+  - sparse_ridge
+  - sparse_ridge_unbias
+  - ens_bag
+  - ens_bag_norep_mean
+  - ens_lib
+  - ens_bag_multi
+  - param_lib
+  system.noise:
+  - 0.0
+  - 0.01
+exclude:
+- system: lorenz
+  preset: param_lib
+- system: hopf_mu
+  preset: csr3_raw
+- system: hopf_mu
+  preset: csr3_raw_feature
+- system: hopf_mu
+  preset: csr3_projected
+- system: hopf_mu
+  preset: csr3_pin_raw
+- system: hopf_mu
+  preset: csr3_pin_projected
+- system: hopf_mu
+  preset: wsr3_l0
+- system: hopf_mu
+  preset: wsr3_l1
+- system: hopf_mu
+  preset: wsr3_l2
+- system: hopf_mu
+  preset: sparse_a0
+- system: hopf_mu
+  preset: sparse_ridge
+- system: hopf_mu
+  preset: sparse_ridge_unbias
+- system: hopf_mu
+  preset: ens_bag
+- system: hopf_mu
+  preset: ens_bag_norep_mean
+- system: hopf_mu
+  preset: ens_lib
+- system: hopf_mu
+  preset: ens_bag_multi

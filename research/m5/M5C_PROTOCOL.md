@@ -124,3 +124,29 @@ reference bug, convention mismatch, numerical ambiguity, unresolved) before any 
 gets a regression test and the affected cells are rerun under a new protocol id.
 Outputs: `results/reports/m5c_variants.md` and `.json`; the run artifacts (`output.npz`) stay
 local (git-ignored), with their sha256 in `results/reports/m5c_artifact_sha256.txt`.
+
+## Addendum A (written after the v1 runs, before any v2 run)
+
+**v1 outcome.** `R20261227-181546-m5c-variants-v1-candidate-9727`: 95/96 completed, 1 failed
+(lorenz seed 37, csr3_projected, 0 % noise: `FloatingPointError`, Schur-complement eigenvalues
+3.28e-10 and 0.0347). `R20261227-181842-m5c-variants-v1-reference-7fab`: 94/96 completed, 2 failed
+(sparse_ridge_unbias seed 37, both noise levels: `IndexError`, the expected OP-B-5 failure,
+C4). Both v1 runs are kept and reported.
+
+**Classification (before the fix).** Candidate bug. With orthonormal constraint rows the
+Schur complement S = A(H⁻¹⊗I)Aᵀ has eigenvalues in [1/(s_max² + 1/ν), ν]; here the bound is
+3.24e-10, so the computed 3.28e-10 is correct and S is no worse conditioned than the SR3 step
+itself. The fixed guard λmin > 1e-8·λmax was inconsistent with that bound (Lorenz quadratic
+features give ν·s_max² ≈ 3e9). Minimal reproducer: the case's `fit.npz`; regression test
+`test_wide_curvature_range_is_not_reported_singular` (fails on 38889cd7, passes on the fix).
+
+**Fix.** λmin(S) is certified against floor/2, floor = 1/(s_max² + 1/ν) (commit "M5c fix:
+certify the constraint Schur complement …"). It changes only when an error is raised, so
+every case that passed the v1 guard has unchanged arithmetic.
+
+**Rerun.** `experiments/m5c-variants-v2.yaml` is v1 with a new id: same cases, methods and
+criteria (§5 unchanged), both adapters. Added checks, stated now: (A1) the 95 candidate cases
+completed in v1 give bitwise identical coefficients (and coef_list) in v2; (A2) the reference
+is deterministic: its v2 coefficients (and coef_list, seeded global RNG) equal v1's bitwise
+for all cases completed in both. The report is generated from the v2 pair; v1 results are
+listed alongside.
