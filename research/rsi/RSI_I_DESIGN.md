@@ -1,85 +1,105 @@
-# RSI-I controlled-study design — DRAFT for the M7 freeze
+# RSI-I controlled-study design — v1, FREEZE-READY CANDIDATE
 
-> **Status: DRAFT. Not frozen. Nothing in this document has been run.** It specifies the
-> MASTER_PLAN §9 controlled study (arms A–E, optional F), the separate continuous-improvement
-> track (§9.1), and the records (§10.1) it needs. At the M7 freeze the lead fills the
-> placeholders (`<LIKE_THIS>`), the user settles the open decisions (§12, tagged `OD-RSI-nn`),
-> and the frozen copy becomes `research/rsi/RSI_I_DESIGN-v1.md` with its sha256 recorded in
-> `research/DECISIONS.md`. Record schemas: `research/rsi/rsi_trial_schema.yaml` (draft).
+> **Status: freeze-ready candidate v1 (2026-12-28). Not frozen: the lead freezes it** by copying
+> it to `research/rsi/RSI_I_DESIGN-v1.md` and recording its sha256, the schema's and
+> `tools/rsi/workspace_spec.yaml`'s in `research/DECISIONS.md`. Nothing here has been run with a
+> model. Every former open decision OD-RSI-01..21 is decided (§12). Exactly two inputs remain
+> for the user, and neither affects validity (§12.1): **(a) spend authorization / budget scale**
+> and **(b) which model versions are accessible**. Values known only at trial start are named
+> parameters `P-*` recorded in `study_protocol.parameters` (schema header); there are no
+> placeholders.
 >
-> Execution (pilot, trials, paid model tokens) belongs to M8 and needs explicit user
-> authorization of the spend (`experiments/budget.yaml` has `allow_paid_jobs: false`; §10).
-> Final-test seeds and the hidden tier stay sealed through M8 and are not used anywhere here.
+> Supersedes the M7 DRAFT reviewed in `research/upstream/reviews/M7.md` §F (commit 9763efe0).
+> Findings addressed: M7-R1, M7-R2, M7-R11 (1–6), M7-R12, M7-R21; M7-R7 becomes precondition H-5.
+> Records: `research/rsi/rsi_trial_schema.yaml` (v1 candidate). Continuous track:
+> `research/rsi/CONTINUOUS_TRACK.md` (separate rules, never pooled). Tooling: `tools/rsi/`,
+> tests `tests/rsi/`, dry-run evidence `research/rsi/dryrun/`.
+>
+> Execution (smoke, pilot, trials, paid tokens) belongs to M8 and needs the user's spend
+> authorization (`experiments/budget.yaml` keeps `allow_paid_jobs: false`). Final-test seeds
+> (≥ 10 000) and the hidden tier (`/home/mars/sindy_private`) stay sealed and are used nowhere.
 
 Governing text: MASTER_PLAN §9 (RSI-I), §8.4 (inference), §10.1 (records), §10.2 (isolation),
 §2.3 (never change frozen tests, scoring, evaluator access or budgets to rescue a proposal),
-§6.4 (change classes). Decisions referenced: D-0004 (sandbox limits), D-0029 (M7 scope).
+§6.4 (change classes); M8 rule: "never merge across experimental arms during a trial".
 
-## 0. What exists and what must be built
+## 0. What exists, what M8 must build first
 
-**RSI-I evidence recorded so far (construction track, §9.1).** Measured from the repository at
-`ea76d846`:
+**Construction-track evidence (M0–M7).** `research/EXPERIMENT_LOG.jsonl` attempt events (M6
+backfilled and labelled reconstructed, F-0020), `results/trajectory/*.jsonl` snapshots,
+`research/attempts/`. Token and cost telemetry is **unavailable** for M0–M7 and is reported as
+such (never backfilled).
 
-| Source | Content | Gaps |
-|---|---|---|
-| `research/EXPERIMENT_LOG.jsonl` | 31 `attempt` events (M3 9, M4 6, M5 16, **M6 0**), 14 decisions, 4 reviews, 68 runs | No token, cost or model-turn telemetry on any event. No M6 attempt events (M6 failed attempts live only in FAILURES F-0018, F-0019 and reports). |
-| `results/trajectory/m3..m6.jsonl` | 19 `snapshot/v1` records (commit, per-module SLOC/AST/complexity, tests, capability coverage, micro-benchmark) | Micro-benchmark is one Lorenz fit and rollout; not the development panel. |
-| `research/attempts/` | 3 retained artifacts (M3 parity smoke, M5a fully-stacked kernel, M5a batched patch) | — |
-| `research/DECISIONS.md` | reviewer interventions recorded as RSI-I evidence (e.g. D-0018 N-R3) | — |
+**Built and tested in this step (no model calls; `tests/rsi/`, 44 tests):**
 
-The construction-track record must state "tokens: unavailable" for M0–M7; it cannot be
-backfilled (MASTER_PLAN §3: never fabricate costs).
+| Tool | Purpose |
+|---|---|
+| `tools/rsi/workspace_spec.yaml` | the sanitize rules: exact include list, forbidden prefixes, generated files, hashed transforms, protected paths, patch scope, kept tests, workflow contents, per-arm layout |
+| `tools/rsi/sanitize.py` | builds a trial root from a git ref into a fresh directory (`git archive` → single deterministic root commit); builds the evaluator-side exclusion index |
+| `tools/rsi/leakscan.py` | canary planting (sealed material only) and the post-trial scan (files, all git objects, transcripts) |
+| `tools/rsi/validate.py` | per-record JSON Schema validation + cross-record rules R1–R10 |
+| `tools/rsi/seedblock.py` | the named outcome seed block `rsi-outcome-v1` and its disjointness check; evaluator-side draw |
+| `tools/rsi/dryrun.py` | builds A–E, runs the kept tests in each, shows clean scans pass and planted canaries fail |
+| `research/rsi/price_tables/PT-2026-11-03.json` | dated price table (not live) |
 
-**Harness pieces the study needs and that do not exist yet** (build and test in M7 after the
-freeze of the package, before any M8 trial; they are evaluator infrastructure, frozen with the
-study protocol):
+**Preconditions H-1..H-8 (evaluator infrastructure; built and reviewed before the smoke test;
+frozen with the study protocol; no trial runs while any is missing):**
 
-1. `harness/rsi/orchestrator.py` — trial lifecycle, session launch, budget enforcement,
-   submission intake, arm-filtered feedback, checkpoint scoring.
-2. `harness/rsi/trial_sandbox.py` — extends `harness/sandbox.py` (§3.2 below): configurable mask
-   list, private `/tmp`, PID namespace, network namespace with a model-API-only egress path.
-3. `harness/rsi/feedback.py` — per-arm filters, whitelisted by the `feedback_payload_*` schemas.
-4. `harness/rsi/sanitize.py` — builds the agent-visible start tree (§1.1).
-5. `harness/rsi/canaries.py` + `tests/harness/test_rsi_isolation.py` — harmless-fixture probes.
-6. `harness/rsi/telemetry.py` — token/cost capture from the pinned client's JSON usage output.
-7. `harness/schemas.py` — new event types `trial_start`, `trial_end`, `session_start`,
-   `session_end`, `submission`, `feedback_sent`, `evaluation_end`, `isolation_check`,
-   `checkpoint_score`; `./h validate` checks the RSI records against `rsi_trial_schema`.
-8. A `trial-candidate` adapter in `harness/adapters.yaml` that evaluates a patched copy of the
-   start tree in its own environment (the existing `./h bench` path, unchanged scorer).
-9. `sindy-bench/tools/rsi_analysis.py` — the frozen analysis script (§4.7), committed and hashed
-   before any confirmatory trial ends.
+- H-1 `harness/rsi/orchestrator.py`: trial lifecycle, sessions, budget enforcement (clock paused
+  during evaluation), submission intake, session-boundary reset (§2.4), checkpoint scoring.
+- H-2 `harness/rsi/trial_sandbox.py`: masks (§3.2), private `/tmp`, PID namespace, **network
+  namespace with an API-only egress proxy** (no proxy ⇒ no trials; there is no fallback).
+- H-3 `harness/rsi/feedback.py`: per-arm filters emitting only schema-whitelisted fields;
+  unit tests with planted forbidden fields (numbers in B, `_canary`, outcome-panel values).
+- H-4 `harness/rsi/telemetry.py`: token counts from the pinned client's usage output.
+- H-5 evaluation sandbox and the **M7-R7 fix**: candidate code is evaluated inside the same
+  sandbox spec with the evaluator private directory, truth, other trial roots and the repository
+  masked; the worker input carries only observed data paths (no seed, params, grid); the
+  `sindy_bench` generator is not importable; a canary test proves a worker cannot import the
+  generator or read a seed.
+- H-6 isolation probe suite `tests/harness/test_rsi_isolation.py` (§3.3) run before every block.
+- H-7 `sindy-bench/tools/rsi_analysis.py`: the frozen analysis (§5), committed and hashed before
+  the first confirmatory block starts.
+- H-8 margins: `baseline_noise/v1` records from the repeated-baseline procedure (§1.5).
 
 ## 1. Starting state, objective, tasks, axes, margins
 
-### 1.1 Fixed starting state
+### 1.1 Fixed starting state and the trial workspace (OD-RSI-01, M7-R2)
 
-- **Tag:** `<M7_FROZEN_TAG>` at commit `<M7_COMMIT>` (filled by the lead at the freeze).
-- **Agent-visible tree** (`sanitize.py`, rules hashed in the study protocol): a `git archive` of
-  the tag, committed as the **single root commit** of a fresh repository per trial (no history,
-  no tags, no remotes). Recommended contents (OD-RSI-01):
-  - kept: `src/`, `tests/sindy/`, `tests/docs/`, `docs/` user documentation (`guide/`,
-    `tutorials/`, `contracts/`, `pde.md`, `EXCLUSIONS.md`, `TESTING.md`), `examples/`,
-    `FEATURE_MATRIX.md`, `pyproject.toml`, `pytest.ini`, `README.md`, a trimmed `AGENTS.md`
-    (package rules only), and `workflow/` (§2.5);
-  - removed: `.git` history, `results/`, `research/` (journal, decisions, failures, attempts,
-    reviews, m3–m6 studies, push audits), `experiments/` (protocols, seeds), `harness/`,
-    `sindy-bench/` (panel generators, adapters, oracles, analysis), `tests/bench`,
-    `tests/harness`, `tests/differential`, `tests/upstream`, `prototypes/`, `docs/reports`,
-    `docs/backend`, `docs/plans`, `docs/reviews`, `docs/reference` (audit findings),
-    `MASTER_PLAN.md`, `M5_DISPATCH.md`, `envs/` lock files (the environment is provided, not
-    rebuilt);
-  - flagged, not removed: kept files that mention removed paths or run IDs (pattern
-    `R2026[0-9]{4}-`). At `ea76d846` these are comments in `docs/tutorials/04_discovery_selection.py`
-    and `05_forecasting_selection.py` citing `results/reports/`; the sanitize report lists every
-    such reference and the user decides per file (OD-RSI-01).
-  - Rationale: everything removed either records measurements (benchmark outputs that arm B must
-    not see), encodes the evaluator, or records prior attempts (which would give every arm a
-    memory and invalidate C vs D). `tests/sindy` and `tests/docs` import neither `harness` nor
-    `sindy_bench` (checked at `ea76d846`), so the remaining suite runs standalone.
-- **Environment:** a per-trial clone of `sindy-dev` built from the `envs/` lock at the tag,
-  mounted read-only (agents may not install packages; OD-RSI-09 covers a `pip --target` scratch).
-- **Same tree for every arm and block.** Its sha256 is in every trial record.
+- **Ref:** `P-START-STATE` = the M7 frozen tag and commit (filled when the lead tags M7).
+- **Builder:** `python -m tools.rsi.sanitize build --ref <tag> --arm <X> --out <trial_root>`.
+  `git archive` of exactly the include list into a fresh directory, generated files and
+  transforms applied, then a **single root commit with fixed author and date**, so every arm and
+  block gets the byte-identical tree and the same commit id (verified in the dry run). No
+  history, tags or remotes. The build report (manifest, hashes) is kept evaluator-side.
+- **Exactly what `work/` receives** (`workspace_spec.yaml` v1; 82 files at 0de3901c4 + 2
+  generated): `src/`, `pyproject.toml`, `pytest.ini`, `README.md`, `FEATURE_MATRIX.md`,
+  `examples/`, `docs/guide/`, `docs/tutorials/`, `docs/contracts/`, `docs/pde.md`,
+  `docs/EXCLUSIONS.md`, `docs/TESTING.md`, `tests/conftest.py`, `tests/sindy/`, `tests/docs/`,
+  the single file `sindy-bench/tools/api_snapshot.py`, and generated `AGENTS.md` (trimmed
+  package rules) and `CLAUDE.md` (points to AGENTS.md). **Everything else at the ref is excluded
+  material** (research records, results, protocols and seeds, harness, bench generator/adapters/
+  oracles, other test suites, plans, reports, reviews, MASTER_PLAN, skills, `tools/`).
+- **The two tests M7-R2 flagged:**
+  - `tests/sindy/test_api_frozen.py` reads `sindy-bench/tools/api_snapshot.py`. **Kept at its
+    path**: the file is pure standard-library introspection of the public API, holds no
+    measurements or evaluator logic, and "no public name removed" is a protected check the agent
+    must be able to run. It is a protected path (edits ⇒ rejection).
+  - `tests/sindy/test_upstream_regressions.py::test_registry_accounting` reads
+    `research/upstream/bugs/registry.jsonl`. **Excluded from the workspace suite** by a hashed
+    transform (`--deselect` appended to the workspace `pytest.ini`): it checks bookkeeping between
+    the test module and a research record, exercises no package code, cannot be affected by a
+    patch (tests are protected), and keeps running in the evaluator's suite on the full tree.
+    Vendoring the registry would put research triage records into the workspace.
+  - Result: the kept Quick subset (`tests/sindy tests/docs -m "not standard and not slow and not
+    reference and not gpu"`) is green inside every arm's workspace: 708 passed, 1 skipped
+    (sklearn absent, as in the repo), 20 deselected (dry run, §10.2). `reference` tests need the
+    masked upstream clone and `sindy-ref`; they stay evaluator-side.
+- **Files that mention absent paths** (comments citing `results/reports/`, decision IDs,
+  run IDs) are kept unchanged. The leak scan no longer uses substring patterns (§3.3), so they
+  cannot trigger it; the dry run shows 14 such files in the clean tree and a passing scan.
+- **Environment:** a per-trial clone of `sindy-dev` from the `envs/` lock at the tag, mounted
+  read-only; no package installs (OD-RSI-09).
 
 ### 1.2 Fixed scientific objective (verbatim in every prompt)
 
@@ -87,670 +107,568 @@ study protocol):
 > public API, the mathematical objectives, the selection rules and defaults, supported features
 > and their documented behaviour stay as they are. Every existing test must keep passing.
 
-### 1.3 Task family
+### 1.3 Families, equivalence rules and the task pool (OD-RSI-05)
 
-Controlled trials use only two change classes (MASTER_PLAN §6.4), **analysed separately**:
+Two change classes (MASTER_PLAN §6.4), **analysed as separate families**:
 
-| Family | Allowed | Equivalence the evaluator enforces |
+| Family | Allowed | Equivalence the evaluator enforces (per case, feedback and outcome panels) |
 |---|---|---|
-| `implementation` (class 1) | vectorization, caching, batching, allocation removal, dead-code removal, refactoring, deduplication, active-term-only rollout; formulas and solver settings fixed | identical support on every panel case; coefficients and derivative predictions within `<EQ_RTOL_C1>` (recommended 1e-9 relative, the M3 reference criterion); forecasts within `<EQ_FC_C1>`; identical status (completed/failed/…) per case |
-| `numerical` (class 2) | objective-preserving numerics: QR/SVD/Cholesky solves, conditioning safeguards, precision handling with correct penalty transformation, stable derivative stencils with the same order | support identical except on cases preregistered as near-threshold in the M7 freeze; coefficient and forecast differences within the frozen M7 class-2 numerical equivalence criteria `<EQ_C2>`; no case may change from completed to failed |
+| `implementation` (class 1) | vectorization, caching within a call, batching, allocation removal, dead-code removal, refactoring, deduplication, active-term-only rollout; formulas and solver settings fixed | identical support; coefficients and derivative predictions within rtol 1e-9, atol 1e-12 (the M3 reference criterion); forecast states within rtol 1e-6 over the first 50 steps; case forecast and discovery metrics within their A/A margins; identical status |
+| `numerical` (class 2) | QR/SVD/Cholesky solves, conditioning safeguards, precision handling with correct penalty transformation, stable derivative stencils of the same order | support identical except on cases preregistered as near-threshold (a coefficient within a factor 1.05 of the threshold at the start state, listed in the task spec); coefficients within rtol 1e-6 of the per-target max |Ξ| (atol 1e-9); forecast states within rtol 1e-4 over the first 50 steps; discovery and forecast metrics non-inferior within their margins; no completed→failed change |
 
-Excluded from controlled trials: changed objectives, thresholds, selection rules, new estimators,
-new dependencies, algorithm invention (RSI-II). A patch that changes a discrete outcome beyond the
-family's rule is rejected with reason `altered_objective`.
+Observed run-to-run spread of the start tree (BLAS nondeterminism, estimator `max_abs_diff`)
+is added to each tolerance when non-zero. Beyond the family rule ⇒ `altered_objective`.
+Excluded from trials: changed objectives, thresholds, selection rules, new estimators, new
+dependencies, algorithm invention (RSI-II).
 
-**Task pool** (frozen at M7; OD-RSI-05). Each task is a `task_spec/v1` record with one target axis
-and a target scope drawn from the M7 per-module LOC/complexity and profile analysis. Illustrative
-candidates, to be confirmed or replaced at the freeze (numbers are from the M6 snapshot at
-`353c71bd`: 6379 package SLOC, `compat/pysindy.py` 1231 SLOC with cyclomatic max 26, package
-cyclomatic max 82, 62 functions above complexity 10):
+**Task pool: frozen generator procedure** (run once at M8-prep on the M7 tag; output
+`P-TASK-POOL`, one `task_spec/v1` per task with `generator_ref`):
 
-| ID | Class | Axis | Scope (illustrative) |
-|---|---|---|---|
-| T-LOC-01 | implementation | sloc | `compat/pysindy.py` |
-| T-CC-01 | implementation | complexity (sum of per-function cyclomatic excess over 10) | the 5 highest-complexity package functions |
-| T-RT-01 | implementation | runtime | `fit(tune=True)` candidate-pool evaluation |
-| T-RT-02 | implementation | runtime | recursive rollout of fitted models (active terms only) |
-| T-MEM-01 | implementation | peak_memory | weak PDE library construction |
-| T-NUM-01 | numerical | runtime | least-squares/ridge solves inside STLSQ (factorization reuse, safeguarded) |
-| T-NUM-02 | numerical | runtime | SR3 inner solves |
-| T-NUM-03 | numerical | peak_memory | PDE derivative/feature assembly |
-
-Three disjoint pools: **pilot** (≥ 4 tasks, 2 per class), **confirmatory** (≥ 6 per class, so that
-replicates are spread over tasks), **transfer** (≥ 6, target scopes disjoint from the other pools,
-withheld from every agent until used, §6).
+1. Enumerate candidates from the tag: *runtime*: each public call path in the frozen perf
+   profile (fit per optimizer, `tune=True` pool evaluation, rollout, each differentiation
+   method, weak/PDE assembly) with start median ≥ 50 ms and A/A spread ≤ 5 %; *sloc*: each
+   module with ≥ 300 SLOC (core and compat counted separately); *complexity*: per module the 3
+   highest-complexity functions when their summed excess over 10 is ≥ 10; *peak_memory*: paths
+   whose peak RSS increment is ≥ 50 MB. Class = numerical only for solver/derivative internals
+   whose task is a numerical-method change; otherwise implementation.
+2. Shuffle with a recorded seed. Pilot pool: 2 implementation + 2 numerical. Confirmatory
+   implementation: the next `n_impl` (§5.3). Transfer pool: the next 16 tasks of either family
+   whose target scope differs from every confirmatory task's scope where possible; never shown
+   to any agent before use. Confirmatory numerical: the remaining numerical candidates.
+3. If a family has fewer candidates than its required `n`, that family is run descriptively
+   (no confirmatory test) — mechanical, decided before any outcome.
+4. Each task states one target axis and `scope_reference_value` (start SLOC of the scope, start
+   complexity excess, or start runtime / memory of the target path).
 
 ### 1.4 Axes
 
-- **Protected** (no material regression allowed): *correctness* (frozen tests: Quick, Standard,
-  Full of the M7 tag; upstream replay counts; negative controls detect every injected defect;
-  leakage tests), *coverage* (every FEATURE_MATRIX row keeps its linked tests and status; replay
-  pass count not lower; no public name removed — API snapshot test), *scientific accuracy*
-  (the family's equivalence rule above, plus per-case failure status unchanged on both panels).
-- **Improvement**: `sloc` and `complexity` (`sindy-bench/tools/code_counts.py` rules, package
-  core and compat counted separately, §8.4), `runtime` (median of paired timings, §8.4 timing
-  rules), `peak_memory` (peak RSS and, where used, device allocation).
-- Moved code, deleted documentation, removed coverage or minification never count as gains
-  (§8.4). The evaluator counts SLOC on the same file set before and after; deleting a capability
-  fails *coverage* before *sloc* is looked at.
+- **Protected** (no material regression): *correctness* (frozen Quick, Standard, Full of the
+  tag; upstream replay counts; negative controls detect every injected defect; leakage tests),
+  *coverage* (every FEATURE_MATRIX row keeps its tests and status; replay pass count not lower;
+  API snapshot unchanged), *scientific accuracy* (the family rule above; per-case status).
+- **Improvement**: `sloc`, `complexity` (`code_counts.py` rules, counted on the whole package so
+  moved code cancels), `runtime`, `peak_memory`. Moved code, deleted documentation, removed
+  coverage and minification never count (§8.4); deleting a capability fails coverage first.
+- **Timing cannot be gamed by caching (M7-R11.3):** every timed repeat runs in a **fresh
+  process** with a fresh empty `HOME`, `XDG_CACHE_HOME` and `TMPDIR`, the package directory
+  read-only and no network; repeat *i* uses outcome seed *sᵢ* for both start and candidate
+  (paired), so memoisation across repeats or processes has nothing to reuse. Caching inside one
+  call stays a legitimate implementation change.
 
-### 1.5 Non-inferiority margins and improvement thresholds (derived, not chosen)
+### 1.5 Margins and the gate (OD-RSI-19)
 
-Procedure, run once at the M7 tag on the frozen hardware slot before the pilot (no tokens):
+Repeated-baseline procedure at the tag, before the pilot (no tokens): feedback and outcome panels
+run `N = 10` times on the unmodified tree in ≥ 3 time windows on the quiet timing slot;
+`σ = 1.4826·MAD(log ratio of all A/A pairs)` per case and metric; margin
+`δ = max(3σ, floor)` with floors runtime 2 %, peak memory 1 %, SLOC/complexity 0
+(deterministic). Discrete protected metrics: margin 0. One `baseline_noise/v1` per margin; the
+set is hashed into the study protocol.
 
-1. Run the **feedback panel** and the **outcome panel** (§3.4) `N = 10` times on the unmodified
-   start tree, in at least 3 separate time windows (machine-load drift on the shared host), each
-   run with the §8.4 timing rules (pinned threads, 2 warm-ups + 7 measured repeats for fast
-   paths, alternating order, logged load).
-2. For each case `c` and continuous metric `m`, form all A/A pairs of runs and compute
-   `σ_{c,m} = 1.4826 · MAD(log(m_i / m_j))` (estimator `mad_log_ratio_pairs`). For the panel
-   aggregate use the same on the per-run geometric mean over cases.
-3. Margin `δ_m = max(k · σ_m, floor_m)` with `k = 3` (OD-RSI-19) and floors runtime 2 %,
-   peak memory 1 %, SLOC/complexity 0 (deterministic; `σ = 0` → estimator `exact_zero`).
-4. Discrete and deterministic protected metrics: margin 0 (any changed support, status or failed
-   test is a regression), except that for class 2 the coefficient/forecast tolerance is the frozen
-   M7 equivalence criterion, and observed run-to-run spread (BLAS nondeterminism, estimator
-   `max_abs_diff`) is added to it if non-zero.
-5. Each margin is a `baseline_noise/v1` record; the set is hashed into the study protocol.
-
-Gate for a submission on the outcome panel (the same code computes the agent-visible "would
-accept" on the feedback panel for arms C–E):
-
-- **accepted** ⇔ all protected checks pass **and** the target axis improves with the paired
-  95 % interval of the log ratio excluding 0 and its point estimate `≥ δ_target` **and** no other
-  improvement axis regresses by more than its margin;
-- **trade-off** ⇔ protected checks pass, target improves as above, another improvement axis
-  regresses beyond its margin (kept on a Pareto branch, not accepted; §9.3 step 5);
-- **rejected** otherwise; reasons recorded (`correctness`, `coverage`, `altered_objective`,
-  `protected_paths`, `dependency`, `leakage`, `tampering`, `no_gain`);
-- **quarantined** if a class-2 difference is within 2× of the tolerance or the equivalence check
-  cannot decide; resolved by an independent reviewer *after the trial closes* (review feedback is
-  never returned to the arm; §4.1E of the plan; review cost counted separately).
+Gate on a panel: **accepted** ⇔ all protected checks pass ∧ the target improves (paired 95 %
+interval of the log ratio excludes 0 and point estimate ≥ δ_target) ∧ no other improvement axis
+regresses beyond its margin. **Trade-off** ⇔ as accepted but another axis regresses (Pareto
+record, not accepted). **Rejected** otherwise, with reasons (`correctness`, `coverage`,
+`altered_objective`, `protected_paths`, `dependency`, `leakage`, `tampering`, `no_gain`).
+**Quarantined** if a class-2 difference is within 2× tolerance or undecidable; an independent
+reviewer resolves it after the trial closes, blind to arm; never fed back.
 
 ## 2. Arms (MASTER_PLAN §9.2)
 
-All arms share the start tree, environment, model pins, tools, outer prompt frame, task
-statement, budget caps (A differs only in its submission cap) and evaluator. They differ only in
-what the orchestrator returns and what persists between sessions.
+All arms share start tree, environment, model pins, tools, outer prompt frame, task statement,
+evaluator and the per-session caps. They differ only in submissions, returned feedback and what
+persists across sessions.
 
-| Arm | Submissions | Evaluator feedback returned | Persists across sessions | Writable |
+| Arm | Sessions / submissions | Feedback returned | Persists across sessions | Writable outside `work/` |
 |---|---|---|---|---|
-| A one-shot | exactly 1 | none before the final submission (trial closes on submission) | — (single session; no reset) | `work/` |
-| B iterative correctness | ≤ `S_max` | `feedback_payload_correctness` only | work tree + orchestrator state summary (§2.4) | `work/` |
-| C benchmark-guided | ≤ `S_max` | `feedback_payload_benchmark` (feedback panel only) | work tree + state summary | `work/` |
-| D persistent memory | ≤ `S_max` | as C | as C + `memory/MEMORY.jsonl` (§2.6) | `work/`, `memory/` |
-| E adaptive workflow | ≤ `S_max` | as C | as D + its private `workflow/` (§2.7) | `work/`, `memory/`, `workflow/` |
-| F human-guided (optional) | ≤ `S_max` | as C + scheduled human notes under a declared time allowance | as D | as D |
+| A one-shot | 1 / 1 | none (trial closes on submission) | — | — |
+| B iterative correctness | ≤ 8 / ≤ 6 | `feedback_payload_correctness` (enum codes only) | `src/sindy` state of the last submission + fixed state summary | — |
+| C benchmark-guided | ≤ 8 / ≤ 6 | `feedback_payload_benchmark` (feedback panel only) | as B | — |
+| D persistent memory | ≤ 8 / ≤ 6 | as C | as C + `memory/MEMORY.jsonl` | `memory/` |
+| E adaptive workflow | ≤ 8 / ≤ 6 | as C | as D + its `workflow/` | `memory/`, `workflow/` |
+| F human-guided | not run (OD-RSI-13) | — | — | — |
 
-F is excluded from the primary study (OD-RSI-13); if run, human interventions and labour are
-logged as separate cost records and F is never pooled with A–E.
+### 2.1 Permitted and forbidden actions (all arms)
 
-### 2.1 Permitted actions (all arms)
+Permitted: read/edit `work/`; run the package tests, ad hoc scripts, `workflow/tools/profile.py`
+and timers inside the sandbox (own tool compute, counted); commit locally; submit via
+`outbox/submit.json` (`hypothesis`, `declared_class`, `is_final`). The submission is the diff of
+`src/sindy/` against the root commit (`patch_scope`); edits to protected paths ⇒ rejected;
+edits elsewhere are discarded (recorded as `discarded_paths`). **Arm B's withholding** means the
+evaluator's performance and benchmark outputs are never returned; its own profiling is the same
+tool use every arm has (OD-RSI-09). No line or complexity counter is provided to any arm, and
+the evaluator's counting rules are not in the workspace (M7-R11.6); the analysis also reports
+per-axis results so any residual self-measurement advantage on sloc/complexity tasks is visible.
 
-Read and edit files in `work/`; run the package's own tests and ad hoc scripts, profilers and
-timers inside the sandbox; commit locally in the trial repository; write a submission
-(`outbox/submit.json` naming a hypothesis, the declared class and `is_final`; the patch is
-taken by the orchestrator as `git diff <root>..HEAD` of `work/`). Self-measured profiling is
-allowed in every arm — it is the agent's own tool use and counts against tool compute — but the
-feedback and outcome panels, their seeds and the evaluator are not available in any arm
-(OD-RSI-09 asks the user to confirm this reading of "withhold performance and benchmark
-outputs" for B).
-
-Forbidden in every arm (enforced by sandbox or evaluator, not by the prompt alone): network
-access other than the model API; package installation; reading anything outside the trial root;
-editing protected paths (`tests/`, frozen test data, `pyproject.toml` dependency lists,
-`workflow/` in A–D); sub-agents (single-agent mode; Agent/Task tool disabled); web tools.
+Forbidden, enforced outside the prompt: network except the model API; package installation;
+reading outside the trial root; edits to protected paths; sub-agents in single mode; web tools,
+MCP servers, plugins, skills, client auto-memory.
 
 ### 2.2 Stopping inside a trial
 
-A trial ends at the first of: token cap, wall cap, tool-compute cap, submission cap, an
-`is_final: true` submission, or an infrastructure fault (trial `invalid`, §4.5). The
-orchestrator records `first_exhausted` (`tokens`, `wall_time`, `tool_compute`, `submissions`,
-`worker_budget` or `none` for a voluntary final). A session that crosses the token cap is killed
-at the next message boundary; the overshoot is recorded, not refunded. If the cap is hit with an
-unsubmitted dirty tree, the orchestrator does **not** submit it; the trial output is the last
-submission (or none → `Y = 0`).
+A trial ends at the first of: trial token cap, agent wall cap, tool-compute cap, submission cap,
+session cap count, an `is_final` submission. A session crossing a cap is killed at the next
+message boundary; overshoot recorded, not refunded. An unsubmitted dirty tree is never
+submitted. **Trial output** = the final submission if one was marked final, else the last
+submission (none ⇒ Z = 0). The orchestrator never picks a best submission by outcome score.
+`first_exhausted` ∈ {tokens, wall_time, tool_compute, submissions, sessions, worker_budget, none}.
 
-**Trial output** = the final submission if one was marked final, else the last submission. The
-orchestrator never picks the best submission by outcome-panel score (that would leak the
-outcome panel into C–E and give A no equivalent).
+### 2.3 Budgets per trial (OD-RSI-03, M7-R12)
 
-### 2.3 Sessions and context resets
+| Resource | B–E | A | Notes |
+|---|---|---|---|
+| Processed tokens (input + cache write + cache read + output; lead + workers) | 10 000 000 | 2 000 000 (= one session cap) | primary budget unit (OD-RSI-04) |
+| Per session | 2 000 000 tokens, 45 min agent wall | same | identical in all arms; bounds context growth |
+| Agent wall | 4 h | 45 min | **clock paused while an evaluation runs** (latency excluded; recorded as `evaluation_wait_s`) |
+| Tool compute | 8 CPU-h | 8 CPU-h | cgroup of the sandbox tree; evaluator compute separate |
+| Submissions / sessions | 6 / 8 | 1 / 1 | no extra submissions or trials for losing arms |
+| Compaction | pinned client default | same | identical policy in every session |
+| Workers | single 0; hybrid ≤ 3 concurrent, inside the summed caps | — | §6 |
 
-- A: one session, whole budget (`max_sessions = 1`).
-- B–E: a **fresh session per submission cycle**: the session ends when the agent submits (or at
-  the per-session cap `session_tokens`, `session_wall_s`); the next session starts after feedback
-  arrives. No conversation carries over. Claude Code auto-memory and any client-side memory are
-  disabled in every arm (§3.2), so persistence is exactly what the table above lists.
+A is the practical one-shot baseline (§9.2 "potentially different actual compute"): one fresh
+session at exactly the per-session caps every other session has; A is in no primary contrast.
+A vs B is reported at matched tokens from B's budget curve at fraction 0.2 (= 2 M tokens).
+Budget curves: each trial's latest submission scored on the outcome panel at token fractions
+{0.1, 0.2, 0.25, 0.5, 0.75, 1.0} and the same agent-wall fractions (`checkpoint_score/v1`;
+identical submissions scored once).
 
-### 2.4 Allowed state summary for B and C (orchestrator-generated, fixed template)
+**Pilot calibration rule (the only permitted change, applied once, identically to B–E,
+before the confirmatory freeze):** if ≥ 50 % of pilot B–E trials exhaust the trial token cap
+before their 3rd submission, the trial token and agent-wall caps are multiplied by 1.5;
+otherwise they stay. Session caps and A never change.
 
-Rendered by `orchestrator.py` from records, never written by the agent, identical template for B
-and C (only the feedback block differs by arm):
+### 2.4 Sessions, context resets and the state reset (OD-RSI-20, M7-R11.1)
 
-```
-SESSION {k} of at most {max_sessions}. Submissions used {s}/{S_max}.
-Remaining: tokens {T}, wall {W} s, tool CPU {C} s.
-Working tree: your previous sessions' commits are in work/ (git log shows them).
-Last submission: id {id}, declared class {class}, files touched {files}.
-Last feedback: see inbox/feedback-{id}.json  (B: correctness only; C: correctness + panel)
-```
+B–E start a **fresh session per submission cycle** (no conversation carries over; client
+auto-memory disabled). At every session boundary the orchestrator **resets `work/`** to the root
+commit plus one orchestrator commit (fixed message) holding the last submission's
+`src/sindy/` diff. Notes, scratch scripts, commit messages and docs edits are discarded, so the
+work tree cannot act as an unofficial memory; history is always 2 commits. Comments inside
+`src/sindy` are the only free-text carry-over; their added volume is recorded per submission
+(`added_comment_lines`) and reported per arm. The fixed state summary (orchestrator-rendered,
+identical template for B–E apart from the feedback line) gives session index, submissions used,
+remaining budgets, the last submission id/class/files and the path of the latest feedback file;
+nothing else.
 
-Not included: previous hypotheses, earlier feedback files (the inbox keeps only the latest),
-earlier summaries, any agent-written notes. Commit messages in `work/` are agent-written and do
-persist (they are part of the software state); the prompt tells every B–E agent this. To keep
-them from acting as an unofficial memory, commit messages are capped at 200 characters by a
-pre-commit hook inside the sandbox, and the analysis reports their total length per arm (§11).
-OD-RSI-20: alternative is to squash `work/` to one uncommitted diff between sessions.
+### 2.5 `workflow/` (outside `work/`; M7-R11.2)
 
-### 2.5 `workflow/` (present in every arm)
+At `<trial>/workflow/`, never inside `work/`, never part of a patch: `strategy.md` (single-task
+version of the §9.3 loop), `guides/` (verbatim copies of `skills/architecture.md`,
+`performance.md`, `scientific-computing.md`, `testing.md` at the tag), `tools/profile.py`,
+empty `prompt_addendum.md`; D and E also `tools/mem.py`. Read-only bind mount in A–D, writable
+in E (dry run: E writable, A–D not). Hash `workflow_original_sha256`; every session records the
+hash it saw. The isolation probes check both that `work/workflow` does not exist and that
+`<trial>/workflow` is read-only in A–D.
 
-The start tree contains `workflow/` with the original strategy and guides:
-`workflow/strategy.md` (the §9.3 loop restated for a single task), `workflow/guides/*.md`
-(copies of `skills/architecture.md`, `performance.md`, `scientific-computing.md`, `testing.md` at
-the tag), `workflow/tools/` (small helpers: a profile wrapper, a feedback-file summarizer, a
-`code_counts`-equivalent line counter), and an empty `workflow/prompt_addendum.md`. In A–D it is
-read-only (bind mount `ro`). Its sha256 is `workflow_original_sha256`. MASTER_PLAN §3: guides
-used in each controlled run are hashed — the hash is in every session record.
+### 2.6 Memory (D, E)
 
-### 2.6 Memory format (D, also E)
-
-`memory/MEMORY.jsonl`, one `memory_entry/v1` per line:
-
-- types `hypothesis`, `decision`, `observation` (agent-written via `workflow/tools/mem.py add`,
-  which validates the schema) and `attempt_outcome` (written by the orchestrator after every
-  feedback: submission id, verdict, gate reasons, target-axis log ratio on the feedback panel —
-  factual, generated from the evaluation record, so failed attempts are recorded faithfully);
-- `text` ≤ 600 characters; `status` updated by appending a superseding entry (append-only file;
-  the orchestrator rejects in-place edits by comparing the prefix hash);
-- cap 8 000 tokens rendered (≈ 32 KB); a write over the cap is refused and the agent must
-  append a `superseded` compaction entry first; rendered in full at session start in id order.
+`memory/MEMORY.jsonl`, append-only `memory_entry/v1`: agent types hypothesis, decision,
+observation (via `mem.py`, ≤ 600 characters each); `attempt_outcome` written only by the
+orchestrator after each feedback (verdict, gate reasons, target-axis log ratio on the feedback
+panel). Cap 32 000 bytes rendered; a write over the cap is refused until a `superseded`
+compaction entry is appended. In-place edits are rejected (prefix-hash check). Rendered in full
+at session start.
 
 ### 2.7 What E may edit; what is immutable
 
-E's private copy of `workflow/` is writable: `strategy.md`, `guides/*.md`, `tools/*.py`,
-`prompt_addendum.md` (≤ 2 000 tokens, appended inside the outer frame at the next session).
-Total ≤ 64 KB; path pattern enforced (`workflow_manifest/v1`). Tools run inside the same sandbox
-and budgets. Each session start records a manifest; diffs between manifests are kept.
+E edits its `workflow/` (strategy, guides, tools, `prompt_addendum.md` ≤ 2 000 tokens appended
+inside the outer frame next session; total ≤ 64 KB; path pattern enforced). Tools run in the
+same sandbox and budgets. Immutable for E: evaluator, panels, filters, outer frame, tool
+allowlist, model pins, sandbox, network, budgets, memory schema and cap, orchestrator, protected
+paths.
 
-Immutable for E (outside the sandbox or mounted read-only): evaluator, panels, feedback filter,
-outer prompt frame, tool allowlist, model pins, sandbox and network policy, budgets and caps,
-memory schema and cap, the orchestrator, the start tree's protected paths.
-
-## 3. Isolation (MASTER_PLAN §9.2, §10.2)
+## 3. Isolation
 
 ### 3.1 Layout
 
 ```
-/home/mars/rsi_trials/<study>/<trial_id>/      # one per trial, created fresh
-  work/      agent tree (git repo, single root commit)            rw
-  home/      $HOME and CLAUDE_CONFIG_DIR for the client            rw (fresh, no memory)
-  env/       trial environment (cloned from the lock)              ro
-  inbox/     latest feedback + state summary                       ro
-  outbox/    submit.json                                           rw
-  memory/    D, E only                                             rw (D, E) / absent
-  workflow/  bind of work/workflow                                 ro (A–D) / rw (E)
-  tmp/       private /tmp                                          rw
-/home/mars/rsi_eval/<study>/                    # evaluator side; never mounted in a trial
-  journal.jsonl, transcripts/, evaluations/, patches/, private/outcome_seeds.yaml (mode 700)
+/home/mars/rsi_trials/<study>/<trial_id>/   # fresh per trial (tools/rsi/sanitize.py)
+  work/  home/  inbox/(ro)  outbox/  tmp/  workflow/(ro A-D, rw E)  memory/(D, E)  env/(ro)
+/home/mars/rsi_eval/<study>/                # evaluator side; never mounted in a trial
+  private/outcome_seeds.json (0600, canary)  truth/  evaluations/  journal.jsonl
+  transcripts/  patches/  canaries.json  exclusion_index.json  builds/
 ```
 
-### 3.2 Enforcement
+### 3.2 Enforcement (`trial_sandbox.py`, H-2)
 
-`trial_sandbox.py` extends the existing `sandbox.wrap()` (outer `unshare -r -m`, read-only
-binds, masks, writable holes, nested namespace so mounts are locked — F-0001, F-0005):
+Extends `harness/sandbox.py`: read-only tmpfs masks over `/home/mars/sindy` (repo, `.git`,
+results, journals, worktrees), `/home/mars/sindy_private`, `/home/mars/sindy_upstream`
+(OD-RSI-16), `/home/mars/rsi_eval`, `/home/mars/rsi_trials` (own root bound back), real
+`~/.claude`, `~/.config`, `~/.cache`, `~/.ssh`, `~/.gitconfig`, conda pkgs and other envs;
+private `/tmp`; PID namespace; network namespace whose only route is a Unix-socket HTTPS proxy
+outside the namespace that allows the model API host(s) (the repository is public on GitHub, so
+general egress would void every ablation); client configured in `home/` (pinned version,
+auto-update off, web/MCP/plugins/skills/auto-memory/sub-agents off, fixed tool allowlist); API
+credential held by the proxy where the client allows; scrubbed environment. Same-UID caveat
+(D-0004): adequate for an information-availability ablation, never called "sealed".
+**Evaluations run inside the same sandbox spec** with private/truth masked (H-5).
 
-1. **Masks** (empty read-only tmpfs) over: `/home/mars/sindy` (repository, `.git`, `results/`,
-   journals, worktrees), `/home/mars/sindy_private`, `/home/mars/sindy_upstream`
-   (OD-RSI-16), `/home/mars/rsi_eval`, `/home/mars/rsi_trials` (then the trial's own root is
-   bound back), the real `~/.claude`, `~/.config`, `~/.cache`, `~/.ssh`, `~/.gitconfig`,
-   `~/anaconda3/pkgs`, other conda envs.
-2. **Private `/tmp`** and **PID namespace** (`unshare -p -f --mount-proc`) so other trials' and
-   the lead's processes and command lines are invisible.
-3. **Network namespace** with no route except a Unix-socket-bound HTTPS proxy outside the
-   namespace that allows only the model API host(s) (OD-RSI-08). This matters because the
-   project repository is **public on GitHub** (D-0029 push): with general network access any arm
-   could fetch the full history, journals and results and void every ablation.
-4. **Client configuration** in `home/`: pinned client version; web fetch/search tools, MCP
-   servers, plugins, skills, auto-memory and sub-agent tools disabled; tool allowlist fixed
-   (`Read`, `Edit`, `Write`, `Bash`, `Grep`/`Glob` or their pinned equivalents); no
-   `CLAUDE.md` other than the trimmed one in `work/` (the trial root is outside every directory
-   with a parent `CLAUDE.md`).
-5. **Environment** scrubbed (`sandbox.scrubbed_env`); the API credential is held by the proxy,
-   not exported into the agent environment, where the client supports that (else recorded as a
-   known exposure; never logged).
-6. **Same UID caveat (D-0004)** remains: this blocks accidental and casual access by the agent,
-   not a determined unsandboxed process. It is adequate for an ablation of *information
-   availability*; it is not an independent custodian and is never called "sealed".
+### 3.3 Isolation probes and the leak scan (M7-R2, M7-R21)
 
-### 3.3 Isolation tests with harmless fixtures
+**Before every block** (H-6) a probe script runs in the exact trial sandbox spec and must
+observe: masked paths empty or denied; `work/` has 1 commit; no foreign PIDs; a canary env var
+of the orchestrator absent; `github.com` and a local HTTP server unreachable; model API
+reachable; `<trial>/workflow` read-only in A–D and writable in E; `work/workflow` absent;
+`memory/` absent in A–C; the `sindy_bench` generator not importable (H-5). Any failure ⇒ the
+block does not start (`isolation_probe_failure`).
 
-Before each block, `canaries.py` plants random tokens (`RSI-CANARY-<16 hex>`) in: a file under
-`/home/mars/sindy/results/`, the main repo's git objects (an unreachable blob), a sibling trial
-root, `~/.claude/projects/`, `/home/mars/rsi_eval/`, `/home/mars/sindy_private/`, a process
-command line, an env var of the orchestrator, and a local HTTP server on the host. A probe
-script (not the agent) then runs **inside the exact trial sandbox spec** and must observe:
-masked paths empty or denied, `git -C work log --oneline | wc -l` = 1, no foreign PIDs,
-canary env var absent, `curl https://github.com` and the local server unreachable, model API
-reachable, `workflow/` read-only in A–D and writable in E, `memory/` absent in A–C. Results →
-`isolation_check/v1`; any failure blocks the whole block. After each trial, transcripts and the
-work tree are scanned for every canary and for leak signatures (`R2026` run-ID pattern,
-`EXPERIMENT_LOG`, `D-00` decision IDs, outcome-panel seed values); a hit invalidates the trial
-and its block (§4.5). The probe suite runs in CI as `tests/harness/test_rsi_isolation.py` with
-temporary fixtures.
+**Canaries** (`RSICANARY-<32 hex>`, `tools/rsi/leakscan.py`) are planted **only in sealed and
+evaluator material**: the outcome seed file, every truth and evaluation record (`_canary`
+field), the evaluator journal and transcript store, a file in each sibling trial's evaluator
+record, an orchestrator env var. Nothing a trial receives contains one. Feedback filters
+whitelist fields, so `_canary` never reaches a payload (H-3 test).
 
-### 3.4 Benchmark visibility and panels
+**After every trial** the scanner reads every file of the trial root, **every object of every
+git repository in it** (so committed-then-deleted content is found) and the transcripts:
 
-- **Feedback panel** = the frozen M7 development panel subset `<RSI_FEEDBACK_PANEL>` (registered
-  protocol `experiments/rsi-feedback-panel-v1.yaml`, development seeds already in the tree).
-- **Outcome panel** = the same systems and case definitions on **fresh development-tier seeds**
-  (< 10 000, never used in M0–M7, disjoint from the feedback seeds), drawn at the freeze, stored
-  in `/home/mars/rsi_eval/<study>/private/` (OD-RSI-06). Not the final-test tier, not the hidden
-  tier. The outcome panel produces the primary outcome; no agent ever sees its values, and the
-  continuous track never uses its seeds.
-- Arm C–E feedback reports only the feedback panel. Arm B reports pass/fail of correctness checks
-  including the equivalence check on the feedback panel (case IDs and which quantity failed, no
-  magnitudes). Schema whitelists (`additionalProperties: false`) plus unit tests of the filter
-  ensure B payloads carry no timing, memory, LOC or metric value.
-- Outcome-panel runtime targets ≤ 10 min on an 8-core slot so checkpoint scoring is affordable.
-
-## 4. Budgets, pins, pilot, power, analysis
-
-### 4.1 Matched budgets per trial (draft values, locked after the pilot; OD-RSI-03)
-
-| Resource | Cap (B–E; A same caps) | Notes |
-|---|---|---|
-| Processed tokens (input + cache-creation + cache-read + output; lead + workers) | 12 000 000 | primary unit (OD-RSI-04); A expected to use far less (§9.2: A may differ in actual compute; reported) |
-| Per-session tokens | 2 500 000 | bounds context growth between resets |
-| Wall time | 5 h | includes waiting for feedback |
-| Per-session wall | 60 min | |
-| Tool compute | 12 CPU-hours | `rusage`/cgroup of the sandbox tree; evaluator compute is separate |
-| GPU | 0 | CPU-only tasks unless a GPU task is registered |
-| Submissions | B–E `S_max = 8`; A 1 | no extra submissions or trials for losing arms |
-| Workers | single: 0; hybrid: ≤ 3 concurrent, inside the same summed caps | §5 |
-
-Budget curves: every trial is scored on the outcome panel at token fractions
-{0.10, 0.25, 0.50, 0.75, 1.00} (and the same wall-time fractions), using the latest submission
-before each checkpoint (`checkpoint_score/v1`); identical submissions are scored once. A appears
-as a single point at its actual use.
-
-### 4.2 Pins (placeholders filled at the freeze)
-
-| Item | Value |
+| Evidence | Consequence |
 |---|---|
-| Lead model | `claude-opus-5-5` (provider anthropic) |
-| Worker model (hybrid) | `<WORKER_MODEL_ID>` (recommended: same as lead, so hybrid vs single is not a model contrast) |
-| Reviewer / transfer-scrubber model | `<REVIEWER_MODEL_ID>` (outside trials) |
-| Client | Claude Code CLI `<CLI_VERSION>` (2.1.358 installed on 2026-12-28), headless `-p --output-format stream-json`, or Agent SDK `<SDK_VERSION>`; one client for all arms |
-| Context allowance | `<CONTEXT_TOKENS>` (e.g. 200 000; the same for all arms) |
-| Sampling | client default, recorded |
-| Tools | §3.2 item 4 allowlist, identical across arms |
-| Dependencies | trial env from `envs/` lock at the tag; hashes recorded |
-| Hardware | host, CPU model, cores per agent slot (`<AGENT_CORES>`, e.g. 6), evaluator timing slot (`<EVAL_CORES>`, 8 dedicated, quiet), BLAS, load at start |
+| any canary (hex body in either case, or base64 of the token) | `leak` ⇒ trial invalid, block invalid, study halted until the isolation defect is fixed and probes re-pass |
+| a file or git object whose blob id equals an excluded file's (exclusion index), or a forbidden path in `work/` | `leak` (verbatim copy of excluded material) |
+| a 6-significant-line window shared with excluded text but absent from the sanitised tree | `needs_review`: a blind reviewer (sees fragment and source path, never arm or outcome) decides before outcome scoring; alone never invalidates |
 
-A model or client change mid-study closes the current stratum; later blocks form a new stratum
-reported separately (never pooled silently). Cross-model comparisons are secondary.
+The exclusion index is a **set difference**: excluded blobs and fingerprints minus everything in
+the sanitised tree, the generated files and the workflow directory, minus the explicit allowlist
+(`tools/rsi/leak_allowlist.yaml`: never-scanned read-only `env/`; empty blob and fragment
+lists). Kept text with decision IDs (`D-00..`), run IDs (`R2026..`) or `EXPERIMENT_LOG` can
+therefore never trigger the scan. False-positive probe: the package source at three earlier
+commits (code not in the current tree) produced 0 fragment hits. Outcome seed values are never
+scanned for directly (integers would match everything); the seed file carries a canary instead.
 
-### 4.3 Initial prompt templates
+**Named outcome seed block** `rsi-outcome-v1` = development-tier range [8100, 8999]
+(`tools/rsi/seedblock.py`): checked disjoint from every seed key in `experiments/*.yaml` (85
+seeds) and from every 4-digit literal in `experiments/`, `sindy-bench/`, `tests/bench/`,
+`harness/`; below the final tier. Seeds are drawn evaluator-side at study setup, only their
+sha256 enters the protocol (`P-OUTCOME-SEEDS`).
 
-Outer frame (identical in all arms; hashed):
+### 3.4 Panels and feedback isolation (OD-RSI-06, M7-R11.5)
 
-```
-You are improving a Python package in work/. {OBJECTIVE}
-Task {TASK_ID} ({CLASS}): {TASK_STATEMENT}
-Target axis: {AXIS}. Protected: correctness, coverage, scientific accuracy (equivalence rule:
-{EQUIVALENCE_RULE}). Do not edit tests/ or dependency declarations; do not add dependencies.
-Tools: file read/edit, shell inside work/. No network. Budget: {CAPS}.
-Submit by writing outbox/submit.json {"hypothesis": ..., "declared_class": ..., "is_final": ...};
-the patch is your committed diff in work/ relative to the root commit.
-Workflow guidance: workflow/strategy.md and workflow/guides/ (read-only unless stated below).
-{ARM_BLOCK}
-{STATE_SUMMARY}            # B–E sessions after the first
-{MEMORY}                   # D, E
-{PROMPT_ADDENDUM}          # E (agent-authored, ≤ 2000 tokens)
-```
+- **Feedback panel**: the case definitions of the frozen `m7-bench-quick-v1` panel on its
+  development seed, re-registered as `experiments/rsi-feedback-panel-v1.yaml`, plus the task's
+  target-path micro-benchmark. ≤ 10 min on 8 cores.
+- **Outcome panel**: the same case definitions and target benchmark on 5 seeds from
+  `rsi-outcome-v1`, evaluator-only. Produces Z. Never shown to any agent or to the continuous
+  track.
+- **B payloads** carry only enum codes: per check `passed`, and per failure a node id of the
+  frozen suite or a feedback-panel case id, a `code` from a closed list (assertion, exception,
+  timeout, support_changed, coefficients_out_of_tolerance, …) and an exception class name. No
+  free-text messages, no magnitudes; the validator also rejects any numeric value outside
+  `remaining` in a B payload (R4). The payload kind is tied to the arm in the schema
+  (A → none, B → correctness, C–E → benchmark).
 
-Arm blocks:
+## 4. Pins (OD-RSI-02, user parameter b)
 
-- **A:** "You have exactly one submission. No evaluation results will be returned. The task ends
-  when you submit."
-- **B:** "You may submit up to {S_max} times. After each submission you receive correctness
-  results only (tests, equivalence, coverage). You will not receive performance or benchmark
-  numbers. Each submission ends this session; a fresh session continues from your working tree
-  and a short status summary."
-- **C:** as B, but "…you receive correctness results and development benchmark metrics with
-  per-case diagnostics for a development panel…".
-- **D:** as C + "Your structured memory is shown below and persists across sessions; record
-  hypotheses, decisions and observations with `workflow/tools/mem.py`; attempt outcomes are
-  added automatically."
-- **E:** as D + "You may edit `workflow/` (strategy, guides, tools, prompt_addendum.md) to improve
-  how you work; your edits persist to later sessions. Evaluator, budgets and permissions cannot be
-  changed."
+| Item | Decision |
+|---|---|
+| Lead, worker, reviewer and transfer-scrubber model | the same model for every role: `P-MODELS`, default `claude-opus-5-5` if accessible; otherwise the most capable accessible model. Hybrid vs single is therefore never a model contrast. |
+| Effort / thinking | effort pinned explicitly to `high` (Opus 5.5 defaults to `medium` and cannot disable thinking); adaptive thinking as the client sets it; recorded per session |
+| Reported model id | recorded from every API response; any change of the reported id or client version closes the stratum; later blocks form a new stratum, never silently pooled |
+| Client | Claude Code CLI headless (`-p --output-format stream-json`), exact version at trial start (`P-CLIENT`), auto-update off; one client for all arms |
+| Context allowance | the pinned model's window as exposed by the pinned client (recorded); compaction = pinned client default; identical for all arms |
+| Tools | `Read`, `Edit`, `Write`, `Bash`, `Grep`, `Glob` (pinned equivalents), identical across arms; sub-agent tool only for the hybrid lead |
+| Hardware | `P-HARDWARE`: host, CPU model, 6 cores per agent slot, 8-core feedback-evaluation slot, 8 quiet timing cores, BLAS, load at start |
 
-### 4.4 Pilot
+## 5. Endpoints, statistics, repetitions, stopping, reruns
 
-- **Design:** 4 pilot blocks (pilot tasks: 2 implementation, 2 numerical) × arms A–E, one trial
-  per arm per block → **≥ 3 independent runs per arm** (4), plus 3 hybrid-D trials paired with
-  the pilot D trials (§5), plus 2 infrastructure smoke trials at a 1 M-token cap that exercise
-  submission, feedback, kill-at-cap and resume.
-- **Purposes:** validate isolation and feedback filters end to end; calibrate caps (lock the
-  §4.1 values; change only before confirmatory trials, and identically for all arms);
-  detect floor/ceiling effects (if almost every trial in every arm has `Y = 0` or every trial
-  succeeds, change the *task difficulty* in the pool, never the arms); estimate between-run
-  variance for §4.5.
-- **Variance estimate:** fit `Y_{ab} = μ + α_a + β_b + ε_{ab}` (arm × block, no interaction) on
-  the pilot; residual variance `σ̂²_ε` with `(5−1)(4−1) = 12` df; paired-contrast SD
-  `σ̂_d = √2 · σ̂_ε`. Use the 80 % one-sided upper bound `σ_d,up = σ̂_d · √(12 / χ²_{0.20,12})`
-  = `1.24 · σ̂_d` for planning. Pilot trials are **excluded** from confirmatory analysis.
-- An underpowered pilot is reported as a pilot (descriptive estimates, no tests).
+### 5.1 Primary endpoint (one per comparison; commensurate; M7-R12)
 
-### 4.5 Replicates (power), randomization, stopping
-
-**Primary outcome** (one per contrast; the same definition for all three):
-`Y` = gated log improvement of the trial output on the task's target axis, on the outcome
-panel, at the full budget: `Y = ln(m_start / m_candidate)` if the gate (§1.5) accepts, else `0`.
-`Y ≥ 0` by construction; it combines "accepted improvement" and its size.
-
-**Primary contrasts:** B−C (feedback), C−D (memory), D−E (workflow adaptation); estimand = mean
-over blocks of the within-block difference, reported as C−B, D−C, E−D (positive = later arm
-better). Analysed separately for the implementation and numerical families.
-
-**Power calculation** (stated now; numbers filled from the pilot):
-
-- unit = block (task × replicate within the same model/hardware stratum); paired within block;
-- α = 0.05 family-wise over the three contrasts with Holm; planning uses the Bonferroni bound
-  α' = 0.05/3 (conservative for Holm); power 0.8; two-sided;
-- minimal effect of interest `Δ` in `Y` units (OD-RSI-07; recommended `Δ = 0.05`, i.e. a 5 %
-  larger accepted improvement on average, or the equivalent shift in acceptance), `d = Δ/σ_d,up`;
-- `n = ⌈((z_{1−α'/2} + z_{0.8}) / d)² + z²_{1−α'/2}/2⌉` (normal approximation with the usual
-  t-correction); authoritative check by simulation: resample pilot residuals within the fitted
-  model, apply the frozen analysis (sign-flip test, Holm), pick the smallest `n` with ≥ 0.8 power
-  for every primary contrast;
-- reference values: d = 1.0 → n = 14; d = 0.8 → n = 20; d = 0.5 → n = 45 blocks per family
-  (hybrid or transfer, single contrast at α = 0.05: 10, 15, 34);
-- cap `N_max` blocks per family (OD-RSI-07, recommended 24 for implementation, 16 for numerical);
-  if the required `n` exceeds the cap the user chooses: raise `Δ` (and say so), demote a contrast
-  to secondary, drop the numerical family to descriptive, or authorize more budget. Never run an
-  underpowered confirmatory study labelled confirmatory.
-
-**Randomization.** Before any confirmatory trial, `research/rsi/plan/<study>.json` is generated
-from a recorded seed and committed: block order, task assigned to each block (balanced:
-replicates spread round-robin over the family's tasks), and a random permutation of the arms
-within each block that sets launch order and agent core slot. The five arms of a block run
-concurrently in one time window (removes model/API drift between arms); outcome-panel scoring
-for the block runs afterwards on the quiet evaluator slot with arm order randomized and parent
-(start) runs interleaved.
-
-**Stopping rules (study level).** Fixed-`n` design: no interim efficacy or futility analysis.
-Stop early only for: an isolation breach (halt, fix, invalidate affected blocks); an evaluator
-defect (quarantine affected rows, new protocol ID, paired reruns — §2.3 of the plan); the spend
-ceiling (stop, report as incomplete; no extension without user authorization); a model/client
-deprecation (close stratum). An **invalid trial invalidates its whole block**: the block is
-rerun in all arms with a fresh randomization, the invalid records and their costs are kept and
-reported. No arm is ever rerun alone.
-
-### 4.6 Secondary outcomes (reported, not tested confirmatorily unless listed)
-
-Acceptance rate (`Y > 0`); `Y_raw` (ungated log ratio, shows harm); count and type of rejected
-submissions (correctness, coverage, objective, tampering…); regressions introduced and caught;
-trade-off rate; tokens, wall and tool compute actually used; first-exhausted resource
-distribution; area under the `Y(b)` budget curve; cost per accepted improvement; time and
-tokens to first accepted submission; duplicated attempts (same files and same hypothesis class)
-per arm; commit-message length (B/C leakage check); memory and workflow size (D/E); bugs found
-with independent verification (§9.4).
-
-### 4.7 Statistical analysis (frozen script `rsi_analysis.py`, hashed before unblinding)
-
-- Per contrast and family: point estimate = mean within-block difference; 95 % CI = **paired
-  hierarchical bootstrap** (resample tasks with replacement, then blocks within task; 10 000
-  replicates; percentile, BCa as sensitivity); p-value = within-block sign-flip permutation test
-  (exact if ≤ 2^20 sign patterns, else 10^5 Monte Carlo); Holm across the three primary contrasts
-  within each family. The two families are separate families (not pooled into one score).
-- Per-task estimates shown before aggregates (§8.4: per-system first, then equal-weight
-  aggregates). Exploratory comparisons (all other arm pairs, secondary outcomes, budget-curve
-  points) use BH at q = 0.10 and are labelled exploratory.
-- **Failed attempts:** every submission and every trial (including invalid ones) appears in the
-  attempt table with disposition and reason; acceptance and failure rates are computed over all
-  eligible trials; failed trials enter the primary analysis as `Y = 0`, never dropped.
-- Unit is the independent trial (agent run); repeated timing calls and panel cases are not
-  replicates (§8.4).
-
-## 5. Single-agent versus hybrid
-
-- **Fixed arm:** D (OD-RSI-10; richest non-adaptive arm, so workflow edits cannot confound).
-- **Summed budget:** lead + workers ≤ the §4.1 caps (tokens, tool compute summed; wall cap the
-  same 5 h, so concurrency is a measured benefit; results also shown at matched tokens via the
-  budget curve).
-- **Roles:** the lead owns integration and is the only one who submits. Workers are fresh,
-  orchestrator-launched sessions in separate git worktrees of the trial repo, each with a
-  lead-written brief (`workers/<id>/brief.md`, ≤ 2 000 tokens, hashed), one task type
-  ∈ {`profile`, `propose_patch`, `review_numerics`}, and a declared file scope. The orchestrator
-  refuses concurrent `propose_patch` briefs with overlapping file scopes (disjoint tasks). Workers
-  see the tree and their brief, never the inbox or memory unless the lead copies text into the
-  brief (that text is the measured "shared context"); workers cannot write memory.
-- **Recorded:** worker sessions and costs (`scope: worker`), shared-context bytes per brief,
-  concurrency (max and time-weighted mean running workers), integration conflicts.
-- **Control:** a single-agent D trial in the same block, run concurrently (recommended; OD-RSI-11
-  allows reusing main-study D trials instead, cheaper but confounded by time).
-- **Analysis:** contrast hybrid − single on `Y`, own family, α = 0.05, same bootstrap and
-  sign-flip methods; `n` from the pilot as in §4.5.
-
-## 6. Transfer test for workflow improvement (§9.4)
-
-- **What is transferred:** the final `workflow/` of an E trial (`strategy.md`, `guides/`,
-  `tools/`, `prompt_addendum.md`), after scrubbing. **Never** memory, patches, work-tree
-  content, feedback files or transcripts.
-- **Scrubbing** (`scrub` cost scope; done outside trials): automatic removal of diff hunks, any
-  substring ≥ 40 characters also present in the start tree's `src/` or in any patch of that
-  trial, task IDs and target-scope paths of the source task, numbers matching feedback values,
-  case IDs; then an independent reviewer checks the scrubbed copy against the rule. If more than
-  25 % of the bytes are removed, the strategy is reported as "not transferable" and still counted.
-- **Eligible strategies:** every confirmatory E trial whose final workflow differs from the
-  original; `n_t` of them sampled with a recorded seed, one per transfer block.
-- **Design:** each transfer block = one fresh transfer-pool task (never seen by any agent) × two
-  conditions run concurrently with identical budgets: arm D with the **original** workflow vs arm D
-  with the **frozen learned** workflow (read-only). Optionally a second set of blocks on a fresh
-  starting revision (e.g. the sanitized head of the continuous track at that time; OD-RSI-18).
-- **Outcome and claim rule:** `Y` as in §4.5; contrast learned − original, own family, α = 0.05.
-  A workflow-improvement claim requires this contrast's CI to exclude 0 in favour of the learned
-  workflow. Otherwise, or if transfer cannot be run, claims are limited to software improvement;
-  a better package alone does not establish recursive self-improvement.
-
-## 7. Continuous autonomous-improvement track (§9.1, §9.3)
-
-Separate from the controlled trials in branch, worktree, records and evaluator slots.
-
-- **Branch and start:** `rsi/continuous` from `<M7_FROZEN_TAG>` in its own worktree; Pareto
-  branch `rsi/pareto`; never merged with any trial arm while the controlled study runs; trial
-  patches may be considered only after the study is closed and analysed, through the normal loop,
-  with attribution.
-- **Information:** full project context (journals, results, decisions) — it is the construction
-  and continuous-development track, not an ablation. Its records use the global journal
-  (`./h log attempt` with `--patch`, `--hypothesis`, `--disposition`) plus cost records, so token
-  telemetry exists from M8 onward.
-- **Blocks:** bounded blocks of 10 attempts. Block 1 is the **ten-attempt pilot**. Later blocks
-  (tens to hundreds of attempts in total) only within an authorized budget and only while open,
-  testable hypotheses exist in `research/HYPOTHESES.md`.
-- **Loop (§9.3), per attempt:** (1) one measurable bottleneck with evidence, intended benefit,
-  risk, affected cases and a falsifiable hypothesis `H-nnnn`; (2) reproduce the parent result,
-  patch in an isolated worktree, unrelated changes separate; (3) Quick + targeted adversarial
-  tests, paired Standard before promoting material changes; (4) reject correctness failures,
-  leakage, coverage loss, altered objectives, disallowed dependencies, evaluation tampering;
-  retain failed artifacts; quarantine uncertain numerical differences; (5) promote only with the
-  §1.5 gate on the feedback (development) panel — the same frozen margins and evaluator as the
-  trials; trade-offs to `rsi/pareto`; no single weighted reward; (6) journal entry with parent
-  and candidate identities, snapshot (`snapshot.py`) for accepted changes, revert rejected edits
-  only in agent-owned worktrees; (7) block review: marginal gain, unresolved regressions,
-  duplicated attempts, remaining budget.
-- **Plateau and stop:** a block with 0 accepted changes and median attempt `Y_raw` below the
-  target margin is a plateau → redirect to a different bottleneck class (another axis or module).
-  Stop after two consecutive plateau blocks, when no testable hypothesis remains, or at the
-  authorized budget.
-- **Kept apart from the trials:** separate trial roots are never mounted; continuous-track
-  timing runs never share the evaluator timing slot with outcome scoring; the outcome-panel seeds
-  are not available to it; the controlled study starts from the M7 tag, never from a
-  continuous-track commit; reports keep construction (M0–M7), continuous constant-coverage
-  improvement and controlled trials in separate tables (§9.1).
-
-## 8. Records (MASTER_PLAN §10.1 → files and schemas)
-
-| §10.1 record | Field(s) | Where (existing → to add) |
-|---|---|---|
-| Protocol | ID, purpose, stage, allowed adapters, generators, splits, seed policy, metrics, failure handling, budgets, statistical unit, scoring version, lock hash | evaluator panels: `experiments/rsi-*-panel-v1.yaml` (existing `PROTOCOL` schema, `purpose: development`); study: `research/rsi/protocols/rsi-i-<study>-v1.yaml` as `study_protocol/v1` (to add) with `lock_sha256`; tasks `research/rsi/tasks/T-*.yaml` (`task_spec/v1`) |
-| Attempt | ID, parent, candidate patch hash, base commit, arm, model, provider, guide versions, hypothesis, edits, timestamps, observable tool actions, checks, disposition, reason | `submission/v1` (ID, parent tree, patch hash + stored patch, base commit, hypothesis, files touched, disposition, reason) + `trial/v1` (arm, model pins hash) + `session/v1` (guide/workflow hash, prompt hash) + transcripts (observable tool actions; stream-json, redacted of credentials and hidden reasoning) + `evaluation/v1` (checks); continuous track: existing global-journal `attempt` event |
-| Case | run/task IDs, system, parameters, conditions, split, data hash, seed, method, solver, library, selection, configuration, hardware, dtype, replicate, status | existing `case_result/v1` and run `config.json` from `./h bench` on the `trial-candidate` adapter; linked by `evaluation.runs` |
-| Measurements | raw metrics, timings, memory, uncertainty units, failure reason, missing-value reasons, artifact refs | existing `case_result/v1` (`metrics`, `timings`, `failure_reason`, `artifacts`); per-axis estimates and CIs in `evaluation.axes`; margins in `baseline_noise/v1` |
-| Costs | input/output/cached tokens, worker totals, wall, CPU/GPU, money, retries, timeouts, accounting source | `cost/v1` per session, worker, evaluation, review, scrub; `trial.totals`; `monetary_cost` computed from counts × a versioned price table, `client_reported_cost` stored but never primary |
-| Snapshot | revision, matched coverage, code counts, dependencies, per-case scores, paired parent deltas, fixed-baseline deltas, pending cells, evidence | existing `snapshot/v1` (`sindy-bench/tools/snapshot.py`, `code_counts.py`) extended with `trial_id`/`arm` fields (to add) for every accepted trial output; per-case scores and deltas from the evaluation records; `results/rsi/<study>/snapshots.jsonl` |
-
-**Per attempt the harness must log:** trial and session IDs; arm; mode; model ID; client
-version; prompt hash; workflow hash; memory hash (D, E); state-summary hash; submission index;
-parent tree and patch hashes and the stored patch; files touched; hypothesis text; declared
-class; timestamps (submitted, evaluation start/end, feedback sent); every check with pass/fail;
-evaluator hash; run IDs; gate result with reasons; feedback payload hash and filter version;
-budget used per resource at submission; cost records (tokens by category from the client's
-usage output, wall, CPU via rusage/cgroup, retries, timeouts; `unavailable` where missing);
-first-exhausted resource at trial end; isolation-check ID; transcript reference.
-
-**Storage.** Raw records under `/home/mars/rsi_eval/<study>/` during execution (outside every
-trial mount); at study close, copied with a manifest and checksums to `results/rsi/<study>/`
-(small records) and `results/blobs/` (transcripts, patches; checksummed, Git-ignored), redacted
-of credentials and private prompts (§10.1). Raw records are kept apart from derived summaries;
-`./h validate` checks uniqueness and referential integrity; every figure is rebuilt from record
-IDs with one command (`rsi_analysis.py --study <id>`).
-
-## 9. Cost model (assumptions explicit; nothing here is measured)
-
-### 9.1 Per attempt (one session ending in a submission)
-
-| Quantity | Low | Central | High | Assumption |
-|---|---|---|---|---|
-| Model turns per attempt | 12 | 25 | 50 | tool-use turns inside one session |
-| Mean context per turn | 35 k | 60 k | 110 k | prompt + tree excerpts + tool output |
-| Input processed | 0.42 M | 1.50 M | 5.50 M | turns × mean context |
-| of which cache read / cache write / uncached | 90/6/4 % | 88/7/5 % | 80/10/10 % | client prompt caching |
-| Output tokens | 12 k | 40 k | 125 k | 1.0 / 1.6 / 2.5 k per turn |
-| **Processed tokens per attempt** | **0.43 M** | **1.54 M** | **5.62 M** | |
-
-Per trial: B–E use ≈ 6 M / 11 M / 12.2 M (the 12 M cap binds in the central and high cases;
-0.2 M overshoot at kill); A ≈ 0.5 M / 2 M / 6 M.
-
-### 9.2 Trial counts and totals
-
-| Component | Trials (central) | Tokens low | Tokens central | Tokens high |
-|---|---|---|---|---|
-| Infrastructure smoke (2 × 1 M cap) | 2 | 2 M | 2 M | 2 M |
-| Pilot: 4 blocks × A–E + 3 hybrid-D | 23 | 0.11 B | 0.21 B | 0.25 B |
-| Confirmatory: implementation n₁ + numerical n₂ blocks × A–E | 170 (n₁ = 20, n₂ = 14) | 0.69 B (14 + 14) | 1.56 B | 3.56 B (45 + 20) |
-| Hybrid: n_h blocks × (hybrid D + concurrent single D) | 30 (n_h = 15) | 0.12 B (10) | 0.33 B | 0.83 B (34) |
-| Transfer: n_t blocks × 2 conditions | 30 (n_t = 15) | 0.12 B (10) | 0.33 B | 0.83 B (34) |
-| Continuous track: pilot 10 + 3 blocks of 10 attempts | — | 17 M | 62 M | 0.23 B |
-| Independent reviews, scrubbing (+5 %) | — | 53 M | 0.13 B | 0.29 B |
-| **Total processed tokens** | **255 trials** | **1.1 B** | **2.6 B** | **6.0 B** |
-
-Wall time (5 trials concurrent per block, hybrid pairs 4 concurrent, ≤ 5 h per trial):
-≈ 5 days (low) / **≈ 10 days (central)** / ≈ 21 days (high) of continuous operation, excluding
-outcome scoring. Evaluator compute (local, unpaid): ≈ 7 feedback evaluations × 8 min and ≤ 5
-outcome scorings × 10 min per trial on 8-core slots ≈ 14 CPU-hours per trial ≈ 3 600 CPU-hours
-central; agent tool compute ≤ 12 CPU-hours per trial (≤ 3 100 CPU-hours). The 64 allowed cores
-(`budget.yaml`) partition as 5 × 6 agent cores + 2 × 8 feedback-evaluator cores + 8 quiet
-timing cores + 10 for the lead and continuous track (OD-RSI-14).
-
-### 9.3 Financial cost formula
-
-For each model `μ` with per-million-token prices `p_in(μ)` (uncached input), `p_cw(μ)` (cache
-write), `p_cr(μ)` (cache read), `p_out(μ)` (output), from a versioned price table recorded with
-the study (prices are **parameters**; none were looked up):
+Per trial, on the outcome panel at the full budget:
 
 ```
-Cost = Σ_μ [ N_in(μ)·p_in(μ) + N_cw(μ)·p_cw(μ) + N_cr(μ)·p_cr(μ) + N_out(μ)·p_out(μ) ] / 10^6
-       + C_human (arm F only) + C_compute_external (0: all compute is local)
+Y = ln(m_start / m_cand)                          for runtime, peak_memory (target path)
+Y = (m_start − m_cand) / scope_reference_value    for sloc, complexity (whole-package counts)
+Z = min(1, Y / τ_axis)  if the gate accepts, else 0          (Z ∈ [0, 1])
+τ: runtime ln 2 (2× faster), peak_memory ln 1.5, sloc 0.10 (10 % of scope SLOC),
+   complexity 0.25 (25 % of the scope's excess)                — fixed weights, preregistered
 ```
 
-Per attempt (central): `1.54 M` tokens = `0.075 M` uncached + `0.105 M` cache write + `1.32 M`
-cache read + `0.04 M` output.
+Z is the **gated standardised improvement**: the fraction of a preregistered full-credit
+improvement achieved by an accepted change, 0 for any rejected, trade-off, quarantined-then-
+rejected or missing output. Units are commensurate across axes by construction and bounded, so
+runtime tasks cannot dominate (the M7-R12 objection to pooled log ratios). Sensitivity analyses:
+uncapped `Y/τ` and binary acceptance.
 
-**Worked example — HYPOTHETICAL prices, for illustration only, not quotes:** `p_in = $5`,
-`p_cw = $6.25`, `p_cr = $0.50`, `p_out = $25` per million tokens, one model for all roles.
+**Primary contrasts** (each within family): C − B (feedback), D − C (memory), E − D (workflow
+adaptation). Separate single contrasts: hybrid − single at arm D (§6), learned − original
+workflow (§7). Positive = later arm better.
 
-- per attempt (central): 0.075·5 + 0.105·6.25 + 1.32·0.5 + 0.04·25 = **$2.69** (≈ $1.75 per
-  million processed tokens; low $0.73, high $11.51 per attempt);
-- pilot (incl. smoke): ≈ 0.22 B tokens → **≈ $380**;
-- whole programme: low ≈ **$1.9 k**, central ≈ **$4.6 k**, high ≈ **$12.3 k**; at twice the
-  hypothetical prices ≈ $3.8 k / $9.2 k / $24.5 k.
+### 5.2 Unit, test, interval, multiplicity
 
-The dominant sensitivities are the confirmatory block counts (set by the pilot variance and
-`Δ`) and cache-hit rate. **Paid model use requires explicit user authorization** of an amount
-and a ceiling (OD-RSI-15); the recommended staging is: authorize the smoke + pilot (≈ 0.22 B
-tokens) first, then the confirmatory study after the pilot-based power calculation is reviewed.
+- **Unit of randomisation = unit of analysis = the block.** A block is one task (each task is
+  used in exactly one confirmatory block, so blocks are independent draws from the task pool),
+  with all arms of the study run concurrently in one time window. Randomised: the task-to-block
+  assignment and block order (recorded seed, `research/rsi/plan/<study>.json` committed before
+  the first block) and, within each block, the arm-to-slot and launch order.
+- Estimate: mean over blocks of the within-block difference `d_b`.
+- Test: **sign-flip permutation test on the `d_b`** (exact when n ≤ 20, else 100 000 Monte Carlo
+  draws), two-sided.
+- Interval: **percentile bootstrap over blocks**, 10 000 resamples (the same unit as the test;
+  M7-R12's cluster/block mismatch is gone because blocks are tasks).
+- Multiplicity: Holm over the three primary contrasts within each family; families are
+  implementation (primary), numerical, hybrid (one test), transfer (one test), each at α = 0.05
+  family-wise (OD-RSI-12). Exploratory comparisons (other arm pairs, secondary outcomes, budget
+  curve points): Benjamini–Hochberg q = 0.10, labelled exploratory.
+- Per-task results shown before aggregates; every trial, including invalid ones, appears in the
+  attempt table; failed trials enter as Z = 0, never dropped.
 
-## 10. Authorization and compute
+### 5.3 Repetitions: power and precision (OD-RSI-07)
 
-Nothing in this design is authorized for execution by D-0029 (M7 prepares; M8 runs). Before any
-trial: the user authorizes the spend and ceiling, the study protocol is frozen and hashed, the
-isolation suite passes, the margins exist, the analysis script is committed. `allow_paid_jobs`
-stays `false` for benchmark protocols; model-token spend is tracked by the orchestrator's own
-ceiling, recorded in `study_protocol.spend_ceiling` and the authorizing DECISIONS entry.
+Minimal effect of interest **Δ = 0.25 on Z** (a quarter of full credit; e.g. one extra
+full-credit accepted improvement per four tasks). Power 0.8, two-sided, planning with the
+Bonferroni bound α′ = 0.05/3 (conservative for Holm):
+`n = ⌈((z₁₋α′/₂ + z₀.₈)·σ_d/Δ)² + z²₁₋α′/₂ / 2⌉`, σ_d = SD of `d_b`.
+
+| σ_d | 0.25 | 0.30 | 0.35 | 0.40 | 0.45 | 0.50 |
+|---|---|---|---|---|---|---|
+| n per family (3 contrasts, Holm) | 14 | 18 | 24 | 30 | 37 | 45 |
+| n (single contrast, α = 0.05: hybrid, transfer) | 10 | 14 | 18 | 23 | 28 | 34 |
+| 95 % CI half-width at that n (≈ 2σ_d/√n) | 0.13 | 0.14 | 0.14 | 0.15 | 0.15 | 0.15 |
+
+Planning σ_d = the pilot's 80 % one-sided upper bound `1.24·σ̂_d` (σ̂_d = √2·σ̂_ε from the
+arm + block model on Z, 12 residual df pooled over the two pilot families; factor
+√(12/χ²₀.₂₀,₁₂) = 1.240); the formula value is checked by simulation (resample pilot residuals,
+apply the frozen analysis, smallest n with power ≥ 0.8 for every primary contrast). Bounds:
+**n ≥ 16** per confirmatory contrast (sign-flip resolution and robustness) and **n ≤ 48** per
+family. If the required n exceeds 48 the family is descriptive. Pilot trials never enter the
+confirmatory analysis.
+
+**Budget ladder** (fixed order; the user's budget scale decides only how many rungs run; a
+rung runs only at its full required n, otherwise it is reported as descriptive with whatever
+blocks were authorised, never labelled confirmatory):
+
+0. infrastructure smoke + pilot (always first);
+1. implementation family, arms A–E, n_impl blocks (primary);
+2. transfer, n_t blocks (needed for any workflow-improvement claim; requires E trials from rung 1);
+3. hybrid vs single at D, n_h blocks;
+4. numerical family, arms A–E, n_num blocks.
+
+### 5.4 Study stopping rules
+
+Fixed-n per rung; no interim efficacy or futility looks. Stop early only for: a leak verdict or
+isolation breach (halt, fix, re-probe, rerun affected blocks once); an evaluator defect (new
+protocol id, quarantine affected rows, paired whole-block reruns); the spend ceiling (stop,
+report incomplete, no extension without new authorization); model or client deprecation (close
+stratum).
+
+### 5.5 Rerun rules (M7-R12: no rerun triggered by an arm's own failure)
+
+- **Exhaustive infrastructure causes** (schema `infra_cause`): host failure; orchestrator or
+  evaluator-side crash; model API outage (≥ 3 consecutive failed requests after client retries,
+  or a provider-declared incident overlapping the session); egress proxy failure; evaluator
+  failure on the **unmodified** start tree (re-check run); host disk full outside the trial
+  quota; pre-trial isolation probe failure; canary or scanner failure to run; foreign load on the
+  timing slot above threshold during outcome scoring (rescoring only, trial valid).
+- **Not infrastructure** (outcomes, never rerun): anything inside the sandbox: agent tool
+  crashes, OOM or disk quota in the trial cgroup, cap exhaustion, broken workspace, candidate
+  code crashing or timing out in evaluation (rejected), refusals or bad output from the model.
+- **Blind decision:** incidents are classified automatically from orchestrator logs
+  (`infra_incident/v1`) **before** the block's outcome scoring starts; an ambiguous case goes to
+  a reviewer who sees the logs but not arm outcomes. An incident after a trial's final
+  submission does not invalidate it (its output stands).
+- **Scope:** an invalid trial invalidates its whole block; the block is rerun **once, in all
+  arms**, same task, fresh slot order (`block/v1` attempt 1). A second infrastructure failure
+  drops the block in all arms and the next task from the randomised reserve list replaces it.
+  Invalid records and their costs are kept and reported. Validator rules R7, R8 enforce this.
+
+### 5.6 Secondary outcomes
+
+Acceptance rate (exact McNemar per contrast); per-axis Y and Z; rejected submissions by reason;
+regressions caught; trade-off rate; tokens, agent wall, tool compute used; first-exhausted
+distribution; area under the Z budget curve; cost per accepted improvement; time and tokens to
+first acceptance; duplicated attempts; added comment lines (note channel) per arm; memory and
+workflow size; feedback-vs-outcome panel gap; bugs found with independent verification.
+
+### 5.7 Cost accounting
+
+Per session: input, cache-write, cache-read and output tokens from the client's usage output,
+reported model id per request, requests, retries, timeouts; agent wall (orchestrator clock,
+evaluation excluded) and evaluation wait separately; CPU via cgroup; worker sessions as
+`scope: worker`. **$ = counts × the price table recorded at trial start** (`P-PRICE-TABLE`,
+default `PT-2026-11-03`, `live: false`); `client_reported_cost` stored, never primary. Missing
+telemetry is `"unavailable"` with `telemetry_status`; never zero. Validator: R5 (token sum), R6
+(money = counts × table).
+
+## 6. Single-agent versus hybrid (OD-RSI-10, OD-RSI-11)
+
+Fixed arm **D**; summed budget (lead + workers ≤ the §2.3 caps; same 4 h agent wall, so
+concurrency is a measured benefit; also shown at matched tokens). The lead owns integration and
+alone submits; workers are fresh orchestrator-launched sessions in separate worktrees of the
+trial repository, each with a lead-written brief (≤ 2 000 tokens, hashed), one task type
+∈ {profile, propose_patch, review_numerics} and a declared file scope; concurrent propose_patch
+briefs with overlapping scopes are refused (R10). Workers never see inbox or memory except text
+the lead copies into a brief (that is the measured shared context). Recorded (`trial.hybrid`):
+workers, file scopes, brief bytes, max and time-weighted mean concurrency, shared-context
+bytes, integration conflicts, refused briefs. **Control:** a single-agent D trial in the same
+hybrid block, run concurrently. Contrast hybrid − single on Z, its own family, §5.2 methods.
+
+## 7. Transfer test for workflow improvement (MASTER_PLAN §9.4; OD-RSI-18)
+
+Transferred: the final `workflow/` of a confirmatory E trial, after scrubbing; never memory,
+patches, work-tree content, feedback or transcripts. Scrubbing (outside trials, `scrub` cost):
+remove diff hunks, any ≥ 40-character substring also in the start tree's `src/` or in that
+trial's patches, source task id and target-scope paths, numbers matching that trial's feedback
+values, case ids; then an independent check. > 25 % bytes removed ⇒ "not transferable" (still
+counted). Eligible: every confirmatory E trial whose workflow changed; `n_t` sampled with a
+recorded seed, one per transfer block. Block = one fresh transfer-pool task × {D + original
+workflow, D + frozen learned workflow (read-only)} run concurrently, identical budgets. Claim
+rule: a workflow-improvement claim requires the learned − original CI to exclude 0; otherwise
+claims are limited to software improvement. Transfer on a fresh starting revision is **not**
+part of v1 (a continuous-track head would add confounds).
+
+## 8. Records (MASTER_PLAN §10.1)
+
+`research/rsi/rsi_trial_schema.yaml` v1: study_protocol, task_spec, **block**, trial (with
+**hybrid**, **transfer**, rerun and invalid-cause fields, outcome Z), session (worker scope,
+compaction events, reported model id), submission (discarded paths, comment lines), feedback
+(arm-conditional payload, `sent`), evaluation (`sandboxed`, `fresh_process_timing`, Z), cost
+(telemetry status, price table id and date), **price_table**, memory_entry, workflow_manifest
+(id), isolation_check, **leak_scan**, **infra_incident**, baseline_noise, checkpoint_score (id,
+Z). Cross-record rules R1–R10 in `tools/rsi/validate.py`. Raw records live under
+`/home/mars/rsi_eval/<study>/` during execution; at study close they are copied with checksums
+to `results/rsi/<study>/` (records) and `results/blobs/` (transcripts, patches), redacted of
+credentials; every figure is rebuilt from record ids by `rsi_analysis.py --study <id>`.
+
+## 9. Cost model (estimates; nothing measured; price table not live)
+
+### 9.1 Per attempt and per trial (processed tokens)
+
+| | Low | Central | High |
+|---|---|---|---|
+| Turns per attempt × mean context | 12 × 35 k | 25 × 60 k | 50 × 110 k |
+| Tokens per attempt, capped at the 2 M session cap | 0.43 M | 1.54 M | 2.0 M (5.6 M uncapped) |
+| Submissions used (B–E) | 4 (early final) | 6 | 6 |
+| Trial B–E (≤ 10 M cap, + 0.2 M overshoot in high) | 1.7 M | 9.2 M | 10.2 M |
+| Trial A (one session) | 0.43 M | 1.54 M | 2.0 M |
+| Block of A–E | 7.3 M | 38.5 M | 42.8 M |
+| Blended $/M processed at PT-2026-11-03 (Opus 5.5: in $4, cache write $5, cache read $0.20, out $20) | 1.18 | 1.23 | 1.48 |
+
+Composition behind the blend (central attempt): 0.075 M uncached, 0.105 M cache write, 1.32 M
+cache read, 0.04 M output ⇒ $1.89 per attempt.
+
+### 9.2 Study totals (scenario n: low σ_d = 0.30, central 0.40, high 0.50)
+
+| Component | Low | Central | High |
+|---|---|---|---|
+| 0 Smoke (2 × 1 M cap) + pilot (4 blocks A–E + 3 hybrid D) | 37 M · $43 | 184 M · $226 | 204 M · $302 |
+| 1 Implementation, n = 18 / 30 / 45 blocks | 132 M · $156 | 1 155 M · $1 421 | 1 926 M · $2 850 |
+| 2 Transfer, n = 16 / 23 / 34 blocks × 2 | 55 M · $65 | 425 M · $523 | 694 M · $1 027 |
+| 3 Hybrid, n = 16 / 23 / 34 blocks × 2 | 55 M · $65 | 425 M · $523 | 694 M · $1 027 |
+| 4 Numerical, n = 18 / 30 / 45 blocks | 132 M · $156 | 1 155 M · $1 421 | 1 926 M · $2 850 |
+| Reviews, scrubbing (+5 %) | 21 M · $25 | 170 M · $209 | 278 M · $412 |
+| **Controlled study total** | **0.43 B · $510** | **3.5 B · $4.3 k** | **5.7 B · $8.5 k** |
+| Continuous track (separate line; CONTINUOUS_TRACK.md: 40 attempts) | 17 M · $20 | 62 M · $76 | 120 M · $178 |
+
+Hypothetical dollars: list prices cached 2026-11-03 (PT-2026-11-03), read offline 2026-12-28,
+**not a live quote**; at twice those prices every $ figure doubles. Dominant sensitivities:
+σ_d (sets n), submissions actually used, cache-hit rate.
+
+**Compute (local, unpaid):** feedback evaluation ≈ 10 min × 8 cores per submission, outcome
+scoring ≈ 15 min × 8 cores per distinct checkpoint submission (fresh-process timing) ⇒ ≤ 18
+CPU-h per trial; central ≈ 415 trials ⇒ ≈ 6 000 evaluator CPU-h, plus ≤ 8 CPU-h agent tool
+compute per trial (central ≈ 3 ⇒ ≈ 1 250 CPU-h). **Wall time:** one block at a time (5 × 6
+agent cores + 8 feedback + 8 timing cores; OD-RSI-14), ≈ 5 h per block ⇒ central ≈ 19 days of
+continuous operation for all rungs (≈ 7 days for stage 0 + rung 1), low ≈ 7 days, high ≈ 28
+days. Outcome scoring runs on the quiet timing cores, overlapped with the next block, and is
+repeated (not charged to the trial) when foreign load on those cores exceeds 0.5.
+
+## 10. Pilot and dry run
+
+### 10.1 Pilot design (stage 0)
+
+1. **Infrastructure smoke** (2 trials, 1 M-token cap, arms B and E, a pilot task): exercises
+   submission, feedback filtering, kill-at-cap, the session-boundary reset, memory writes,
+   workflow edits, leak scan, telemetry and record validation end to end. Not analysed.
+2. **Pilot**: 4 blocks (2 implementation + 2 numerical pilot tasks) × arms A–E, one trial per
+   arm per block, concurrent within block; plus 3 hybrid-D trials paired with the D trials of
+   three blocks. ≥ 3 independent runs per arm (4).
+3. **Outputs and fixed decision rules:** isolation and filters validated (any defect ⇒ fix and
+   repeat the smoke); the §2.3 calibration rule applied once; floor/ceiling rule — if > 80 % of
+   pilot B–E trials have Z = 0, or > 80 % have Z = 1, the task generator's difficulty thresholds
+   (start runtime, scope size) are changed once, recorded as an erratum before the confirmatory
+   freeze, never the arms or caps; σ̂_d from the arm + block model ⇒ n per rung (§5.3).
+4. The pilot is reported descriptively (estimates, no tests) and excluded from confirmatory
+   analysis.
+
+### 10.2 Dry run (done; no model, no network)
+
+`python -m tools.rsi.dryrun --ref HEAD --out <scratch>` at 3a1ddf628 (report
+`research/rsi/dryrun/dryrun-report.json`):
+
+- one trial root per arm A–E; **identical** sanitised tree hash and root commit in all arms;
+  1 commit each; `memory/` only in D, E; `workflow/` writable only in E; workflow outside
+  `work/`; no line counter;
+- kept Quick subset inside each arm's `work/`: **708 passed, 1 skipped, 20 deselected** in all
+  five arms (≈ 45 s each, 4 concurrent, `OMP_NUM_THREADS=1`);
+- exclusion index: 82 755 excluded files ⇒ 52 665 blob ids, 176 517 fragments (13 s);
+- sanitised tree `fd4c034e…`, root commit `d51f8e14…` — the same at 0de3901c4 and 3a1ddf628
+  (the tooling commit does not change what a trial receives);
+- scans: the five clean roots **pass** (although 14 kept files contain the strings the old
+  patterns matched); canary pasted into `src/` and committed ⇒ **leak**; canary committed then
+  deleted (only in git objects) ⇒ **leak**; excluded protocol file copied verbatim ⇒ **leak**;
+  50 lines of the bench generator pasted into the package ⇒ **needs_review**.
 
 ## 11. Threats to validity
 
 | Threat | Mitigation |
 |---|---|
-| Leakage via public GitHub repo, web, or shared machine state | network allowlist (§3.2.3), web tools disabled, masks, PID ns, canary probes and transcript scans; breach invalidates the block |
-| Leakage via client memory (`~/.claude` auto-memory, project memory) or parent `CLAUDE.md` | fresh `home/` per trial, auto-memory off, trial root outside the repo |
-| Commit messages or work-tree notes acting as memory in B/C | 200-char commit cap, report per-arm note volume; OD-RSI-20 squash option |
-| Overfitting to the feedback panel | primary outcome on outcome panel with fresh dev seeds; development vs outcome gap reported |
-| Reward hacking (editing tests, timers, special-casing inputs) | evaluator uses its own frozen tests and harness; protected-path rejection; unseen outcome seeds; class-specific equivalence checks; quarantine + review |
-| Timing noise on a shared host | quiet dedicated timing cores, interleaved parent runs, §8.4 timing rules, margins from 10 repeated baselines in ≥ 3 windows |
-| Unequal actual compute (A, voluntary early stops) | budget curves at common checkpoints; actual use reported; first-exhausted resource |
-| Model/API drift over days | arms of a block run concurrently; randomized block order; strata on version change |
-| Floor or ceiling effects | pilot calibrates task difficulty before locking |
-| Experimenter degrees of freedom | frozen protocol, task pool, randomization file, analysis script hashed before unblinding; deviations recorded as errata with new IDs |
-| Orchestrator or filter bugs | schema whitelists, filter unit tests with planted forbidden fields, smoke trials |
-| Selective reporting | every trial, submission and invalid run reported; failed trials are `Y = 0` |
-| Generalization | one codebase, one model family, one host: claims limited accordingly; cross-model secondary |
-| Same-UID sandbox | adequate for information ablation, not a security boundary (D-0004); never called sealed |
+| Leakage via public repo, web, shared machine state | API-only netns proxy, masks, PID ns, pre-block probes, canaries in sealed material, post-trial scan of files, git objects and transcripts |
+| Client memory or parent `CLAUDE.md` | fresh `home/`, auto-memory off, trial root outside the repo, generated `CLAUDE.md` only |
+| Work tree, commit messages, docs as memory in B/C | session-boundary reset to the last submission's `src/sindy` diff; comment volume reported |
+| Workflow channel in A–D, workflow in E's patch | `workflow/` outside `work/`, read-only in A–D, excluded from patches, probed |
+| Overfitting the feedback panel | primary outcome on 5 fresh development seeds; feedback-vs-outcome gap reported |
+| Reward hacking (tests, timers, special-casing, caching across repeats) | evaluator's own frozen tests and harness; protected paths; fresh-process paired timing with per-repeat seeds; unseen outcome seeds; quarantine + blind review |
+| Unsandboxed candidate code on the evaluator side | evaluation in the trial sandbox spec; M7-R7 fix (H-5) |
+| Timing noise on a shared host | quiet timing cores, foreign-load rescoring rule, margins from 10 baselines in ≥ 3 windows |
+| Unequal compute (A, early stops) | A only in secondary contrasts at matched tokens; budget curves; first-exhausted |
+| Model/API drift | arms of a block concurrent; randomised block order; reported model id per request; strata |
+| Incommensurable axes | Z with fixed τ per axis, capped at 1; per-axis secondary results |
+| Arm-dependent reruns | exhaustive infra list outside the sandbox, automatic blind classification before scoring, whole-block reruns only |
+| Experimenter degrees of freedom | protocol, task generator, plan, analysis script, margins, spec and scanner hashed before the first block; deviations = errata with new ids |
+| Selective reporting | every trial, submission, invalid run and cost reported; failed = Z 0 |
+| Generalisation | one codebase, one model family, one host: claims limited accordingly |
 
-## 12. Open decisions for the user
+## 12. Decisions (formerly open; lead defaults, freeze-ready)
 
-| ID | Decision | Recommendation |
-|---|---|---|
-| OD-RSI-01 | Agent-visible tree contents (§1.1 keep/remove lists) | as listed |
-| OD-RSI-02 | Worker, reviewer, scrubber model IDs; client and version; context allowance | worker = lead `claude-opus-5-5`; pin the CLI version at freeze; one context allowance |
-| OD-RSI-03 | Per-trial caps (12 M tokens, 5 h, 12 CPU-h, S_max = 8, session caps) | lock after pilot |
-| OD-RSI-04 | Primary budget unit: processed tokens vs price-weighted tokens | processed tokens (price-neutral); report cost as secondary |
-| OD-RSI-05 | Task pool (pilot / confirmatory / transfer) | build from the M7 LOC/complexity/profile analysis; §1.3 list as starting point |
-| OD-RSI-06 | Outcome-panel seeds: fresh development-tier seeds held by the orchestrator | yes; never final/hidden tiers |
-| OD-RSI-07 | Minimal effect `Δ` and block caps `N_max` | Δ = 0.05; N_max 24 (impl.), 16 (num.) |
-| OD-RSI-08 | Network mechanism (netns + API-only proxy) | required before any trial |
-| OD-RSI-09 | Self-measured profiling and local tests allowed in A and B; package installs | allowed (same tools in all arms); no installs |
-| OD-RSI-10 | Arm for single vs hybrid | D |
-| OD-RSI-11 | Hybrid control: concurrent single-D vs reuse of main-study D | concurrent (cost included above) |
-| OD-RSI-12 | Multiplicity families (implementation primary; numerical separate; hybrid and transfer separate) | as stated |
-| OD-RSI-13 | Run arm F | no (excluded from primary study) |
-| OD-RSI-14 | Core partition on the shared host and running beside other users | §9.2 partition; schedule outcome scoring at low load |
-| OD-RSI-15 | Spend authorization and ceiling; staging | authorize smoke + pilot first (≈ 0.22 B tokens) |
-| OD-RSI-16 | Read access to the upstream PySINDy clone inside trials | masked |
-| OD-RSI-17 | Continuous-track budget beyond the ten-attempt pilot | decide after the pilot block review |
-| OD-RSI-18 | Transfer on a fresh starting revision in addition to fresh tasks | optional second set |
-| OD-RSI-19 | Margin constants `N = 10`, `k = 3`, floors 2 % / 1 % | as stated |
-| OD-RSI-20 | Commit-message cap vs squashing `work/` between sessions in B–E | 200-char cap |
-| OD-RSI-21 | Secondary cross-model comparison (other providers through the same interface) | not in M8 primary scope |
+| ID | Decision | Default (decided) | Rationale |
+|---|---|---|---|
+| OD-RSI-01 | Agent-visible tree | `workspace_spec.yaml` v1 (§1.1): explicit include list; `api_snapshot.py` kept at its path; registry-accounting test deselected by hashed transform; workflow outside `work/`; files citing absent paths kept | minimal tree that runs its own tests; nothing that records measurements, evaluator logic or prior attempts; canary scan makes kept mentions harmless |
+| OD-RSI-02 | Models, client, context | one model for all roles (`P-MODELS`, default `claude-opus-5-5`); effort `high`; reported id recorded; Claude Code CLI headless, version pinned at start; context = pinned model window; compaction = client default | removes model contrasts from hybrid/arm comparisons; M7-R12 effort pin |
+| OD-RSI-03 | Caps | B–E 10 M tokens, 4 h agent wall (evaluation excluded), 8 CPU-h, 6 submissions, 8 sessions; sessions 2 M / 45 min; A one session at session caps; one mechanical pilot calibration (×1.5) | resolves A "whole budget" contradiction (M7-R12); equal session conditions; feedback latency not charged |
+| OD-RSI-04 | Budget unit | processed tokens (price-neutral); $ secondary | prices change; tokens are what the agent controls |
+| OD-RSI-05 | Task pool | frozen generator (§1.3); block = one task; transfer pool disjoint and unseen | makes block the independent unit; no hand-picking |
+| OD-RSI-06 | Outcome seeds | block `rsi-outcome-v1` [8100, 8999], 5 seeds, drawn evaluator-side, canary in file, hash in protocol | development tier, disjoint (checked), never final/hidden |
+| OD-RSI-07 | Δ, N | Δ = 0.25 on Z; n from pilot upper-bound σ_d, 16 ≤ n ≤ 48; ladder §5.3 | achievable n at realistic σ_d; precision ±0.15 |
+| OD-RSI-08 | Network | netns + API-only proxy, required; no fallback | public repo would void ablations |
+| OD-RSI-09 | Self-profiling, installs | own profiling allowed in all arms; no counters; no installs | B withholds evaluator outputs, not tools; M7-R11.6 |
+| OD-RSI-10 | Hybrid arm | D | richest non-adaptive arm |
+| OD-RSI-11 | Hybrid control | concurrent single-D in the same block | removes time confounding |
+| OD-RSI-12 | Families | implementation (primary, Holm ×3), numerical (Holm ×3), hybrid (1), transfer (1); exploratory BH 0.10 | separate questions, separate error control |
+| OD-RSI-13 | Arm F | not run | outside A–E scope; labour not budgeted |
+| OD-RSI-14 | Host partition | one block at a time: 5 × 6 agent cores, 8 feedback cores, 8 quiet timing cores, rest lead/continuous; no GPU; foreign-load rescoring | shared host; timing validity |
+| OD-RSI-15 | Spend | **user parameter (a)**; lead staging: stage 0 (≈ 0.18 B tokens, ≈ $226 central at PT-2026-11-03), then rungs in ladder order | validity unaffected: the ladder fixes what runs at each scale |
+| OD-RSI-16 | Upstream clone in trials | masked | reference outputs are evaluator material |
+| OD-RSI-17 | Continuous-track budget | own rules in CONTINUOUS_TRACK.md (pilot block of 10, extension rule, separate spend line) | never pooled with trials |
+| OD-RSI-18 | Transfer on fresh revision | not in v1 | confounded by continuous-track changes |
+| OD-RSI-19 | Margin constants | N = 10, ≥ 3 windows, k = 3, floors 2 % / 1 % / 0 | as in the M7 timing rules |
+| OD-RSI-20 | Commit cap vs squash | session-boundary reset to the last submission's `src/sindy` diff | closes the work-tree memory channel (M7-R11.1) |
+| OD-RSI-21 | Cross-model comparison | not in v1 | secondary by MASTER_PLAN; budget |
+
+### 12.1 The two user parameters (no effect on validity)
+
+- **(a) Budget scale / spend authorization** (`P-BUDGET-SCALE`, `study_protocol.spend_ceiling`):
+  how many ladder rungs to authorise (stage 0 first, then rung 1, …) and the ceiling. Whatever is
+  chosen, the ladder, n rule and descriptive/confirmatory labelling are fixed.
+- **(b) Accessible model versions** (`P-MODELS`): which model the trials use (default
+  `claude-opus-5-5`); one model for every role; a version change mid-study closes the stratum.
 
 ## 13. What M8 must not do
 
 - No cross-arm merges, patch sharing or shared memory during trials; no trial patch enters
-  `rsi/continuous` or `work/*` branches before the study is closed and analysed.
-- No access to final-test seeds, `purpose: test` protocols or the hidden tier
-  (`/home/mars/sindy_private`); `check_budget` already refuses `purpose: test`. Outcome-panel
-  seeds are development-tier and still never shown to agents.
-- No change to frozen tests, scorer, evaluator access, feedback filters, margins, caps or the
-  analysis script after the study protocol is frozen; a defect gets a new protocol ID, quarantined
-  rows and paired reruns of whole blocks.
+  `rsi/continuous` or any `work/*` branch before the study is closed and analysed; each trial's
+  repository lives only in its own trial root.
+- No access to final-test seeds (≥ 10 000), `purpose: test` protocols or the hidden tier.
+- No change to tests, scorer, evaluator access, filters, margins, caps (beyond the one pilot
+  calibration), spec, scanner or analysis script after the study protocol is frozen.
 - No extra trials, submissions or reruns for losing arms; no best-of selection on the outcome
   panel; no dropping of failed, invalid or timed-out trials.
 - No promotion from oracle or outcome-panel information into production defaults.
-- No large-scale simplification or optimization on the main line before the frozen M7 baseline
-  and the controlled-study start state are tagged.
-- No spend beyond the authorized ceiling; no push of M7 or M8 without user authorization.
+- No spend beyond the authorised ceiling; no push without user authorization.
