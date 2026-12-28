@@ -189,3 +189,77 @@ def test_r5_compat_small_h_xt_is_widened_with_a_warning():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         ps.SINDy(feature_library=lib).fit(u, t=t)
+
+
+# ------------------------------------------------------------------ re-review N-1..N-3
+@cap("PDE-08", "PDE-M2")
+@pytest.mark.parametrize("p", [12, 16, 20, 24])
+def test_n1_large_p_weights_stable_and_moments_exact(p):
+    """N-1: power-basis moments lost precision as p grew (weights amplified ~1e9x at p = 24)."""
+    from sindy.weak import trapezoid_weights
+    n = 2 * p + 1 + 40
+    c = np.linspace(0.0, 1.0, n)
+    s = 2 * c - 1
+    for m in (0, 1, 2):
+        w = axis_vector(c, p, m)
+        tr = trapezoid_weights(c) * bump(s, p, m) * 2.0 ** m
+        assert np.linalg.norm(w) <= 1.05 * np.linalg.norm(tr)
+        if m:
+            assert abs(w.sum()) < 1e-7 * np.abs(w).sum()
+
+
+@cap("PDE-08")
+def test_n1_large_p_exact_heat_residual():
+    x, t = np.linspace(0, np.pi, 201), np.linspace(0, 2, 201)
+    T, X = np.meshgrid(t, x, indexing="ij")
+    U = (np.exp(-0.3 * T) * np.sin(X) + 0.4 * np.exp(-1.2 * T) * np.sin(2 * X))[..., None]
+    for p in (8, 24):
+        lib = WeakPDELibrary(sindy.Polynomial(1, include_bias=False), 2, n_windows=50,
+                             window=(101, 101), p=p, seed=0)
+        th, y, _ = lib.weak_rows(U, t, Grid(x))
+        names = lib.names(["u"], ("x",))
+        xi = np.zeros(len(names))
+        xi[names.index("u_xx")] = 0.3
+        assert np.linalg.norm(th @ xi - y[:, 0]) < 1e-7 * np.linalg.norm(y)   # was 2.0 at p=24
+
+
+@cap("PDE-08")
+def test_n2_window_weights_are_cached():
+    """N-2: weights were recomputed per window (6-17x slower fits); equal windows share them."""
+    from sindy.weak import _unit_weights
+    x, t = np.linspace(0, 1, 64), np.linspace(0, 1, 50)
+    u = np.random.default_rng(0).normal(size=(50, 64, 1))
+    _unit_weights.cache_clear()
+    WeakPDELibrary(sindy.Polynomial(1, include_bias=False), 2, n_windows=200,
+                   window=(11, 13)).weak_rows(u, t, Grid(x))
+    info = _unit_weights.cache_info()
+    assert info.misses <= 6 and info.hits >= 900       # (axis, derivative order) pairs only
+
+
+@cap("OPT-17")
+@pytest.mark.parametrize("scale", [1e-8, 1e8])
+def test_n3_constraint_checks_are_scale_invariant(scale):
+    """N-3: orthogonal rows scaled 1e8 vs 1 warned 'nearly dependent' and failed."""
+    from sindy.optimizers import ConstrainedSR3
+    _, th, y, c, d = _csr3_problem()
+    c2, d2 = c.copy(), d.copy()
+    c2[0] *= scale
+    d2[0] *= scale
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        r = ConstrainedSR3(constraint_lhs=c2, constraint_rhs=d2, lam=1e-4, max_iter=200).fit(th, y)
+    assert r.status.state != "failed"
+    ref = ConstrainedSR3(constraint_lhs=c, constraint_rhs=d, lam=1e-4, max_iter=200).fit(th, y)
+    assert np.allclose(r.coef, ref.coef, rtol=1e-8, atol=1e-10)
+
+
+@cap("OPT-17")
+def test_n3_large_coefficients_homogeneous_constraint_not_failed():
+    from sindy.optimizers import ConstrainedSR3
+    rng = np.random.default_rng(1)
+    th = rng.normal(size=(200, 3))
+    xi = np.array([[2e8], [-2e8], [1.0]])
+    y = th @ xi
+    r = ConstrainedSR3(constraint_lhs=np.array([[1.0, 1.0, 0.0]]), constraint_rhs=np.array([0.0]),
+                       lam=1e-12, max_iter=50).fit(th, y)
+    assert r.status.state != "failed", r.status.message

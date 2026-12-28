@@ -138,8 +138,8 @@ windows, so the constant part of u leaked into derivative columns: with the defa
 gave spurious terms (review finding M5-R1). With the correction, the exact-equation residual of the
 weak rows on clean data is about 1e-7 relative at the default windows and below 1e-10 at 21 points.
 On uniform grids the weights' norm stays within a few percent of trapezoid's (no extra noise
-amplification); on strongly irregular grids with few points per window it can grow, so prefer
-windows of 21 points or more there. Windows need at least 2p+1 points per axis (an error below).
+amplification); on strongly irregular grids with few points per window it can grow (up to about
+40× at 21 points on random grids, re-review N-6), so prefer windows of 41 points or more there. Windows need at least 2p+1 points per axis (an error below).
 
 ## Evidence
 

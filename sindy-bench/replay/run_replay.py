@@ -345,9 +345,11 @@ def classify(t, raw, cerr, touches, timed_out_files, val, disp, ph_caps):
         cap, why = _touch_cap(ph[0], ph_caps)
         o, why = _by_disposition(cap, disp, f"raw {cand}; {why}")
         if o != "failure" and cap not in caps:
-            # M5-R9: the outcome rests only on the compat layer's own refusal label; flag it
-            return out(o, why + f"; {cap} comes only from the compat refusal label, not from "
-                       "the test's linked capabilities", needs_review=True,
+            # M5-R9 / re-review: the disposition comes only from the compat layer's own refusal
+            # label, not from the test's linked capabilities -> counted as a failure (compat gap
+            # or convention), never as an exclusion
+            return out("failure", why + f"; {cap} comes only from the compat refusal label, not "
+                       f"from the test's linked capabilities {caps} (would have been '{o}')",
                        via_compat_label=True)
         return out(o, why)
     return out("failure", f"raw {cand} with only implemented (M3/M4/M5-merged/compat) "
@@ -463,7 +465,7 @@ def write_report(outdir, primary, rows, extra, cerr, disp, negs=None, diag_rows=
     L += [f"- `{r['nodeid']}` {r['capability_ids']}" + (f" — NOTE: {PASS_NOTES[r['nodeid']]}"
                                                        if r["nodeid"] in PASS_NOTES else "") for r in ups]
     L += [""]
-    rev = [r for r in rows if r.get("needs_review") and not r.get("via_compat_label")]
+    rev = [r for r in rows if r.get("needs_review")]
     L += [f"## Non-NotImplemented failures classified pending/exclusion by capability ({len(rev)})",
           "", "These failed for a reason other than a placeholder or compat NotImplementedError; "
           "they are classified by their capability links, but listed so no candidate defect "
@@ -474,9 +476,9 @@ def write_report(outdir, primary, rows, extra, cerr, disp, negs=None, diag_rows=
     lab = [r for r in rows if r.get("via_compat_label")]
     L += ["", f"## Outcomes resting only on a compat refusal label ({len(lab)})", "",
           "The compat layer refused with NotImplementedError naming a capability that is not "
-          "among the test's linked capabilities; the outcome follows that capability's "
-          "disposition (review M5-R9). Each needs a human check that the refusal is the "
-          "intended scope decision and not a hidden gap.", ""]
+          "among the test's linked capabilities. Such outcomes are counted as `failure` (they "
+          "are also in the failure groups above), not as exclusions (review M5-R9, re-review).",
+          ""]
     for r in lab:
         L += [f"- `{r['nodeid']}` [{r['replay_outcome']}] {r['candidate_raw_outcome']}: "
               f"`{norm_cause(r)}`"]

@@ -82,6 +82,18 @@ RULES = [
     (r"_combinations",
      "PolynomialLibrary._combinations (private static) used by the test", "d",
      "test exercises an upstream private helper"),
+    (r"test_fit\[(STLSQ|SR3|ConstrainedSR3|DummyLinearModel)\].*WrappedOptimizer",
+     "WrappedOptimizer around a native optimizer or a plain linear model refused", "b",
+     "compat WrappedOptimizer: accept any object with fit/coef_ (native compat optimizers "
+     "unwrapped to their native config; plain linear models fitted per target), OPT-29; "
+     "found by the M5 re-review (previously an exclusion via the compat refusal label)"),
+    (r"test_bad_optimizers.*WrappedOptimizer\(DummyEmptyModel\)",
+     "WrappedOptimizer(model without fit) raises NotImplementedError, not InvalidParameterError",
+     "b", "compat WrappedOptimizer: validate the wrapped object (callable fit) and raise "
+     "sklearn's InvalidParameterError-compatible ValueError first"),
+    (r"test_normalize_columns.*_normalize_features",
+     "test calls the private helper pysindy.optimizers.base._normalize_features", "d",
+     "none (private upstream helper; native normalization is tested in tests/sindy)"),
 ]
 
 

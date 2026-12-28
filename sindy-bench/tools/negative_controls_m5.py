@@ -238,12 +238,11 @@ def main():
     L += ["", "Notes.", "",
           "* `pde-dx-scale` is the upstream-replay control that the replayed upstream tests did "
           "not detect; here it fails every oracle that uses a non-periodic finite difference.",
-          "* Weak-form tolerances: the package integrates with the composite trapezoid rule on "
-          "the window points, whose error on ∫u ∂^m φ falls like h^(2(p-m)) (measured with p = 4 "
-          "on 21-point windows: 2.7e-3 on the u_xx column, O(h⁴) under refinement). The weak "
-          "oracles therefore use p = 8 on 41-point windows (quadrature error < 1e-7) and compare "
-          "with Gauss–Legendre integrals of the analytic integrand. This is an accuracy property "
-          "of the documented quadrature, not a defect.",
+          "* Weak-form tolerances: the package integrates each window with a moment-corrected "
+          "trapezoid rule (`sindy.weak.axis_vector`, review M5-R1; plain trapezoid until then, "
+          "whose error with p = 4 on 21-point windows was 2.7e-3 on the u_xx column). The weak "
+          "oracles use p = 8 on 41-point windows and compare with Gauss–Legendre integrals of "
+          "the analytic integrand.",
           "* A defect counts as detected when an oracle exceeds its tolerance or raises "
           "(`weak-window-overrun` raises IndexError when the package reports window extents "
           "past the end of the trajectory)."]

@@ -30,6 +30,7 @@ error, not a silent increase); time and space coordinates come from the fit call
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from math import comb, gamma, sqrt, pi
 
 import numpy as np
@@ -69,20 +70,34 @@ def axis_vector(c: np.ndarray, p: int, m: int) -> np.ndarray:
     accurate on well-resolved windows but on short ones (≈ 2p+1 points) breaks the exact
     moments ∫ s^k ∂^m ψ (e.g. ∫ ∂²ψ = 0), so a constant part of u leaks into derivative
     columns (O(1) relative error at 9 points). The correction vanishes as the trapezoid
-    rule converges; K ≤ (n-1)//2 keeps the weights' norm near trapezoid's (noise)."""
+    rule converges; K ≤ (n-1)//2 keeps the weights' norm near trapezoid's (noise). The exact
+    moments come from Gauss-Legendre quadrature (exact for these polynomial integrands, and
+    stable for large p, unlike power-basis antiderivatives: re-review N-1). Weights depend on
+    the window only through its normalized nodes s, so they are cached (re-review N-2)."""
     a, b = c[0], c[-1]
     s = (2.0 * c - (a + b)) / (b - a)
-    w = trapezoid_weights(s) * bump(s, p, m)
-    K = min((c.size - 1) // 2, 2 * p + 1)
-    dpsi = Polynomial([1.0, 0.0, -1.0]) ** p
-    if m:
-        dpsi = dpsi.deriv(m)
-    eye = np.eye(K + 1)
-    V = np.stack([legendre.legval(s, eye[k]) for k in range(K + 1)])
-    mom = [(dpsi * Polynomial(legendre.leg2poly(eye[k]))).integ() for k in range(K + 1)]
-    r = np.array([q(1.0) - q(-1.0) for q in mom]) - V @ w
-    w = w + V.T @ np.linalg.lstsq(V @ V.T, r, rcond=None)[0]
+    w = _unit_weights(p, m, tuple(np.round(s, 12).tolist()))   # key tolerant of offset round-off
     return w * (b - a) / 2 * (2.0 / (b - a)) ** m
+
+
+@lru_cache(maxsize=4096)
+def _moments(p: int, m: int, K: int) -> np.ndarray:
+    """∫_{-1}^{1} ∂^m ψ(s) P_k(s) ds, k = 0..K, by Gauss-Legendre with p + K//2 + 2 nodes
+    (the integrand has degree 2p - m + K)."""
+    g, gw = legendre.leggauss(p + K // 2 + 2)
+    return legendre.legvander(g, K).T @ (gw * bump(g, p, m))
+
+
+@lru_cache(maxsize=4096)
+def _unit_weights(p: int, m: int, s: tuple) -> np.ndarray:
+    s = np.asarray(s)
+    w = trapezoid_weights(s) * bump(s, p, m)
+    K = min((s.size - 1) // 2, 2 * p + 1)
+    V = legendre.legvander(s, K).T
+    r = _moments(p, m, K) - V @ w
+    w = w + V.T @ np.linalg.lstsq(V @ V.T, r, rcond=None)[0]
+    w.flags.writeable = False
+    return w
 
 
 @dataclass(frozen=True)

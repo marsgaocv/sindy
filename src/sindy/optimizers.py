@@ -591,8 +591,7 @@ class SR3(_Config):
         if norms is not None:
             coef = coef / norms[:, None]
         res = None if cons is None else self._residual(coef)
-        if res is not None and self.project_output and \
-                res > _CONS_TOL * (1.0 + float(np.max(np.abs(self.constraint_rhs)))):
+        if res is not None and self.project_output and self._violated(coef):
             state = "failed"            # M5-R3: projected output must satisfy the constraints
             msg += (f"; FAILED: projected coefficients violate the constraints (max residual "
                     f"{res:.3g}); C is nearly rank-deficient or inconsistent in floating point")
@@ -626,7 +625,7 @@ def reorder_constraints(c, n_features: int, output_order: str = "feature") -> np
 
 
 _COND_WARN = 1.0 / np.sqrt(np.finfo(np.float64).eps)    # constraint rows: warn above this cond
-_CONS_TOL = 1e-8                                         # projected-output residual / (1+|d|)
+_CONS_TOL = 1e-8                                         # projected-output residual, relative
 
 
 def _row_basis(c, d, what="constraints"):
@@ -634,6 +633,9 @@ def _row_basis(c, d, what="constraints"):
     by the SVD of c (rank-revealing, explicit rcond = eps·max(m, K), as C5). Raises if
     rank([c | d]) > rank(c) (inconsistent). Returns (rows, rhs, rank)."""
     m, k = c.shape
+    rn = np.linalg.norm(c, axis=1)              # row scaling does not change the constraint set;
+    rn = np.where(rn > 0, rn, 1.0)              # normalize so the checks are scale-invariant
+    c, d = c / rn[:, None], d / rn              # (re-review N-3)
     u, s, vt = np.linalg.svd(c, full_matrices=False)
     tol = _EPS * max(m, k) * (s[0] if s.size else 0.0)
     r = int(np.sum(s > tol))
@@ -777,6 +779,15 @@ class ConstrainedSR3(SR3):
     def _residual(self, coef):
         c = self._feature_order(*coef.shape)
         return float(np.max(np.abs(c @ coef.ravel() - self.constraint_rhs)))
+
+    def _violated(self, coef) -> bool:
+        """True when some row i has |C_i ξ - d_i| > tol · (|d_i| + Σ_j |C_ij ξ_j| + ||C_i||),
+        i.e. above round-off relative to the magnitude of that row's terms (scale-invariant
+        in the rows of C and in Ξ; re-review N-3)."""
+        c = self._feature_order(*coef.shape)
+        x = coef.ravel()
+        scale = np.abs(self.constraint_rhs) + np.abs(c) @ np.abs(x) + np.linalg.norm(c, axis=1)
+        return bool(np.any(np.abs(c @ x - self.constraint_rhs) > _CONS_TOL * scale))
 
 
 # --------------------------------------------------------------------------- Lasso

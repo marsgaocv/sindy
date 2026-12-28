@@ -83,3 +83,16 @@ globally. The guide is corrected in place.
 `m5_paired_regressions.md` was produced at 4c2c6675, before 5b30f068 changed `_stlsq`
 (sparse_ind), SR3 (weights, KKT step) and model.py. It is re-run at the M5 review-fix commit.
 See the addendum in that file.
+
+## E-7 (re-review N-4) M5b report: H4 explanation and runtime
+
+- `m5b_pde.md` explains the candidate's lower weak-form error relative to PySINDy by "trapezoid
+  quadrature". After the M5-R1 fix the candidate uses a moment-corrected trapezoid rule. The
+  candidate's clean weak coefficient relative error improved by about three orders of magnitude
+  (burgers_pde 2.3e-5 → 4.3e-8, burgers_nu/independent 2.3e-5 → 2.8e-8, λ–ω 1.6e-4 → 1.3e-6;
+  re-review, from the 799c run). The preregistered H1–H4 verdicts are unchanged: the recovery
+  columns are identical and PySINDy parity is ≤ 1.96e-3 ≤ 0.05.
+- Runtime: the 799c re-run (with the first M5-R1 fix) made weak fits 6–17× slower (F-0017, N-2).
+  The runtime figures in `m5b_pde_after_review.md` are therefore not representative. The
+  final re-run after the caching fix is reported in `m5b_pde_final.md`.
+- The note in `negative_controls_m5.py` about trapezoid tolerances is updated in the tool.
