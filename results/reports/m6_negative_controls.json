@@ -1,0 +1,2596 @@
+{
+ "revision": "4576930dd88c9b48a2d8d16620168330fb272cb4",
+ "dirty": false,
+ "baseline": {
+  "history_cayley_hamilton": {
+   "ok": true,
+   "value": 2.7111395156587582e-14,
+   "tol": 1e-08,
+   "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+  },
+  "history_windows_per_trajectory": {
+   "ok": true,
+   "value": 2.5636917434913553e-16,
+   "tol": 1e-09,
+   "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+  },
+  "history_future_only": {
+   "ok": true,
+   "value": 2.5594486034636893e-14,
+   "tol": 1e-10,
+   "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+  },
+  "direct_matrix_powers": {
+   "ok": true,
+   "value": 1.4190514825919358e-16,
+   "tol": 1e-08,
+   "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+  },
+  "baseline_persistence": {
+   "ok": true,
+   "value": 0.0,
+   "tol": 0.0,
+   "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+  },
+  "baseline_linear_ar_ridge": {
+   "ok": true,
+   "value": 1.903664246669825e-14,
+   "tol": 1e-09,
+   "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+  },
+  "context_state_forecast": {
+   "ok": true,
+   "value": 4.346144017509203e-12,
+   "tol": 1e-08,
+   "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+  },
+  "context_history_forecast": {
+   "ok": true,
+   "value": 1.6792260224388945e-14,
+   "tol": 1e-09,
+   "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+  },
+  "context_invariance": {
+   "ok": true,
+   "value": 0.0,
+   "tol": 0.0,
+   "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+  },
+  "sel_split_ranges": {
+   "ok": true,
+   "value": 0.0,
+   "tol": 0.0,
+   "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+  },
+  "sel_leak_internal_valid": {
+   "ok": true,
+   "value": 0.0,
+   "tol": 0.0,
+   "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+  },
+  "sel_leak_internal_gap": {
+   "ok": true,
+   "value": 0.0,
+   "tol": 0.0,
+   "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+  },
+  "sel_leak_internal_test": {
+   "ok": true,
+   "value": 0.0,
+   "tol": 0.0,
+   "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+  },
+  "sel_refit_internal": {
+   "ok": true,
+   "value": 0.0,
+   "tol": 1e-12,
+   "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+  },
+  "sel_leak_explicit_valid": {
+   "ok": true,
+   "value": 0.0,
+   "tol": 0.0,
+   "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+  },
+  "sel_refit_explicit": {
+   "ok": true,
+   "value": 0.0,
+   "tol": 1e-12,
+   "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+  },
+  "sel_tolerance_rule": {
+   "ok": true,
+   "value": 0.0,
+   "tol": 0.0,
+   "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+  },
+  "sel_one_se_rule": {
+   "ok": true,
+   "value": 0.0,
+   "tol": 1e-12,
+   "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+  },
+  "sel_rollout_score": {
+   "ok": true,
+   "value": 1.3610218939606627e-12,
+   "tol": 1e-09,
+   "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+  },
+  "discovery_small_terms": {
+   "ok": true,
+   "value": 0.0,
+   "tol": 0.0,
+   "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+  }
+ },
+ "defects": {
+  "history-windows-cross-trajectories": {
+   "patch": [
+    "forecasting.py",
+    "ys, us, n_u, _, names, _ = self._prepare(y, dt, t, u, feature_names, control_names)",
+    "ys, us, n_u, _, names, _ = self._prepare(np.vstack(y) if isinstance(y, list) else y, dt, t, u, feature_names, control_names)"
+   ],
+   "class": "forecasting",
+   "why": "HistoryModel concatenates a list of trajectories before building delay windows, so windows span the boundary",
+   "failed_oracles": [
+    "history_windows_per_trajectory"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": false,
+     "value": 0.40248944198811054,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": true,
+     "value": 1.3610218939606627e-12,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "delay-window-lag-order": {
+   "patch": [
+    "forecasting.py",
+    "return np.hstack([y[k - j] for j in range(lags)]), y[k + reach], k",
+    "return np.hstack([y[k - lags + 1 + j] for j in range(lags)]), y[k + reach], k"
+   ],
+   "class": "forecasting",
+   "why": "delay_windows stores the lags oldest-first while forecast windows are newest-first",
+   "failed_oracles": [
+    "baseline_linear_ar_ridge",
+    "context_history_forecast",
+    "history_cayley_hamilton",
+    "history_future_only",
+    "history_windows_per_trajectory"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": false,
+     "value": 2.970132956349836,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": false,
+     "value": 0.8366628773220119,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": false,
+     "value": 2.1382491041762424,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": false,
+     "value": 2.2937213750873346,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": false,
+     "value": 100395.09023138785,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": true,
+     "value": 1.3610218939606627e-12,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "direct-target-off-by-one": {
+   "patch": [
+    "forecasting.py",
+    "zi, ti, _ = delay_windows(yi, self.lags, reach=h)",
+    "zi, ti, _ = delay_windows(yi, self.lags, reach=h + 1)"
+   ],
+   "class": "forecasting",
+   "why": "DirectForecaster regresses horizon h on the target y[k+h+1]",
+   "failed_oracles": [
+    "direct_matrix_powers"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": false,
+     "value": 0.4352855388845529,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": true,
+     "value": 1.3610218939606627e-12,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "forecast-includes-last-observation": {
+   "patch": [
+    "forecasting.py",
+    "out = BatchForecast(t, states[:, 1:, :d], st)",
+    "out = BatchForecast(t, states[:, :-1, :d], st)"
+   ],
+   "class": "forecasting",
+   "why": "delay-model rollout returns the last observed sample as the first prediction",
+   "failed_oracles": [
+    "baseline_linear_ar_ridge",
+    "context_history_forecast",
+    "history_cayley_hamilton",
+    "history_future_only"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": false,
+     "value": 0.1086202352487027,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": false,
+     "value": 0.729996042553752,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": false,
+     "value": 0.1799598783007648,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": false,
+     "value": 0.0653689313334469,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": true,
+     "value": 1.3610218939606627e-12,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "context-times-shifted": {
+   "patch": [
+    "forecasting.py",
+    "tf = t_last + scale * np.arange(1, horizon + 1, dtype=np.float64)",
+    "tf = t_last + scale * np.arange(0, horizon, dtype=np.float64)"
+   ],
+   "class": "forecasting",
+   "why": "context forecast times start at t_last instead of t_last + dt",
+   "failed_oracles": [
+    "context_history_forecast",
+    "context_state_forecast"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": false,
+     "value": 0.05000000000000071,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": false,
+     "value": 0.05000000000000071,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": true,
+     "value": 1.3610218939606627e-12,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "context-wrong-initial-state": {
+   "patch": [
+    "forecasting.py",
+    "out = model.forecast(c[-1], steps=horizon, u=cu)",
+    "out = model.forecast(c[-2], steps=horizon, u=cu)"
+   ],
+   "class": "forecasting",
+   "why": "state context forecast integrates from the second-to-last context sample",
+   "failed_oracles": [
+    "context_state_forecast"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": false,
+     "value": 0.03920151809863857,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": true,
+     "value": 1.3610218939606627e-12,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "linear-ar-window-reversed": {
+   "patch": [
+    "baselines.py",
+    "            z.append(zi)\n            tg.append(ti)",
+    "            z.append(zi[:, ::-1])\n            tg.append(ti)"
+   ],
+   "class": "forecasting",
+   "why": "LinearAR fits on reversed window columns (forecast windows are newest-first)",
+   "failed_oracles": [
+    "baseline_linear_ar_ridge"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": false,
+     "value": 2.8449427724312533,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": true,
+     "value": 1.3610218939606627e-12,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "leak-pool-thresholds-train-valid": {
+   "patch": [
+    "select.py",
+    "data, sp.folds[0].train, library=library, optimizer=optimizer,",
+    "data, list(sp.folds[0].train) + [s for un in sp.folds[0].valid for s in un], library=library, optimizer=optimizer,"
+   ],
+   "class": "leakage",
+   "why": "candidate-pool threshold grid computed from train + validation rows",
+   "failed_oracles": [
+    "sel_leak_explicit_valid",
+    "sel_leak_internal_valid"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": false,
+     "value": Infinity,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": false,
+     "value": Infinity,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": true,
+     "value": 1.3610218939606627e-12,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "leak-segment-overrun": {
+   "patch": [
+    "select.py",
+    "x = self.xs[s.traj][s.start:s.stop]",
+    "x = self.xs[s.traj][s.start:s.stop + 3]"
+   ],
+   "class": "leakage",
+   "why": "every segment slice reads 3 samples into the next block (the purge gap) before differentiation / smoothing",
+   "failed_oracles": [
+    "sel_leak_internal_gap",
+    "sel_refit_internal",
+    "sel_rollout_score"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": false,
+     "value": null,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients",
+     "error": "ValueError: operands could not be broadcast together with shapes (10,2) (6,2) ",
+     "trace": "Traceback (most recent call last):\n  File \"/home/mars/sindy/.claude/worktrees/agent-ab830eaf9ef70858e/sindy-bench/oracles/m6_oracles.py\", line 49, in run\n    v = float(f())\n              ^^^\n  File \"/home/mars/sindy/.claude/worktrees/agent-ab830eaf9ef70858e/sindy-bench/oracles/m6_oracles.py\", line 437, in sel_leak_internal_gap\n    float(np.max(np.abs(a.coefficients - b.coefficients)))\n                        ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~\nValueError: operands could not be broadcast together with shapes (10,2) (6,2) \n"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": false,
+     "value": 1.1404856021093443e-11,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": false,
+     "value": 0.0008051810741753512,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "leak-purge-zero": {
+   "patch": [
+    "select.py",
+    "purge = max([reach(d, h_min) for d in probe] + [reach(reference, h_min)]) + 1 \\",
+    "purge = 0 * max([reach(d, h_min) for d in probe] + [reach(reference, h_min)]) \\"
+   ],
+   "class": "leakage",
+   "why": "purge set to 0 although the pool holds filters with reach up to 16: training rows abut validation rows (near-duplicates), the block formerly purged is used for training",
+   "failed_oracles": [
+    "sel_leak_internal_gap",
+    "sel_leak_internal_valid",
+    "sel_refit_internal",
+    "sel_rollout_score",
+    "sel_split_ranges"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": false,
+     "value": 4.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": false,
+     "value": Infinity,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": false,
+     "value": null,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients",
+     "error": "ValueError: operands could not be broadcast together with shapes (10,2) (6,2) ",
+     "trace": "Traceback (most recent call last):\n  File \"/home/mars/sindy/.claude/worktrees/agent-ab830eaf9ef70858e/sindy-bench/oracles/m6_oracles.py\", line 49, in run\n    v = float(f())\n              ^^^\n  File \"/home/mars/sindy/.claude/worktrees/agent-ab830eaf9ef70858e/sindy-bench/oracles/m6_oracles.py\", line 437, in sel_leak_internal_gap\n    float(np.max(np.abs(a.coefficients - b.coefficients)))\n                        ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~\nValueError: operands could not be broadcast together with shapes (10,2) (6,2) \n"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": false,
+     "value": 1.3347547443215255e-10,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": false,
+     "value": Infinity,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "leak-valid-into-test": {
+   "patch": [
+    "select.py",
+    "end = n - n_te - (purge if n_te else 0)",
+    "end = n - (purge if n_te else 0)"
+   ],
+   "class": "leakage",
+   "why": "validation block placed without subtracting the sealed tail: it overlaps the test samples",
+   "failed_oracles": [
+    "sel_leak_internal_gap",
+    "sel_leak_internal_test",
+    "sel_leak_internal_valid",
+    "sel_refit_internal",
+    "sel_split_ranges"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": false,
+     "value": 3.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": false,
+     "value": Infinity,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": false,
+     "value": null,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients",
+     "error": "ValueError: operands could not be broadcast together with shapes (10,2) (6,2) ",
+     "trace": "Traceback (most recent call last):\n  File \"/home/mars/sindy/.claude/worktrees/agent-ab830eaf9ef70858e/sindy-bench/oracles/m6_oracles.py\", line 49, in run\n    v = float(f())\n              ^^^\n  File \"/home/mars/sindy/.claude/worktrees/agent-ab830eaf9ef70858e/sindy-bench/oracles/m6_oracles.py\", line 437, in sel_leak_internal_gap\n    float(np.max(np.abs(a.coefficients - b.coefficients)))\n                        ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~\nValueError: operands could not be broadcast together with shapes (10,2) (6,2) \n"
+    },
+    "sel_leak_internal_test": {
+     "ok": false,
+     "value": null,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model",
+     "error": "ValueError: operands could not be broadcast together with shapes (10,2) (6,2) ",
+     "trace": "Traceback (most recent call last):\n  File \"/home/mars/sindy/.claude/worktrees/agent-ab830eaf9ef70858e/sindy-bench/oracles/m6_oracles.py\", line 49, in run\n    v = float(f())\n              ^^^\n  File \"/home/mars/sindy/.claude/worktrees/agent-ab830eaf9ef70858e/sindy-bench/oracles/m6_oracles.py\", line 447, in sel_leak_internal_test\n    float(np.max(np.abs(a.coefficients - b.coefficients)))\n                        ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~\nValueError: operands could not be broadcast together with shapes (10,2) (6,2) \n"
+    },
+    "sel_refit_internal": {
+     "ok": false,
+     "value": 1.2710688124577396e-10,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": true,
+     "value": 1.3610218939606627e-12,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "refit-reads-gap": {
+   "patch": [
+    "select.py",
+    "segs = list(last.train) + [s for un in last.valid for s in un]",
+    "segs = _merge(list(last.train) + [s for un in last.valid for s in un], sp)"
+   ],
+   "class": "leakage",
+   "why": "refit=True refits on one contiguous segment, reading the purge gap",
+   "failed_oracles": [
+    "sel_leak_internal_gap",
+    "sel_refit_internal"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": false,
+     "value": 7.133795534628924,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": false,
+     "value": 1.9252288059683843e-10,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": true,
+     "value": 1.3610218939606627e-12,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "tolerance-most-terms": {
+   "patch": [
+    "select.py",
+    "return (table[i][\"n_terms\"], -sp if np.isfinite(sp) else 0.0, i)",
+    "return (-table[i][\"n_terms\"], -sp if np.isfinite(sp) else 0.0, i)"
+   ],
+   "class": "selection",
+   "why": "tie-break picks the eligible candidate with the most active terms",
+   "failed_oracles": [
+    "discovery_small_terms",
+    "sel_one_se_rule",
+    "sel_tolerance_rule"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": false,
+     "value": 2.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": false,
+     "value": 1.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": true,
+     "value": 1.3610218939606627e-12,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": false,
+     "value": 9.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "tie-break-smallest-sparsity": {
+   "patch": [
+    "select.py",
+    "return (table[i][\"n_terms\"], -sp if np.isfinite(sp) else 0.0, i)",
+    "return (table[i][\"n_terms\"], sp if np.isfinite(sp) else 0.0, i)"
+   ],
+   "class": "selection",
+   "why": "second tie-break prefers the smallest threshold instead of the largest",
+   "failed_oracles": [
+    "sel_one_se_rule",
+    "sel_tolerance_rule"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": false,
+     "value": 1.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": false,
+     "value": 1.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": true,
+     "value": 1.3610218939606627e-12,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "one-se-without-sqrt-n": {
+   "patch": [
+    "select.py",
+    "se = float(np.std(units[best], ddof=1) / np.sqrt(n_units))",
+    "se = float(np.std(units[best], ddof=1))"
+   ],
+   "class": "selection",
+   "why": "1-SE rule uses the standard deviation instead of the standard error",
+   "failed_oracles": [
+    "sel_one_se_rule"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": false,
+     "value": 3.199214811729924,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": true,
+     "value": 1.3610218939606627e-12,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "rollout-failure-charged-zero": {
+   "patch": [
+    "select.py",
+    "e = np.where(bad[:, hz], MAX_ERROR, np.minimum(e, MAX_ERROR))",
+    "e = np.where(bad[:, hz], 0.0, np.minimum(e, MAX_ERROR))"
+   ],
+   "class": "selection",
+   "why": "failed (diverged) rollouts charged 0 instead of the cap 10",
+   "failed_oracles": [
+    "sel_rollout_score"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": false,
+     "value": 1.0,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "rollout-scale-validation": {
+   "patch": [
+    "select.py",
+    "fold_scales = [_scales(data, f.train, ref) for f in sp.folds]",
+    "fold_scales = [_scales(data, [s for u in f.valid for s in u], ref) for f in sp.folds]"
+   ],
+   "class": "selection",
+   "why": "criterion normalization by the validation instead of the training scale",
+   "failed_oracles": [
+    "sel_rollout_score"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": false,
+     "value": 0.35499549473786113,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  },
+  "refit-training-only": {
+   "patch": [
+    "select.py",
+    "segs = list(last.train) + [s for un in last.valid for s in un]",
+    "segs = list(last.train)"
+   ],
+   "class": "selection",
+   "why": "refit=True refits on the training block only",
+   "failed_oracles": [
+    "sel_refit_explicit",
+    "sel_refit_internal"
+   ],
+   "detected": true,
+   "results": {
+    "history_cayley_hamilton": {
+     "ok": true,
+     "value": 2.7111395156587582e-14,
+     "tol": 1e-08,
+     "what": "HistoryModel(lags=2, Polynomial(1), threshold 1e-6) on a damped oscillator observed in x only: coefficients = Cayley\u2013Hamilton recursion (0, 2e^{-a dt}cos(w dt), -e^{-2a dt}); forecast = analytic solution"
+    },
+    "history_windows_per_trajectory": {
+     "ok": true,
+     "value": 2.5636917434913553e-16,
+     "tol": 1e-09,
+     "what": "HistoryModel(lags=3, Polynomial(1), threshold 0) on two noisy trajectories (lengths 60, 80): coefficients = lstsq on rows built per trajectory (no window spans the boundary), in the documented term order"
+    },
+    "history_future_only": {
+     "ok": true,
+     "value": 2.5594486034636893e-14,
+     "tol": 1e-10,
+     "what": "history forecast returns future samples only: first predicted sample is y[k0+1] (analytic), t = dt\u00b7(1..H), for single and batched windows"
+    },
+    "direct_matrix_powers": {
+     "ok": true,
+     "value": 1.4190514825919358e-16,
+     "tol": 1e-08,
+     "what": "DirectForecaster(horizons 1..6, lags=1, Polynomial(1), threshold 0) on x_{k+1} = \u03a6 x_k: horizon-h coefficients = (0; (\u03a6^h)\u1d40), forecast = \u03a6^h x0, t = h\u00b7dt"
+    },
+    "baseline_persistence": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "Persistence: forecast = the last window sample repeated, t = dt\u00b7(1..H)"
+    },
+    "baseline_linear_ar_ridge": {
+     "ok": true,
+     "value": 1.903664246669825e-14,
+     "tol": 1e-09,
+     "what": "LinearAR(order=3, alpha=0.7) on two noisy 2-D trajectories: coefficients = ridge closed form (A\u1d40A + \u03b1 diag(0, 1, \u2026, 1))\u207b\u00b9A\u1d40Y on per-trajectory windows (intercept unpenalized); 10-step forecast = own recursion"
+    },
+    "context_state_forecast": {
+     "ok": true,
+     "value": 4.346144017509203e-12,
+     "tol": 1e-08,
+     "what": "sindy.forecast(context, H, t=t0+dt\u00b7k, Polynomial(1), threshold 0): equals 'own FD + own lstsq on the context, then expm from its last state', at absolute times t_last + dt\u00b7(1..H)"
+    },
+    "context_history_forecast": {
+     "ok": true,
+     "value": 1.6792260224388945e-14,
+     "tol": 1e-09,
+     "what": "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): equals own windows + own lstsq + own recursion from the last 2 samples, at times t_last + dt\u00b7(1..H)"
+    },
+    "context_invariance": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "context forecast is a function of the context only: identical states for a context cut from series with different futures, and a batch member equals its single-context forecast (tune=False and tune=True)"
+    },
+    "sel_split_ranges": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "internal block split of one trajectory (n=1000, valid 0.25, test 0.1): purge = max documented reach over the default pool and the reference + 1 (= 17), and train / gap / valid / gap / test ranges follow the documented arithmetic"
+    },
+    "sel_leak_internal_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing the validation block (own ranges) never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_leak_internal_gap": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, internal split: perturbing both purge gaps (own ranges) changes nothing: identical report and final coefficients"
+    },
+    "sel_leak_internal_test": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own range) changes nothing in the selection or the final model"
+    },
+    "sel_refit_internal": {
+     "ok": false,
+     "value": 1.546321536738601e-10,
+     "tol": 1e-12,
+     "what": "refit=True (internal split) equals SINDy(chosen config).fit on exactly [train, valid] as two segments (own ranges; gap and test excluded)"
+    },
+    "sel_leak_explicit_valid": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "leakage, explicit validation trajectories: perturbing them never changes the pool configs or any candidate's training coefficients"
+    },
+    "sel_refit_explicit": {
+     "ok": false,
+     "value": 3.908047293939987e-09,
+     "tol": 1e-12,
+     "what": "refit=True with validation= equals SINDy(chosen config).fit on the training plus the validation trajectories"
+    },
+    "sel_tolerance_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "tolerance rule (one validation unit; forecasting and discovery runs): the chosen index equals the rule recomputed from the report table (5 % of |L_best|, floor 1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has several eligible candidates"
+    },
+    "sel_one_se_rule": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 1e-12,
+     "what": "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the recorded SE equals std(unit losses of best, ddof=1)/\u221a4 and the bound, the number of eligible candidates and the chosen index equal the rule recomputed from the table (on this fixture SE and SD select different candidates)"
+    },
+    "sel_rollout_score": {
+     "ok": true,
+     "value": 1.3610218939606627e-12,
+     "tol": 1e-09,
+     "what": "rollout criterion recomputed for every candidate of an explicit pool (STLSQ thresholds on Polynomial(3) plus a deliberately stiff candidate whose RK4 rollout diverges): own RK4, own features, training-std normalization, cap 10, failures charged 10; the stiff candidate must be charged (it fails)"
+    },
+    "discovery_small_terms": {
+     "ok": true,
+     "value": 0.0,
+     "tol": 0.0,
+     "what": "discovery selection on a clean system with small true coefficients (0.05, 0.08; below the default threshold 0.1): exact support recovered"
+    }
+   }
+  }
+ },
+ "specificity_ok": true,
+ "all_detected": true,
+ "sensitivity": [
+  18,
+  18
+ ]
+}
