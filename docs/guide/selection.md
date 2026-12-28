@@ -136,6 +136,12 @@ block (last fold). The report's `refit` gives the data used.
 `refit="all"` refits on every non-test sample of each trajectory as one contiguous
 segment, gap included. The context hook uses this mode.
 
+The report records whether the refit changed the selected support
+(`model.selection.refit["support_changed"]`, with a warning). Selection compares the candidates'
+training-block fits; the returned model is the refit, and a coefficient near the threshold can
+switch on or off when data are added. In the M6c pilot this happened in up to 80 % of the noisy
+Lorenz cases and never on clean data.
+
 ## 6. Context forecasting (`sindy.forecast(..., tune=True)`)
 
 `sindy.select.tune_context(context, kind=, dt=, u=, lags=, library=, optimizer=,
@@ -184,3 +190,24 @@ on the model drops a stale report. The report is not saved by `sindy.save`.
 - Rollout scoring uses fixed-step RK4 on the sample grid. It is not the adaptive integrator
   of `forecast()`, so it can differ for stiff candidates.
 - `DiscreteSINDy` has no tuning path yet.
+
+## 9. Measured limitations (M6c pilot, development data)
+
+These are from `results/reports/m6c_findings.md` (10 seeds, 4 systems, noise 0/1/5 %). The rules
+above are unchanged; changing them needs a preregistered comparison on fresh data.
+
+- **Discovery under noise.** With one validation unit, `objective="discovery"` (derivative
+  criterion, 5 % tolerance, fewest-terms tie-break) underfits when noise is 1 % or more. At 5 %
+  it kept about 2 of 4 true terms. The forecasting objective had the higher support F1 on average.
+  With noisy data, compare both objectives, inspect `model.selection.table`, and prefer several
+  validation units (`n_valid_blocks` or several validation trajectories) so that the 1-SE rule
+  applies.
+- **Chaotic systems.** The default rollout horizons (10/25/50 steps) can be far shorter than the
+  forecast horizon of interest. On noisy Lorenz (dt = 0.002), forecasting selection chose models
+  that forecast worse than the defaults. Set `horizons=` to the horizon you care about.
+- **History models.** Tuned delay models with long lags can be unstable. On clean Lorenz observed
+  in x only, the tuned history model diverged in 67 % of the test forecasts. Check
+  `forecast(...).status`.
+- **Cost.** The default pool is 121 candidates and about 1,090 fits including the bootstrap
+  stability refits: about 4 s for 2,000 samples and 12–14 s for 5,000, single-threaded.
+
