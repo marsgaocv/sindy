@@ -200,7 +200,7 @@ above are unchanged; changing them needs a preregistered comparison on fresh dat
   criterion, 5 % tolerance, fewest-terms tie-break) underfits when noise is 1 % or more. At 5 %
   it kept about 2 of 4 true terms. The forecasting objective had the higher support F1 on average.
   With noisy data, compare both objectives, inspect `model.selection.table`, and prefer several
-  validation units (`n_valid_blocks` or several validation trajectories) so that the 1-SE rule
+  validation units (several validation trajectories, or the internal split with `n_valid_blocks=k`) so that the 1-SE rule
   applies.
 - **Chaotic systems.** The default rollout horizons (10/25/50 steps) can be far shorter than the
   forecast horizon of interest. On noisy Lorenz (dt = 0.002), forecasting selection chose models
