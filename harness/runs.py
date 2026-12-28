@@ -35,7 +35,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from . import config, events, gpu, sandbox, schemas
+from . import case_v2, config, events, gpu, sandbox, schemas
 
 FINAL = {"completed", "failed", "unsupported", "timeout", "rejected"}
 WORKER_STATUSES = {"completed", "failed", "unsupported"}
@@ -324,8 +324,13 @@ def _execute_locked(rdir: Path, attempt: int) -> int:
                           case_id=case["case_id"], attempt=attempt, **kw)
             started = True
 
+        core_locks: list[int] = []
         try:
             my_cores = cores[slot * p["threads"]:(slot + 1) * p["threads"]]
+            v2 = case_v2.config_of(case)             # SINDy-Bench v2 rules (harness/case_v2.py)
+            if v2 is not None:                       # host-wide exclusive cores across runs
+                got, core_locks = case_v2.claim_cores(cores, p["threads"])
+                my_cores = got or my_cores
             wdir = rdir / "work" / key
             wdir.mkdir(parents=True, exist_ok=True)
             (wdir / ".tmp").mkdir(exist_ok=True)
@@ -353,6 +358,11 @@ def _execute_locked(rdir: Path, attempt: int) -> int:
             inp = {"run_id": cfg["run_id"], "task_key": key, "case": case,
                    "protocol_id": p["protocol_id"], "output_dir": str(wdir),
                    "artifact_dir": str(wdir / "artifacts"), "attempt": attempt}
+            isolate = bool(v2 and v2.get("worker_isolation"))
+            if isolate:
+                if not use_sandbox:
+                    raise RuntimeError("bench_v2 worker_isolation requires sandbox: true")
+                inp["case"] = case_v2.worker_case(case)
             prep = None
             if reg.get("bench"):
                 from . import bench_bridge
@@ -364,7 +374,9 @@ def _execute_locked(rdir: Path, attempt: int) -> int:
             cmd = [py, str(config.ROOT / reg["script"]), *reg.get("args", []),
                    "--input", str(inp_path), "--output", str(out_path)]
             cmd = ["taskset", "-c", ",".join(map(str, my_cores)), *cmd]
-            if use_sandbox:
+            if use_sandbox and isolate:
+                cmd = sandbox.wrap(cmd, writable=[], isolate=case_v2.isolation(rdir, wdir))
+            elif use_sandbox:
                 cmd = sandbox.wrap(cmd, writable=[wdir])
             log_base = rdir / "logs" / f"{key}.a{attempt}"
             with open(f"{log_base}.out", "w") as fo, open(f"{log_base}.err", "w") as fe:
@@ -373,9 +385,15 @@ def _execute_locked(rdir: Path, attempt: int) -> int:
                 with plock:
                     procs[key] = pr
                 start_event(cores=my_cores, gpu=gpu_id, pgid=pr.pid)
+                tinfo = None
                 try:
-                    rc = pr.wait(timeout=timeout)
-                    timed_out = False
+                    if v2 is not None:               # CPU accounting and the v2 timeout rule
+                        rc, timed_out, tinfo = case_v2.wait(
+                            pr, timeout, rule=v2.get("timeout_rule", "cpu"),
+                            backstop_factor=float(v2.get("wall_backstop_factor", 3.0)))
+                    else:
+                        rc = pr.wait(timeout=timeout)
+                        timed_out = False
                 except subprocess.TimeoutExpired:
                     os.killpg(pr.pid, signal.SIGKILL)
                     pr.wait()
@@ -384,13 +402,19 @@ def _execute_locked(rdir: Path, attempt: int) -> int:
                     with plock:
                         procs.pop(key, None)
             wall = time.perf_counter() - t0
+
+            def fin(*a, _tinfo=tinfo):               # v2 timings ride along (None: v1 path)
+                return _finish(*a, timings_extra=_tinfo)
+            if timed_out and tinfo is not None:
+                return fin(rdir, cfg, case, attempt, "timeout",
+                           case_v2.timeout_reason(tinfo), wall, None)
             if timed_out:
-                return _finish(rdir, cfg, case, attempt, "timeout", f"exceeded {timeout}s", wall,
-                               None)
+                return fin(rdir, cfg, case, attempt, "timeout", f"exceeded {timeout}s", wall,
+                           None)
             if stop.is_set() and rc in (-signal.SIGTERM, 128 + signal.SIGTERM, -signal.SIGINT):
                 # killed by our own interruption: not a scientific outcome, rerun on resume
-                return _finish(rdir, cfg, case, attempt, "interrupted",
-                               "runner received signal", wall, None)
+                return fin(rdir, cfg, case, attempt, "interrupted",
+                           "runner received signal", wall, None)
             result = None
             if out_path.exists():
                 try:
@@ -401,22 +425,22 @@ def _execute_locked(rdir: Path, attempt: int) -> int:
                     if result["status"] not in WORKER_STATUSES:
                         raise ValueError(f"worker may not report status {result['status']!r}")
                 except Exception as exc:
-                    return _finish(rdir, cfg, case, attempt, "failed",
-                                   f"invalid worker result: {exc}", wall, None)
+                    return fin(rdir, cfg, case, attempt, "failed",
+                               f"invalid worker result: {exc}", wall, None)
             if result is None:
                 tail = Path(f"{log_base}.err").read_bytes()[-500:].decode("utf-8", "replace")
-                return _finish(rdir, cfg, case, attempt, "failed",
-                               f"worker exited {rc} without result; stderr tail: {tail}", wall,
-                               None)
+                return fin(rdir, cfg, case, attempt, "failed",
+                           f"worker exited {rc} without result; stderr tail: {tail}", wall,
+                           None)
             if prep is not None:
                 from . import bench_bridge
                 try:
                     result["metrics"].update(bench_bridge.score(prep, result))
                 except Exception as exc:  # scoring failure is visible, never silent
-                    return _finish(rdir, cfg, case, attempt, "failed",
-                                   f"scoring error: {type(exc).__name__}: {exc}", wall, result)
-            return _finish(rdir, cfg, case, attempt, result["status"], result.get("failure_reason"),
-                           wall, result)
+                    return fin(rdir, cfg, case, attempt, "failed",
+                               f"scoring error: {type(exc).__name__}: {exc}", wall, result)
+            return fin(rdir, cfg, case, attempt, result["status"], result.get("failure_reason"),
+                       wall, result)
         except Exception as exc:
             if not started:
                 start_event()
@@ -424,6 +448,7 @@ def _execute_locked(rdir: Path, attempt: int) -> int:
                            f"harness error: {type(exc).__name__}: {exc}\n"
                            f"{traceback.format_exc()[-800:]}", time.perf_counter() - t0, None)
         finally:
+            case_v2.release_cores(core_locks)
             if reservation is not None:
                 reservation.release()
             with slot_lock:
@@ -453,7 +478,8 @@ def _execute_locked(rdir: Path, attempt: int) -> int:
     return EXIT_OK if status == "completed" else EXIT_FAILURES
 
 
-def _finish(rdir, cfg, case, attempt, status, reason, wall, result) -> str:
+def _finish(rdir, cfg, case, attempt, status, reason, wall, result,
+            timings_extra: dict | None = None) -> str:
     key = case["task_key"]
     if result is None:
         result = {"schema": "case_result/v1", "task_key": key, "status": status,
@@ -461,6 +487,8 @@ def _finish(rdir, cfg, case, attempt, status, reason, wall, result) -> str:
     result["status"] = status
     result["failure_reason"] = reason
     result.setdefault("timings", {})["harness_wall_s"] = wall
+    if timings_extra is not None:                # SINDy-Bench v2: CPU time, host load, timeout
+        result["timings"].update(timings_extra)
     result["case"] = case
     result["attempt"] = attempt
     jlog = rdir / "events.jsonl"
