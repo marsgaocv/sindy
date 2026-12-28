@@ -553,6 +553,308 @@ HOPF_MU = System(
 REGISTRY.update({s.name: s for s in (HOPF_MU,)})
 
 
+# ----------------------------------------------------------------------------- M7 systems
+# Added at M7 (registry completion, plan 8.2; docs/bench/SYSTEMS.md). Existing systems and their
+# data are unchanged (GENERATOR_VERSION stays gen-v1; tests/bench/test_m7_registry.py compares
+# hashes against checkpoint/m6-verified). Reference and refinement checks: same test file.
+def _lorenz96_truth(n: int, forcing: float) -> dict:
+    """x_i' = (x_{i+1} - x_{i-2}) x_{i-1} - x_i + F (indices mod n), as exponent tuples."""
+    def e(*idx):
+        v = [0] * n
+        for j in idx:
+            v[j % n] += 1
+        return tuple(v)
+    tr = {}
+    for i in range(n):
+        tr[(i, e(i + 1, i - 1))] = 1.0
+        tr[(i, e(i - 2, i - 1))] = -1.0
+        tr[(i, e(i))] = -1.0
+        tr[(i, e())] = float(forcing)
+    return tr
+
+
+def _lorenz96_rhs(_t, x, forcing):
+    return (np.roll(x, -1) - np.roll(x, 2)) * np.roll(x, 1) - x + forcing
+
+
+def _lorenz96_generate(p, seed):
+    n, f = int(p["n_dim"]), float(p["F"])
+
+    def ic(rng):
+        return f + rng.uniform(-p["ic_spread"], p["ic_spread"], size=n)
+    return _ode_splits(lambda t, x: _lorenz96_rhs(t, x, f), ic, p, seed)
+
+
+def _lorenz96_system(n: int) -> System:
+    name = "lorenz96" if n == 6 else f"lorenz96_n{n}"
+    return System(
+        name=name, kind="ode", dim=n, state_names=[f"x{i}" for i in range(n)],
+        truth=_lorenz96_truth(n, 8.0),
+        defaults=dict(n_dim=n, F=8.0, ic_spread=4.0, dt=0.01, n_steps=1000, n_train=1,
+                      n_valid=1, n_test=2, rtol=1e-12, atol=1e-12),
+        generate=_lorenz96_generate, tasks=["discovery", "forecasting", "timing"],
+        description=f"Lorenz-96, N={n}, F=8: x_i'=(x_(i+1)-x_(i-2)) x_(i-1) - x_i + F (cyclic "
+                    "indices); DOP853 rtol=atol=1e-12; ICs x_i = F + U(-4,4); t in [0, 10), "
+                    "dt=0.01; degree-2 polynomial truth with a constant term",
+        known_limitations="chaotic (largest Lyapunov exponent ~1 for N=6, F=8): long-horizon "
+                          "pointwise forecasts are not meaningful, use VPT; no burn-in, so early "
+                          "samples are transient; n_dim is fixed per registry entry (dimension "
+                          "studies register lorenz96_n<N>); truth is declared at F=8")
+
+
+LORENZ96 = _lorenz96_system(6)
+
+
+def _fhn_rhs(_t, x, a, b, eps, current):
+    v, w = x
+    return np.array([v - v ** 3 / 3.0 - w + current, eps * (v + a - b * w)])
+
+
+def _fhn_truth(a, b, eps, current) -> dict:
+    return {(0, (0, 0)): float(current), (0, (1, 0)): 1.0, (0, (3, 0)): -1.0 / 3.0,
+            (0, (0, 1)): -1.0,
+            (1, (0, 0)): float(eps * a), (1, (1, 0)): float(eps), (1, (0, 1)): float(-eps * b)}
+
+
+def _fhn_generate(p, seed):
+    a, b, eps, cur = p["a"], p["b"], p["eps"], p["I"]
+
+    def ic(rng):
+        return np.array([rng.uniform(-2.0, 2.0), rng.uniform(-1.0, 1.5)])
+    return _ode_splits(lambda t, x: _fhn_rhs(t, x, a, b, eps, cur), ic, p, seed)
+
+
+FITZHUGH_NAGUMO = System(
+    name="fitzhugh_nagumo", kind="ode", dim=2, state_names=["v", "w"],
+    truth=_fhn_truth(0.7, 0.8, 0.08, 0.5),
+    defaults=dict(a=0.7, b=0.8, eps=0.08, I=0.5, dt=0.05, n_steps=4000, n_train=1, n_valid=1,
+                  n_test=2, rtol=1e-12, atol=1e-12),
+    generate=_fhn_generate, tasks=["discovery", "forecasting", "timing"],
+    description="FitzHugh-Nagumo v'=v-v^3/3-w+I, w'=eps(v+a-b w) with a=0.7, b=0.8, eps=0.08, "
+                "I=0.5 (FitzHugh 1961 parameterisation; stable limit cycle, period ~36); "
+                "DOP853 rtol=atol=1e-12; ICs v~U(-2,2), w~U(-1,1.5); t in [0, 200), dt=0.05",
+    known_limitations="slow-fast: the w equation has small coefficients (0.08, 0.056, -0.064) "
+                      "next to O(1) terms in v', so thresholds scaled to v' remove w' terms; "
+                      "needs a constant column; trajectories converge to one limit cycle, so "
+                      "the sampled state space is nearly one-dimensional after the transient")
+
+
+def henon_heiles_energy(x: np.ndarray) -> np.ndarray:
+    """H = (px^2 + py^2)/2 + (x^2 + y^2)/2 + x^2 y - y^3/3 over the last axis [x, y, px, py]."""
+    q1, q2, p1, p2 = (x[..., i] for i in range(4))
+    return 0.5 * (p1 ** 2 + p2 ** 2) + 0.5 * (q1 ** 2 + q2 ** 2) + q1 ** 2 * q2 - q2 ** 3 / 3.0
+
+
+def _hh_rhs(_t, s):
+    x, y, px, py = s
+    return np.array([px, py, -x - 2.0 * x * y, -y - x * x + y * y])
+
+
+def _hh_ic(rng, e_low, e_high):
+    """Point on the x = 0 section with energy E ~ U(e_low, e_high): y ~ U(-0.4, 0.5),
+    py ~ U(-0.4, 0.4), px = +sqrt(2E - py^2 - y^2 + 2y^3/3); rejection until px^2 > 1e-3.
+    E < 1/6 and y inside the well keep the orbit bounded."""
+    while True:
+        e, y, py = rng.uniform(e_low, e_high), rng.uniform(-0.4, 0.5), rng.uniform(-0.4, 0.4)
+        px2 = 2 * e - py ** 2 - y ** 2 + 2 * y ** 3 / 3
+        if px2 > 1e-3:
+            return np.array([0.0, y, np.sqrt(px2), py])
+
+
+def _hh_generate(p, seed):
+    return _ode_splits(_hh_rhs, lambda rng: _hh_ic(rng, p["e_low"], p["e_high"]), p, seed)
+
+
+HENON_HEILES = System(
+    name="henon_heiles", kind="ode", dim=4, state_names=["x", "y", "px", "py"],
+    truth={(0, (0, 0, 1, 0)): 1.0, (1, (0, 0, 0, 1)): 1.0,
+           (2, (1, 0, 0, 0)): -1.0, (2, (1, 1, 0, 0)): -2.0,
+           (3, (0, 1, 0, 0)): -1.0, (3, (2, 0, 0, 0)): -1.0, (3, (0, 2, 0, 0)): 1.0},
+    defaults=dict(e_low=0.08, e_high=0.14, dt=0.05, n_steps=2000, n_train=1, n_valid=1,
+                  n_test=2, rtol=1e-12, atol=1e-12),
+    generate=_hh_generate, tasks=["discovery", "forecasting", "timing"],
+    description="Henon-Heiles Hamiltonian H=(px^2+py^2)/2+(x^2+y^2)/2+x^2 y-y^3/3: x'=px, "
+                "y'=py, px'=-x-2xy, py'=-y-x^2+y^2; DOP853 rtol=atol=1e-12; ICs on the x=0 "
+                "section with E~U(0.08,0.14); t in [0, 100), dt=0.05; long-run physical "
+                "diagnostic: energy H (henon_heiles_energy)",
+    known_limitations="mixed regular/chaotic phase space at these energies (chaotic fraction "
+                      "grows towards E=1/6): pointwise long-horizon forecasts are not meaningful "
+                      "for chaotic orbits, use VPT and energy drift; generic integrators "
+                      "(including the forecast path) are not symplectic; the existing `henon` "
+                      "entry is the Henon map, not this system")
+
+
+# 1-D periodic PDEs (kind "pde"; canonical terms ("pde", f, alpha, c) as the M5b systems).
+# Pseudo-spectral in space (rfft, 2/3-rule dealiasing of the quadratic term on the fine grid),
+# ETDRK4 in time (Kassam & Trefethen 2005) with complex contour coefficients for the dispersive
+# KdV operator. Recorded time derivatives are the exact (undealiased) right-hand side evaluated
+# from spectral derivatives on the fine grid, then subsampled with the field.
+def etdrk4_coefficients_complex(lin: np.ndarray, h: float, n_contour: int = 64):
+    """ETDRK4 coefficients for a diagonal, possibly complex, linear operator `lin` (contour
+    integral over the full unit circle, no real part taken; etdrk4_coefficients uses the upper
+    half circle and the real part, which is valid for real `lin` only)."""
+    e, e2 = np.exp(h * lin), np.exp(h * lin / 2)
+    r = np.exp(2j * np.pi * (np.arange(1, n_contour + 1) - 0.5) / n_contour)
+    lr = h * lin[..., None] + r
+    q = h * np.mean((np.exp(lr / 2) - 1) / lr, axis=-1)
+    f1 = h * np.mean((-4 - lr + np.exp(lr) * (4 - 3 * lr + lr ** 2)) / lr ** 3, axis=-1)
+    f2 = h * np.mean((2 + lr + np.exp(lr) * (-2 + lr)) / lr ** 3, axis=-1)
+    f3 = h * np.mean((-4 - 3 * lr - lr ** 2 + np.exp(lr) * (4 - lr)) / lr ** 3, axis=-1)
+    return e, e2, q, f1, f2, f3
+
+
+def pde1d_spectral_ops(name: str, n: int, L: float):
+    """(k, lin, nonlinear(uh), rhs_physical(uh)) for the 1-D periodic PDE `name` on n points.
+    kdv: u_t = -6 u u_x - u_xxx;  ks: u_t = -u u_x - u_xx - u_xxxx."""
+    k = 2 * np.pi * np.fft.rfftfreq(n, d=L / n)
+    mask = np.abs(k) < (2 / 3) * k.max()
+    if name == "kdv":
+        lin, c_nl = 1j * k ** 3, 3.0              # -u_xxx -> i k^3;  -6 u u_x = -3 (u^2)_x
+    elif name == "ks":
+        lin, c_nl = k ** 2 - k ** 4, 0.5          # -u_xx - u_xxxx -> k^2 - k^4
+    else:
+        raise ValueError(name)
+
+    def nonlinear(uh):
+        u = np.fft.irfft(uh, n=n)
+        return -c_nl * 1j * k * np.fft.rfft(u * u) * mask
+
+    def rhs_physical(uh):
+        u = np.fft.irfft(uh, n=n)
+        d = [np.fft.irfft((1j * k) ** m * uh, n=n) for m in (1, 2, 3, 4)]
+        if name == "kdv":
+            return -6.0 * u * d[0] - d[2]
+        return -u * d[0] - d[1] - d[3]
+    return k, lin, nonlinear, rhs_physical
+
+
+def pde1d_solve(name: str, u0: np.ndarray, L: float, t: np.ndarray, h: float):
+    """ETDRK4 for the 1-D periodic PDE `name` (pde1d_spectral_ops) from u0 on len(u0) points.
+    Returns u (T, n) and the exact right-hand side u_t (T, n) at the sample times t."""
+    n = u0.shape[0]
+    _, lin, nonlinear, rhs_physical = pde1d_spectral_ops(name, n, L)
+    e, e2, q, f1, f2, f3 = etdrk4_coefficients_complex(lin, h)
+    steps = np.rint(np.diff(t) / h).astype(int)
+    if np.any(np.abs(steps * h - np.diff(t)) > 1e-9 * h):
+        raise ValueError("sample interval must be a multiple of the solver step")
+    w = np.fft.rfft(u0)
+    us, uts = [np.fft.irfft(w, n=n)], [rhs_physical(w)]
+    for m in steps:
+        for _ in range(m):
+            nw = nonlinear(w)
+            a = e2 * w + q * nw
+            na = nonlinear(a)
+            b = e2 * w + q * na
+            nb = nonlinear(b)
+            c = e2 * a + q * (2 * nb - nw)
+            nc = nonlinear(c)
+            w = e * w + f1 * nw + 2 * f2 * (na + nb) + f3 * nc
+        if not np.all(np.isfinite(w)):
+            raise RuntimeError(f"generator integration failed ({name}: non-finite state)")
+        us.append(np.fft.irfft(w, n=n))
+        uts.append(rhs_physical(w))
+    return np.stack(us), np.stack(uts)
+
+
+def kdv_soliton(x: np.ndarray, t: float, c: float, x0: float, L: float, images: int = 2):
+    """Exact KdV (u_t = -6 u u_x - u_xxx) soliton (c/2) sech^2(sqrt(c)/2 (x - x0 - c t)),
+    summed over periodic images (exact on the line; periodic error ~ c exp(-sqrt(c) L / 2))."""
+    s = 0.0
+    for m in range(-images, images + 1):
+        z = np.sqrt(c) / 2 * (x - x0 - c * t + m * L)
+        s = s + c / 2 / np.cosh(z) ** 2
+    return s
+
+
+def _kdv_ic(rng, x, L, n_solitons):
+    """Sum of n_solitons periodic solitons, speeds c ~ U(1, 2), centres uniform on the domain."""
+    u = np.zeros_like(x)
+    for _ in range(n_solitons):
+        c, x0 = rng.uniform(1.0, 2.0), rng.uniform(-L / 2, L / 2)
+        u = u + kdv_soliton(x, 0.0, c, x0, L)
+    return u
+
+
+def _ks_ic(rng, x, L, n_modes):
+    """Smooth periodic random field: Fourier modes 1..n_modes with N(0,1) cosine and sine
+    amplitudes, scaled to max |u| = 1 on a fixed 1024-point reference grid (so the IC is the
+    same function at every resolution)."""
+    a, b = rng.standard_normal(n_modes), rng.standard_normal(n_modes)
+    m = np.arange(1, n_modes + 1)[:, None]
+    ref = np.linspace(-L / 2, L / 2, 1024, endpoint=False)
+    f = lambda xx: (a[:, None] * np.cos(2 * np.pi * m * xx / L)            # noqa: E731
+                    + b[:, None] * np.sin(2 * np.pi * m * xx / L)).sum(axis=0)
+    return f(x) / np.abs(f(ref)).max()
+
+
+def _pde1d_generate(name):
+    def gen(p, seed):
+        t = np.arange(p["n_steps"]) * p["dt"]
+        out: dict[str, Any] = {"t": t}
+        stride = p["n_fine"] // p["n"]
+        L = p["L"]
+        xf = -L / 2 + L * np.arange(p["n_fine"]) / p["n_fine"]
+        for split in ("train", "valid", "test"):
+            xs, dxs = [], []
+            for kk in range(p["n_members"]):
+                rng = _ic_rng(seed, split, kk)
+                u0 = (_kdv_ic(rng, xf, L, p["n_solitons"]) if name == "kdv"
+                      else _ks_ic(rng, xf, L, p["ic_modes"]))
+                u, ut = pde1d_solve(name, u0, L, t, p["h"])
+                xs.append(u[:, ::stride, None])                  # (T, X, 1)
+                dxs.append(ut[:, ::stride, None])
+            out[f"x_{split}"] = np.stack(xs)                     # (B, T, X, 1)
+            out[f"dx_{split}"] = np.stack(dxs)
+        out["grid_0"] = xf[::stride]
+        out["periodic"] = np.array([True])
+        return out
+    return gen
+
+
+def _kdv_truth(p):
+    return [{(0, ("pde", (1,), (1,), 0)): -6.0, (0, ("pde", (0,), (3,), 0)): -1.0}
+            for _ in range(p["n_members"])]
+
+
+def _ks_truth(p):
+    return [{(0, ("pde", (1,), (1,), 0)): -1.0, (0, ("pde", (0,), (2,), 0)): -1.0,
+             (0, ("pde", (0,), (4,), 0)): -1.0} for _ in range(p["n_members"])]
+
+
+_KDV_DEFAULTS = dict(L=40.0, n=128, n_fine=256, dt=0.05, n_steps=101, h=0.001, n_solitons=2,
+                     n_members=1)
+KDV = System(
+    name="kdv", kind="pde", dim=1, state_names=["u"],
+    truth=_kdv_truth(_KDV_DEFAULTS)[0], defaults=dict(_KDV_DEFAULTS),
+    generate=_pde1d_generate("kdv"), tasks=["discovery"], member_truth=_kdv_truth,
+    description="Korteweg-de Vries u_t = -6 u u_x - u_xxx on periodic [-20,20), 128 points "
+                "(pseudo-spectral ETDRK4 on 256, 2/3 dealiased, h=1e-3, subsampled); ICs: two "
+                "periodised solitons (c/2) sech^2(sqrt(c)/2 (x-x0)), c~U(1,2), x0 uniform; "
+                "t in [0, 5], dt=0.05; derivative orders 1 and 3 (library derivative_order >= 3)",
+    known_limitations="dispersive and stiff (k^3): finite-difference u_xxx on noisy data is "
+                      "poorly conditioned; soliton fields are sparse in space (most of the "
+                      "domain is near zero); bench PDE path is discovery-only at gen-v1")
+
+_KS_DEFAULTS = dict(L=32 * np.pi, n=256, n_fine=512, dt=0.25, n_steps=201, h=0.0125, ic_modes=4,
+                    n_members=1)
+KURAMOTO_SIVASHINSKY = System(
+    name="kuramoto_sivashinsky", kind="pde", dim=1, state_names=["u"],
+    truth=_ks_truth(_KS_DEFAULTS)[0], defaults=dict(_KS_DEFAULTS),
+    generate=_pde1d_generate("ks"), tasks=["discovery"], member_truth=_ks_truth,
+    description="Kuramoto-Sivashinsky u_t = -u u_x - u_xx - u_xxxx on periodic [-16pi,16pi), "
+                "256 points (pseudo-spectral ETDRK4 on 512, 2/3 dealiased, h=0.0125, "
+                "subsampled); ICs: random Fourier modes 1..4, max |u| = 1; t in [0, 50], "
+                "dt=0.25; derivative orders 1, 2 and 4 (library derivative_order >= 4)",
+    known_limitations="spatio-temporally chaotic after t ~ 20-40 (pointwise forecasts not "
+                      "meaningful long-term); fourth-order derivative from noisy data is "
+                      "ill-conditioned (k^4 noise amplification); a 128-point grid under-resolves "
+                      "u_xxxx (truth residual ~2%, hence 256); bench PDE path is discovery-only "
+                      "at gen-v1")
+
+REGISTRY.update({s.name: s for s in (LORENZ96, FITZHUGH_NAGUMO, HENON_HEILES, KDV,
+                                     KURAMOTO_SIVASHINSKY)})
+
+
 # ----------------------------------------------------------------------------- observation
 def observe(clean: np.ndarray, noise_frac: float, rng: np.random.Generator,
             scale: np.ndarray) -> np.ndarray:
