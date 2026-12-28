@@ -216,3 +216,14 @@ The prose of §2 understated what the adapter process *can read*.
 - **Status of v1.** The yaml stays frozen and v1 results are unchanged.
 - **For future protocols.** When `observed_test` is set, the evaluator should not also write
   `x_query`/`x0` (or should drop them). This is recorded as an M7 freeze item.
+
+## Addendum B (after the run; code change from review M6-R3; no effect on v1 results)
+
+At the frozen commit, `sindy.forecast(kind="history", tune=True)` resolved `lags=None` to L = 4
+before tuning. In v1, the context-tuned history arm (CXT, partial view) therefore tuned degree
+and threshold only, with L = 4 fixed. The HT arm called `sindy.select.tune_context(lags=None)`
+directly and did tune L over 1, 2, 4, 8.
+
+After the review, `sindy.forecast(kind="history", tune=True, lags=None)` also tunes L. A rerun of
+this protocol on the current code would therefore produce a different CXT partial-view arm. The
+v1 results describe the code at the frozen commit.

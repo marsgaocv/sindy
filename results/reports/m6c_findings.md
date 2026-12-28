@@ -177,6 +177,9 @@ Arm means over 10 seeds. Score = mean capped NRMSE over horizons; lower is bette
   - Tuned-context latency (fit + selection + rollout) per context: 2.5–8.6 s in the full view
     and 0.30–0.58 s in the partial view. Untuned: 0.007–0.16 s.
   - No fallback was triggered; every context had 600–3000 samples.
+  - In this run, the tuned history context (partial view) kept L = 4 fixed and tuned degree and
+    threshold only. That was the code at the freeze; since review M6-R3, `tune=True` also tunes L
+    (protocol Addendum B).
 - **Baselines:**
   - LinearAR (order ≤ 8) is the right control. On the linear oscillator it is exact on clean
     data and the best arm at 5 % noise.
