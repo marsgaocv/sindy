@@ -33,7 +33,7 @@ EXTRA = [
      "the native field path takes a single PDE library; a composite field library is a new "
      "design (strong and weak terms on one grid), not a thin mapping",
      "one `PDELibrary`/`WeakPDELibrary` with `function_library=` for the pointwise terms",
-     "docs/pde.md; replay 20261227-222855: 3 failures, category (b)"),
+     "docs/pde.md; replay 20261227-223646: 3 failures, category (b)"),
     ("—", "forecasting a PDE model (`forecast`, `rhs`, `rollout_error`; method of lines)",
      "unsupported combination", "not implemented; field-derivative predictions only",
      "`NotImplementedError`", "docs/pde.md"),
@@ -57,7 +57,7 @@ EXTRA = [
      "`NotImplementedError`", "docs/pde.md"),
     ("DAT-03", "a Python list of sample times for one trajectory", "convention difference",
      "accepted as an array of times (upstream raises, CA-5.8)", "—",
-     "compat docstring; replay 20261227-222855: 4 failures, category (c)"),
+     "compat docstring; replay 20261227-223646: 4 failures, category (c)"),
     ("OPT-02", "`max_iter = 0` assigned after construction", "convention difference",
      "rejected with ValueError (upstream validates only in the constructor, OP-B-7)", "—",
      "compat docstring; replay: 3 failures, category (c)"),
@@ -134,5 +134,5 @@ def render(run: Path) -> str:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--replay", default=str(ROOT / "results/replay/20261227-222855"))
+    ap.add_argument("--replay", default=str(ROOT / "results/replay/20261227-223646"))
     print(render(Path(ap.parse_args().replay)))
