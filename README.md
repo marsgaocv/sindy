@@ -1,6 +1,6 @@
 # sindy (research repository)
 
-Status: **M3** — first production package `sindy` (NumPy/SciPy, float64; ODE path). M4+ not started.
+Status: **M6** (forecasting and validation-based selection) in verification on `work/m6`; M5 is the last pushed checkpoint. Package `sindy`: NumPy/SciPy, float64; ODE, multi-trajectory, controls, discrete, PDE/weak forms, variants, forecasting (state, history, context, direct experimental) and selection.
 Governing plan: `MASTER_PLAN.md`. Agent rules: `AGENTS.md`. Milestone ledger: `research/PROGRESS.md`.
 
 ## Package quick start

@@ -76,8 +76,7 @@ For each context independently: fit a model of the chosen `kind` (`"state"`: SIN
 
 - `tune=False` (default) uses frozen settings: the components given, else the package defaults.
   Nothing is selected on the data.
-- `tune=True` calls context-internal validation-based selection (`sindy.select`, M6b; the hook
-  is `sindy.forecasting._tune`). Selection sees only the context. When the context is too short
+- `tune=True` calls context-internal validation-based selection (`sindy.select.tune_context`, M6b). Selection sees only the context. When the context is too short
   for a reliable split, the frozen defaults are used and `fallback=True` with a `message`.
 - `latency` (`fit`, `tune`, `rollout`, `total`, seconds by `time.perf_counter`) is measured per
   context and includes identification; with `tune=True` the refit is part of `tune`.

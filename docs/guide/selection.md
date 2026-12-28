@@ -79,7 +79,11 @@ objects instead of params dicts when a component cannot be serialized.
 **Budget.** The budget counts candidate training fits (configs × folds), default 200. A larger
 pool is thinned deterministically: the base is kept and evenly spaced entries of the rest are
 taken. The report gives the truncation and the actual `n_fits`, which includes bootstrap refits
-and the final refit.
+and the final refit. The budget therefore does **not** bound the total cost: with the default
+`n_bootstrap=8` every candidate also gets 8 stability refits, so a 121-candidate pool costs
+about 1,090 fits, whatever the objective. Pass `n_bootstrap=0` to `sindy.fit(..., tune=True)`
+when the stability column is not needed; the context path (`sindy.forecast(..., tune=True)`)
+does not expose this yet (open item, M6 report).
 
 ## 3. Criteria (validation data only, unless stated)
 

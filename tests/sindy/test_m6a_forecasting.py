@@ -449,3 +449,10 @@ def test_context_tune_hook(monkeypatch):
     assert seen["kw"]["kind"] == "state" and seen["kw"]["dt"] == DT
     assert r.fallback and "frozen defaults" in r.message and not r.tuned
     assert r.selection == {"rule": "fake"} and r.latency.tune > 0 and r.latency.fit == 0.0
+
+
+def test_control_range_error_is_public():
+    """docs/guide/controls.md names it; it must be importable from the package (tutorial 06)."""
+    import sindy.controls
+    assert sindy.ControlRangeError is sindy.controls.ControlRangeError
+    assert issubclass(sindy.ControlRangeError, ValueError)

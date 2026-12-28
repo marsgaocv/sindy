@@ -5,6 +5,7 @@
     print(model.equations())
     future = model.forecast(x0, steps=100)
 """
+from .controls import ControlRangeError
 from .controls import interpolate as interpolate_control
 from .differentiation import (FiniteDifference, SavitzkyGolay, SmoothedFiniteDifference,
                               finite_difference)
@@ -26,6 +27,7 @@ from . import select  # validation-based model selection (sindy.select)
 __version__ = "0.2.0.dev0"
 
 __all__ = [
+    "ControlRangeError",
     "SINDy", "DiscreteSINDy", "fit", "load", "save", "simulate",
     "Polynomial", "Fourier", "Custom", "FunctionLibrary", "Tensor", "Subset", "parameterized",
     "STLSQ", "SR3", "Lasso", "ConstrainedSR3", "Ensemble", "reorder_constraints",
