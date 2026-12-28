@@ -1,0 +1,38 @@
+A5 agent-side timing (direction only; the lead's gate run with m8a_paired_perf.py on CPU 70 is authoritative)
+Parent = git archive of f957ffef0 (src/sindy == checkpoint/m7-frozen); candidate = worktree with the A5 src diff (committed as c2cfce634).
+Host: Xeon Gold 6230, shared (load avg 20 -> 3 during runs); OMP_NUM_THREADS=1; pinned to CPU 71.
+
+== sindy-bench/tools/m8a_paired_perf.py --cpus 71 --rounds 5, run 1 (5 ABAB rounds, 13 cases); rule: faster: all round ratios < 1 and median <= 0.95; slower: all round ratios > 1 and median >= 1.05
+derivative             parent     0.653 ms  cand     0.250 ms  ratios 0.363 0.376 0.505 0.339 0.395  median 0.376  faster=True slower=False  peak-RSS delta kB [-516, -384, 192, -292, 560]
+fit                    parent     6.040 ms  cand     4.973 ms  ratios 0.764 0.930 0.875 0.792 0.966  median 0.875  faster=True slower=False  peak-RSS delta kB [-48, 340, -444, 692, 288]
+library_build          parent     0.373 ms  cand     0.325 ms  ratios 0.924 1.037 0.681 0.628 1.011  median 0.924  faster=False slower=False  peak-RSS delta kB [-5012, -760, -44, -72, -632]
+pde_grid_X512          parent    38.779 ms  cand    38.490 ms  ratios 0.964 0.994 1.026 1.245 0.915  median 0.994  faster=False slower=False  peak-RSS delta kB [752, -460, 312, -176, 436]
+predict_one            parent     0.199 ms  cand     0.179 ms  ratios 0.901 0.740 0.709 0.537 0.966  median 0.740  faster=True slower=False  peak-RSS delta kB [-268, 336, -288, -276, 328]
+sweep_features_deg2    parent     5.305 ms  cand     5.109 ms  ratios 0.963 1.077 0.822 0.843 1.011  median 0.963  faster=False slower=False  peak-RSS delta kB [612, 260, 112, -128, -120]
+sweep_features_deg3    parent     9.141 ms  cand     9.070 ms  ratios 0.943 0.992 0.978 0.879 1.082  median 0.978  faster=False slower=False  peak-RSS delta kB [212, -336, -108, 324, 420]
+sweep_features_deg4    parent    18.957 ms  cand    18.135 ms  ratios 0.951 0.969 0.944 0.948 0.974  median 0.951  faster=False slower=False  peak-RSS delta kB [-384, 468, 272, 420, 248]
+sweep_features_deg5    parent    38.091 ms  cand    38.429 ms  ratios 0.870 1.005 0.959 1.046 0.972  median 0.972  faster=False slower=False  peak-RSS delta kB [160, 352, 368, 984, -832]
+sweep_length_T64000    parent    65.955 ms  cand    64.080 ms  ratios 1.012 0.933 0.936 1.104 0.945  median 0.945  faster=False slower=False  peak-RSS delta kB [196, -168, -488, 40, -272]
+sweep_state_dim_D48    parent  3121.920 ms  cand  3106.136 ms  ratios 0.983 0.997 0.876 0.992 1.095  median 0.992  faster=False slower=False  peak-RSS delta kB [228, -340, 36, 852, 448]
+sweep_state_dim_D6     parent     8.414 ms  cand     8.323 ms  ratios 1.030 0.989 0.893 0.896 1.249  median 0.989  faster=False slower=False  peak-RSS delta kB [-480, -768, 80, -348, -276]
+sweep_systems_B64      parent   135.867 ms  cand   122.623 ms  ratios 0.948 0.900 0.924 0.894 0.862  median 0.900  faster=True slower=False  peak-RSS delta kB [116, -432, 132, -24, 764]
+
+== sindy-bench/tools/m8a_paired_perf.py --cpus 71 --rounds 5, run 2 (5 rounds, 3 cases); rule: faster: all round ratios < 1 and median <= 0.95; slower: all round ratios > 1 and median >= 1.05
+derivative             parent     0.662 ms  cand     0.317 ms  ratios 0.471 0.506 0.494 0.478 0.447  median 0.478  faster=True slower=False  peak-RSS delta kB [-564, 60, -644, -328, 44]
+library_build          parent     0.348 ms  cand     0.269 ms  ratios 1.156 0.719 0.803 0.708 0.763  median 0.763  faster=False slower=False  peak-RSS delta kB [440, -48, -400, -420, -948]
+predict_one            parent     0.269 ms  cand     0.157 ms  ratios 0.576 0.479 0.960 0.519 0.749  median 0.576  faster=True slower=False  peak-RSS delta kB [-168, 84, -336, 32, 120]
+
+== micro-benchmark (separate processes, alternating parent/candidate x5, median of 41 calls each, microseconds)
+lib_deg2               parent     217.7  cand     139.5  speedup  1.56x  (per-round ratios 0.65 0.67 0.60 0.63 0.67)
+lib_deg3               parent     482.6  cand     286.2  speedup  1.69x  (per-round ratios 0.60 0.56 0.51 0.64 0.67)
+lib_deg4               parent     986.7  cand     557.2  speedup  1.77x  (per-round ratios 0.55 0.56 0.51 0.55 0.90)
+lib_deg5               parent    1341.9  cand     670.6  speedup  2.00x  (per-round ratios 0.52 0.50 0.47 0.54 0.52)
+lib_D12_deg3           parent    8766.1  cand    3646.3  speedup  2.40x  (per-round ratios 0.56 0.47 0.38 0.59 0.39)
+fd_order2              parent     454.1  cand     105.2  speedup  4.31x  (per-round ratios 0.24 0.23 0.23 0.23 0.23)
+fd_order4_d2           parent    1417.1  cand     178.9  speedup  7.92x  (per-round ratios 0.12 0.13 0.12 0.13 0.13)
+fd_order2_irregular    parent     904.1  cand     619.5  speedup  1.46x  (per-round ratios 0.70 0.67 0.66 0.68 0.70)
+sfd_order2             parent    1115.2  cand     724.2  speedup  1.54x  (per-round ratios 0.68 0.63 0.65 0.65 0.67)
+
+Cases: lib_degK = sindy.Polynomial(K).transform(X), X (5000, 3); lib_D12_deg3 = (2000, 12) at degree 3 (455 columns);
+fd_* = FiniteDifference(...)(X, 0.002) / irregular t; sfd_order2 = SmoothedFiniteDifference(order=2) (Savitzky-Golay + FD).
+Script: research/m8a/A5_micro.py ROOT, run as: for i in 1..5: parent root, then candidate root (taskset -c 71).
