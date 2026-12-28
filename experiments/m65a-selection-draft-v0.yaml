@@ -1,0 +1,38 @@
+protocol_id: m65a-selection-draft-v0
+stage: M6.5a
+description: >
+  DRAFT (not evidence): harness smoke of the M6.5a selection adapter (docs/plans/M6.5.md
+  §M6.5a) on two smoke-only development seeds before freezing m65a-selection-v1. Same design
+  as the final candidate protocol, smaller grid (noise 0 and 5 %).
+purpose: development
+suite: full
+dtype: float64
+splits: by_trajectory (train / valid / test from disjoint IC seeds; observed test forecast-set trajectories give forecast origins; clean futures evaluator-only)
+selection: validation
+hardware: cpu
+threads: 1
+allow_paid_jobs: false
+sandbox: true
+frozen: false
+timeout_s: 3600
+statistical_unit: dataset (system, noise, seed); clusters (cell, seed)
+scoring_version: score-v1
+failure_handling: record every case and selector; failed/timeout cases are final
+allowed_adapters: [m65a_selection]
+systems: [oscillator, van_der_pol, duffing, lotka_volterra, lorenz, rossler]
+tasks: [forecasting]
+seeds: [9301, 9302]
+max_concurrent_jobs: 16
+params:
+  observed_test: true
+  system: {n_test: 4}
+  method:
+    m65a:
+      integrator: {method: LSODA, rtol: 1.0e-8, atol: 1.0e-8}
+      pool_grid: 100
+      horizon_steps: 500
+      horizons: [1, 10, 100, 500]
+case_params:
+  lorenz: {method: {m65a: {horizon_steps: 2500, horizons: [1, 50, 500, 2500]}}}
+grid:
+  system.noise: [0.0, 0.05]
