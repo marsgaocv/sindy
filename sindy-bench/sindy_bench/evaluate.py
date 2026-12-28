@@ -20,7 +20,10 @@ from . import metrics, systems
 
 def _canon(term) -> tuple:
     if isinstance(term, (list, tuple)) and term and term[0] == "pde":
-        return ("pde", int(term[1]), int(term[2]))
+        if len(term) == 4:          # M5b: ["pde", exponents, derivative multi-index, channel]
+            return ("pde", tuple(int(v) for v in term[1]), tuple(int(v) for v in term[2]),
+                    int(term[3]))
+        return ("pde", int(term[1]), int(term[2]))          # M1 burgers_small encoding
     if isinstance(term, (list, tuple)) and term and term[0] in ("sin", "cos"):
         return (str(term[0]), int(term[1]), int(term[2]))   # sin(k x_i): ("sin", k, i)
     return tuple(int(v) for v in term)
