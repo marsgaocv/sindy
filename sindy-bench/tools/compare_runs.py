@@ -43,12 +43,20 @@ def _latest(work: Path, stem: str) -> Path | None:
 
 
 def cases(run: Path) -> dict[str, Path]:
+    # bench-v2 worker inputs carry no case id (M7-R7 isolation); the runner's case records
+    # (cases/<task_key>.json) map the work directory back to it.
+    by_key = {}
+    for f in (run / "cases").glob("*.json"):
+        r = json.loads(f.read_text())
+        by_key[r["task_key"]] = r["case"]["case_id"]
     out = {}
     for w in sorted((run / "work").iterdir()):
         inp = _latest(w, "input")
         if inp is None:
             continue
-        cid = json.loads(inp.read_text())["case"]["case_id"]
+        cid = json.loads(inp.read_text())["case"].get("case_id") or by_key.get(w.name)
+        if cid is None:
+            raise ValueError(f"{run.name}: no case id for work directory {w.name}")
         if cid in out:
             raise ValueError(f"{run.name}: case {cid} appears in two work directories")
         out[cid] = w
