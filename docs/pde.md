@@ -124,7 +124,8 @@ grid (pass `grid=` for a different resolution). `model.grid`, `model.field_info`
 | weak `p` below the derivative order moved onto φ, `p = 0` | `ValueError` |
 | `mode="shared_support"` with an optimizer without `fit_group` (SR3, Lasso) | `NotImplementedError` |
 | implicit PDE terms (temporal derivatives in the library, SINDy-PI for PDEs) | not provided (no parameter) |
-| PySINDy-compatible `PDELibrary`, `WeakPDELibrary`, `SpectralDerivative` in `sindy.compat.pysindy` | `NotImplementedError`; use the native API above |
+| PySINDy-compatible `PDELibrary`, `WeakPDELibrary`, `SpectralDerivative` in `sindy.compat.pysindy` | supported as thin wrappers (M5 replay 20261227-180708); a PDE or weak library inside a composite library (`GeneralizedLibrary`, PDE-01/PDE-08 with LIB-05) raises `NotImplementedError` |
+| controls with fields (compat `ParameterizedLibrary` on fields) | `NotImplementedError` |
 | mixed weak terms other than u_c^a ∂_k u_c | supported, but keep pointwise derivatives ("semi-weak"; noise-sensitive) |
 
 ## Evidence
