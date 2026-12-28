@@ -149,7 +149,7 @@ def test_p_must_cover_integrated_derivative_orders():
         WeakPDELibrary(p=0)
 
 
-@cap("PDE-08", "PR-04")
+@cap("PDE-08", "PR-04", "C3")
 def test_windows_never_cross_trajectory_boundaries():
     """Rows of a batch are the rows of each trajectory alone: changing trajectory 1 cannot
     change the rows of trajectory 0 (windows are formed within each trajectory)."""

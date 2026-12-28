@@ -27,7 +27,7 @@ def rates(errs):
 
 
 # ------------------------------------------------------------------ grid and layout (DAT-09)
-@cap("DAT-09", "PR-04")
+@cap("DAT-09", "PR-04", "C1")
 def test_grid_validation_and_metadata():
     g = Grid(np.linspace(0, 1, 5), np.arange(4) * 0.5, periodic=(False, True))
     assert g.ndim == 2 and g.shape == (5, 4) and g.names == ("x", "y")
@@ -49,7 +49,7 @@ def test_grid_validation_and_metadata():
     assert u.transpose(("y", "x")).shape == (6, 8) and u.transpose([1, 0]).names == ("y", "x")
 
 
-@cap("DAT-09", "PR-04")
+@cap("DAT-09", "PR-04", "C1")
 def test_field_layout_errors_are_actionable():
     g = periodic_grid(16)
     with pytest.raises(ValueError, match=r"missing the channel axis.*\[\.\.\., None\]"):
@@ -78,7 +78,7 @@ def test_to_canonical_reorders_named_axes():
             to_canonical(np.zeros((2, 2, 2)) if len(bad) == 3 else np.zeros((2, 2)), bad)
 
 
-@cap("DAT-09")
+@cap("DAT-09", "C1")
 def test_three_d_array_without_grid_is_still_an_ode_batch():
     """Shape alone never makes data spatial: (B, T, D) stays a batch of ODE trajectories."""
     t = np.linspace(0, 1, 30)

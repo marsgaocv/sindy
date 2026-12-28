@@ -77,7 +77,7 @@ def test_savitzky_golay_local_polynomial_derivative():
         SavitzkyGolay(left=0.001, right=0.001, order=3)(x, t)
 
 
-@cap("DIF-09", "PR-05")
+@cap("DIF-09", "PR-05", "C1", "C7")
 def test_smoothing_refuses_irregular_grid():
     rng = np.random.default_rng(2)
     t = np.sort(rng.uniform(0, 3, 80))
@@ -85,7 +85,7 @@ def test_smoothing_refuses_irregular_grid():
         sindy.SINDy(differentiation=sindy.SmoothedFiniteDifference()).fit(np.c_[t, t], t=t)
 
 
-@cap("PR-05", "DAT-03")
+@cap("PR-05", "DAT-03", "C1")
 def test_irregular_fit_recovers_system_and_forecasts_on_requested_times():
     rng = np.random.default_rng(3)
     t = np.sort(np.r_[0, rng.uniform(0, 8, 1500), 8])
@@ -186,7 +186,7 @@ def test_interpolate_control_semantics():
         sindy.interpolate_control(tu, v, "nearest")
 
 
-@cap("CTL-01", "PR-08", "PR-13")
+@cap("CTL-01", "PR-08", "PR-13", "C1")
 def test_multi_trajectory_controls_and_batched_controlled_forecast():
     xs, us, ts = [], [], []
     for x0, n in (([1.0, -1.0], 3000), ([-0.5, 0.8], 2000)):
@@ -270,7 +270,7 @@ def test_discrete_forecast_batch_and_stop():
         m.forecast(x[0], steps=0)
 
 
-@cap("DSC-02", "DAT-04", "PR-06")
+@cap("DSC-02", "DAT-04", "PR-06", "C3")
 def test_discrete_multi_trajectory_boundaries_and_modes():
     a, b = henon(100, (0.1, 0.1)), henon(80, (-0.2, 0.05))
     m = sindy.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit([a, b])
@@ -336,7 +336,7 @@ def test_subset_and_generalized_combination():
         sindy.Polynomial(1).on([5]).transform(x)
 
 
-@cap("LIB-04", "PR-14", "PR-17")
+@cap("LIB-04", "PR-14", "PR-17", "C8")
 def test_tensor_library_fit_forecast_and_round_trip(tmp_path):
     t = np.arange(0, 20, 0.005)
     f = lambda tt, y: [y[1], -np.sin(y[0]) - 0.1 * y[1] + 0.3 * y[1] * np.cos(y[0])]

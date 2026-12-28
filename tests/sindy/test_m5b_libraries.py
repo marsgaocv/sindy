@@ -31,7 +31,7 @@ def coef_of(model, name, out=0, trajectory=None):
 
 
 # ------------------------------------------------------------------ term planner (PDE-01/02/03/M4)
-@cap("PDE-01", "PDE-02", "PDE-M4")
+@cap("PDE-01", "PDE-02", "PDE-M4", "C2")
 def test_term_names_and_order_follow_pysindy_1d():
     lib = sindy.PDELibrary(sindy.Polynomial(2, include_bias=False), 3, include_bias=True)
     assert lib.names(["u"], ("x",)) == [
@@ -107,7 +107,7 @@ def test_physical_units_scale_with_coordinates_and_time():
     assert np.isclose(coef_of(m, "u_xx"), 0.15 * s ** 2 / tau, rtol=1e-8)
 
 
-@cap("PDE-01", "PDE-06")
+@cap("PDE-01", "PDE-06", "C1")
 def test_2d_heat_equation_recovered_on_anisotropic_grid():
     nx, ny, nt, nu = 24, 16, 21, 0.1
     x, y = np.arange(nx) * 2 * np.pi / nx, np.arange(ny) * 4 * np.pi / ny
@@ -128,7 +128,7 @@ def test_2d_heat_equation_recovered_on_anisotropic_grid():
 
 
 # ------------------------------------------------------------------ grid-shaped prediction (PDE-07)
-@cap("PDE-07")
+@cap("PDE-07", "C1")
 def test_prediction_follows_input_shape():
     g, t, u, ut = advdiff(nx=32, nt=21)
     m = sindy.SINDy(sindy.PDELibrary(sindy.Polynomial(1, include_bias=False), 2,

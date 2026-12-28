@@ -70,7 +70,7 @@ def test_drop_boundary_rows_are_nan_and_counted():
     assert m.status.n_dropped == 2 and m.status.n_samples == 18
 
 
-@cap("DIF-01", "DIF-02", "DIF-06")
+@cap("DIF-01", "DIF-02", "DIF-06", "C1", "C4")
 def test_standalone_and_input_not_mutated():
     x = np.cumsum(np.ones((10, 2)), axis=0)
     before = x.copy()
@@ -95,20 +95,20 @@ def test_scalar_dt_types(dt):
     np.testing.assert_allclose(out, 2.0 / float(dt), rtol=1e-6)  # columns step by 2
 
 
-@cap("DAT-02")
+@cap("DAT-02", "C1")
 @pytest.mark.parametrize("bad", [0, -0.1, np.inf, np.nan, True, "0.1"])
 def test_bad_dt(bad):
     with pytest.raises((ValueError, TypeError)):
         finite_difference(np.ones((5, 1)), bad)
 
 
-@cap("DIF-03")
+@cap("DIF-03", "C1")
 def test_too_few_samples():
     with pytest.raises(ValueError, match="at least"):
         finite_difference(np.ones((2, 1)), 0.1, order=2)
 
 
-@cap("DIF-09", "DAT-07")
+@cap("DIF-09", "DAT-07", "C1")
 def test_smoothed_fd_smooths_along_time_and_reports_state():
     rng = np.random.default_rng(0)
     t = np.linspace(0, 2 * np.pi, 200)

@@ -32,7 +32,7 @@ def _fit(c, d, th, y, **kw):
 
 
 # ------------------------------------------------------------------ n-12
-@cap("OPT-17")
+@cap("OPT-17", "C5")
 def test_n12_blow_up_below_the_old_threshold_is_failed():
     """d3 = 1e-6 forces |Ξ| ≈ 1.8e6 (truth ≈ 2): 'converged' before M6.5c (‖Ξ‖ < 1/√eps × the
     least-squares fit); the fit is far worse than Ξ = 0, so it is now 'failed'."""
@@ -45,7 +45,7 @@ def test_n12_blow_up_below_the_old_threshold_is_failed():
     assert "drop near-duplicate rows or check constraint_rhs" in m
 
 
-@cap("OPT-17")
+@cap("OPT-17", "C5")
 def test_n12_large_blow_up_still_reported_by_magnitude():
     th, y, c3 = _design()
     r = _fit(c3, np.array([0.0, 2.0, 1.0]), th, y)

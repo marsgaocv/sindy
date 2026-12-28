@@ -43,6 +43,7 @@ TRUE[1:3] = A.T
 @cap("PR-01", "DAT-04", "PR-05")
 @pytest.mark.parametrize("opt", [STLSQ(threshold=0.05), sindy.SR3(lam=0.01, max_iter=300),
                                  sindy.Lasso(alpha=1e-3, max_iter=3000)])
+@cap("C2", "C3")
 def test_independent_equals_scalar_loop(opt):
     xs, ts = data(noise=1e-3)
     m = model(opt).fit(xs, t=ts, mode="independent")
@@ -54,7 +55,7 @@ def test_independent_equals_scalar_loop(opt):
         assert m.status.solvers[i] == one.status.solver
 
 
-@cap("PR-01")
+@cap("PR-01", "C3")
 def test_independent_permutation_and_isolation():
     xs, ts = data(noise=1e-3)
     m = model().fit(xs, t=ts, mode="independent")
@@ -70,7 +71,7 @@ def test_independent_permutation_and_isolation():
 
 
 # ------------------------------------------------------------------ shared mode
-@cap("DAT-05", "PR-06")
+@cap("DAT-05", "PR-06", "C3")
 def test_shared_equals_correctly_stacked_regression():
     xs, ts = data(noise=1e-4)
     m = model().fit(xs, t=ts)
@@ -82,7 +83,7 @@ def test_shared_equals_correctly_stacked_regression():
     np.testing.assert_allclose(m.coefficients, TRUE, atol=5e-3)
 
 
-@cap("PR-06", "DAT-05")
+@cap("PR-06", "DAT-05", "C3")
 def test_no_leakage_across_trajectory_boundaries():
     """Derivatives never straddle a boundary: the shared fit of two pieces equals the stacked
     regression of their own derivatives, and differs from treating them as one trajectory
@@ -102,7 +103,7 @@ def test_no_leakage_across_trajectory_boundaries():
     np.testing.assert_array_equal(fd_a, fd(a.copy(), 0.01))
 
 
-@cap("PR-01", "DAT-05")
+@cap("PR-01", "DAT-05", "C3")
 def test_shared_permutation_invariance():
     xs, ts = data(noise=1e-3)
     m = model().fit(xs, t=ts)
@@ -114,6 +115,7 @@ def test_shared_permutation_invariance():
 @cap("PR-03", "OPT-07", "DAT-M1")
 @pytest.mark.parametrize("opt", [STLSQ(threshold=0.05, alpha=0.05), sindy.SR3(lam=0.01, max_iter=300),
                                  sindy.Lasso(alpha=1e-3, max_iter=3000)])
+@cap("C3")
 def test_duplicating_a_trajectory_equals_weight_two(opt):
     xs, ts = data(noise=1e-3)
     dup = model(opt).fit([xs[0], xs[1], xs[1], xs[2]], t=[ts[0], ts[1], ts[1], ts[2]])
@@ -123,7 +125,7 @@ def test_duplicating_a_trajectory_equals_weight_two(opt):
     np.testing.assert_allclose(dup.coefficients, wt.coefficients, rtol=1e-9, atol=1e-11)
 
 
-@cap("PR-03")
+@cap("PR-03", "C3")
 def test_equal_trajectory_weights():
     xs, ts = data(noise=1e-3)
     m = model().fit(xs, t=ts, weights="trajectories")
@@ -158,7 +160,7 @@ def family(seed, amps, noise, support=None, n=400, dt=0.01):
     return xs, mats
 
 
-@cap("PR-02")
+@cap("PR-02", "C3")
 def test_shared_support_recovers_common_terms_with_different_amplitudes():
     """The x0 term of equation 0 has amplitude 0.1·a_b; in trajectory 2 it is 0.03, below the
     threshold 0.05, so an independent fit drops it there. The group threshold (RMS over
@@ -179,7 +181,7 @@ def test_shared_support_recovers_common_terms_with_different_amplitudes():
     assert weak == {(1, 0): 0.25}
 
 
-@cap("PR-02")
+@cap("PR-02", "C3")
 def test_shared_support_with_identical_trajectories_equals_stlsq():
     xs, _ = family(1, [1.0], noise=1e-3)
     one = sindy.SINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(xs[0], dt=0.01)
@@ -191,7 +193,7 @@ def test_shared_support_with_identical_trajectories_equals_stlsq():
     assert grp.status.group["weak_members"] == ()
 
 
-@cap("PR-02")
+@cap("PR-02", "C3")
 def test_shared_support_violated_assumption_is_reported():
     """Two trajectories without the x1 coupling in equation 1 (a different true support):
     the common support keeps the term (it is strong in the others) and the status reports the
@@ -206,7 +208,7 @@ def test_shared_support_violated_assumption_is_reported():
     np.testing.assert_allclose(grp.coefficients[3:, 1, 1], 0, atol=2e-3)
 
 
-@cap("PR-02")
+@cap("PR-02", "C3")
 def test_shared_support_permutation_and_errors():
     xs, _ = family(4, [1.5, 1.0, 0.3, 2.0], noise=1e-4)
     m = sindy.SINDy(sindy.Polynomial(1), STLSQ(threshold=0.05)).fit(xs, dt=0.01,
@@ -223,7 +225,7 @@ def test_shared_support_permutation_and_errors():
 
 
 # ------------------------------------------------------------------ inputs and sampling
-@cap("PR-04", "DAT-04")
+@cap("PR-04", "DAT-04", "C1")
 def test_batched_array_equals_list():
     t = np.arange(120) * 0.01
     xb = np.stack([lin(A, np.array([1.0, 0]), t), lin(A, np.array([0, 1.0]), t)])
@@ -236,7 +238,7 @@ def test_batched_array_equals_list():
                                atol=1e-12)
 
 
-@cap("DAT-04", "PR-05", "DAT-03")
+@cap("DAT-04", "PR-05", "DAT-03", "C1")
 @pytest.mark.parametrize("mode", ["shared", "independent", "shared_support"])
 def test_all_modes_unequal_lengths_and_sampling(mode):
     xs, ts = data(noise=0)
@@ -250,7 +252,7 @@ def test_all_modes_unequal_lengths_and_sampling(mode):
         m.forecast(np.zeros((len(coefs), 2)) + 1, steps=3)
 
 
-@cap("DAT-04")
+@cap("DAT-04", "C1")
 def test_multi_input_errors():
     xs, ts = data()
     with pytest.raises(ValueError, match="one t per trajectory"):
@@ -264,7 +266,7 @@ def test_multi_input_errors():
 
 
 # ------------------------------------------------------------------ batched forecasting
-@cap("PR-08")
+@cap("PR-08", "C3")
 @pytest.mark.parametrize("method", ["rk4", "LSODA", "RK45"])
 def test_batch_forecast_equals_member_forecasts(method):
     xs, ts = data(noise=1e-3)
@@ -281,7 +283,7 @@ def test_batch_forecast_equals_member_forecasts(method):
             assert batch.status[i].ok and one.status.ok
 
 
-@cap("PR-08", "PR-12")
+@cap("PR-08", "PR-12", "C5")
 def test_batch_rk4_member_failure_is_isolated():
     """x' = x² blows up from x0 = 1 at t = 1; the other members stay valid."""
     t = np.linspace(0, 0.5, 51)

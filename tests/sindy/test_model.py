@@ -115,7 +115,7 @@ def test_held_out_initial_condition_rollout_nonlinear():
     assert np.max(np.abs(f4.states - slow_manifold(-0.8, 2.0, tt))) < 1e-4
 
 
-@cap("PR-12", "SIM-01")
+@cap("PR-12", "SIM-01", "C5")
 def test_forecast_failure_is_reported_not_truncated():
     """x' = x^2 from x0=1 blows up at t=1; PySINDy returns silently truncated output (CA-5.1)."""
     t = np.linspace(0, 0.5, 501)
@@ -157,7 +157,7 @@ def test_equations_and_print_format():
     assert m.feature_names == ["x", "y"]
 
 
-@cap("PR-16", "PRT-01", "DIA-01")
+@cap("PR-16", "PRT-01", "DIA-01", "C5")
 def test_summary_reports_hidden_terms_and_status():
     x = np.random.default_rng(0).standard_normal((100, 2))
     xd = x @ np.array([[1.0, 0.0001], [0.0, -2.0]])
@@ -179,7 +179,7 @@ def test_not_fitted_errors():
         m.predict_derivative(np.ones((3, 2)))
 
 
-@cap("DAT-02", "DAT-03", "DIF-05", "MOD-02")
+@cap("DAT-02", "DAT-03", "DIF-05", "MOD-02", "C1")
 def test_time_arguments():
     t = np.linspace(0, 1, 101)
     x = np.stack([t, t ** 2], 1)
@@ -239,7 +239,7 @@ def test_score_and_rollout_error():
     assert sindy.rmse(np.zeros((2, 2)), np.ones((2, 2))) == 1.0
 
 
-@cap("DAT-04", "DAT-05")
+@cap("DAT-04", "DAT-05", "C3", "C4")
 def test_pooled_trajectories_equal_stacked_regression():
     """Early M3 delivery of the pooled `shared` mode: derivatives within each trajectory."""
     t1, t2 = np.arange(0, 5, 0.01), np.arange(0, 3, 0.02)
@@ -272,7 +272,7 @@ def test_save_load_round_trip(tmp_path):
             assert m2.optimizer == m.optimizer and m2.dt == m.dt
 
 
-@cap("PR-17")
+@cap("PR-17", "C8")
 def test_load_custom_library_requires_library(tmp_path):
     lib = sindy.Custom([np.sin])
     x = np.random.default_rng(3).standard_normal((40, 2))
@@ -326,7 +326,7 @@ def test_normalization_exposed_and_equations_in_physical_units():
     assert m.time_unit == "s" and "dt=0.1 s" in m.summary()
 
 
-@pytest.mark.cap("SIM-01", "PR-12")
+@pytest.mark.cap("SIM-01", "PR-12", "C4", "C5")
 @pytest.mark.filterwarnings("ignore::RuntimeWarning")
 @pytest.mark.parametrize("method", ["LSODA", "RK45", "RK23", "DOP853", "Radau", "BDF", "rk4"])
 def test_simulate_non_finite_rhs_reports_failure_without_hanging(method):
@@ -347,7 +347,7 @@ def test_simulate_rejects_x0_beyond_bound():
         sindy.simulate(lambda _t, x: -x, [1e11], np.linspace(0, 1, 5))
 
 
-@pytest.mark.cap("INT-07", "PR-07")
+@pytest.mark.cap("INT-07", "PR-07", "C8")
 def test_load_never_substitutes_differentiation_and_checks_shapes(tmp_path):
     """Review M3-M-3."""
     import json
@@ -387,7 +387,7 @@ def test_simulate_completes_when_only_trial_stages_are_non_finite(method):
             np.testing.assert_allclose(f.states[:, 0], ref.y[0], rtol=1e-12, atol=1e-14)
 
 
-@pytest.mark.cap("SIM-01")
+@pytest.mark.cap("SIM-01", "C4")
 def test_simulate_propagates_user_rhs_errors():
     """Review M3-m-9: a bug in the rhs raises instead of being reported as a rollout failure."""
     bad = lambda _t, x: np.ones(3) @ np.ones((2, 2))  # noqa: E731 - shape error

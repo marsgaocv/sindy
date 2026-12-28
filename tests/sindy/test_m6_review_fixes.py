@@ -207,6 +207,7 @@ def test_m6rn3_context_failure_message_uses_absolute_time():
         assert tm == pytest.approx(s.t_last_valid + step)
 
 
+@cap("C8")
 def test_m6rr_n2_saving_a_history_model_is_an_actionable_error(tmp_path):
     import sindy
     rng = np.random.default_rng(0)

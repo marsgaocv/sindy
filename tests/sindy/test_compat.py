@@ -30,7 +30,7 @@ class Lasso:
         return dict(self.p)
 
 
-@cap("PR-27")
+@cap("PR-27", "C2")
 def test_coefficients_are_targets_by_terms_and_match_native(lorenz):
     x, dt = lorenz
     m = ps.SINDy().fit(x, t=dt)
@@ -84,7 +84,7 @@ def test_raw_lasso_is_not_unbiased_but_wrapped_is(lorenz):
         ps.WrappedOptimizer(Lasso())
 
 
-@cap("PR-27", "OPT-11")
+@cap("PR-27", "OPT-11", "C7")
 def test_verbose_warns_instead_of_silently_ignoring():
     with pytest.warns(UserWarning, match="OPT-11"):
         ps.STLSQ(verbose=True)
@@ -95,6 +95,7 @@ def test_verbose_warns_instead_of_silently_ignoring():
 @cap("PR-27")
 @pytest.mark.parametrize("name,capid", [("SSR", "OPT-23"), ("TrappingSR3", "OPT-20"),
                                         ("SINDyPI", "IMP-02"), ("AxesArray", "UTL-01")])
+@cap("C7")
 def test_unavailable_upstream_names_name_their_capability(name, capid):
     with pytest.raises(NotImplementedError, match=capid):
         getattr(ps, name)
@@ -112,7 +113,7 @@ def test_tensor_product_maps_to_native_tensor():
     assert lib.get_feature_names()[:2] == ["1 sin(1 x0)", "1 cos(1 x0)"]
 
 
-@cap("PR-27")
+@cap("PR-27", "C7")
 def test_v1_keywords_raise_with_hint():
     with pytest.raises(TypeError, match="relax_coeff_nu"):
         ps.SR3(nu=1.0)
@@ -276,7 +277,7 @@ def test_compat_nonuniform_t_and_savitzky_golay():
         ps.SINDy(differentiation_method=kalman).fit(x, t=t)
 
 
-@cap("Q-04", "INT-01")
+@cap("Q-04", "INT-01", "C9")
 def test_compat_sklearn_conformance_is_optional():
     """Without scikit-learn the compat classes are plain classes; with it they are estimators
     and use sklearn's exception/warning classes (run under the replay env to exercise it)."""
