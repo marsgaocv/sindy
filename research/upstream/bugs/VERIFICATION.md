@@ -187,3 +187,17 @@ Smaller notes that do not change a verdict:
 3. SINDyPI: a refit after `model_subset` mutation silently returns zero models (from BUG-0079;
    possibly a severity raise rather than a new entry).
 4. `coefficients()` docstring row count is wrong with control input (replaces BUG-0031's claim).
+
+## Addendum (M6.5c, 2026-12-28): BUG-0083, written by the M6.5c agent, not by verifier-1
+
+BUG-0083 was a `hypothesis` entry: it had been reproduced once, by `verify/V-BUG-0034.py`.
+M6.5c promotes it with two additions:
+- a dedicated reproducer, `repro/BUG-0083.py`: a linear system with Θ(x) = x, compared with
+  the hand-computed x·coefᵀ; REPRODUCED on v2.1.0 and main@c4421fc;
+- a second check, `verify/V-BUG-0083.py`, which re-runs the M6 review probe p15 in sindy-ref
+  and against the compat layer.
+
+The record is the last line of `verification.jsonl`, with verifier
+`m6-review-probe-p15 (run by the M6.5c agent)`. The probe was written independently of the
+reproducer, but the agent that ran it also wrote the reproducer. This is therefore not a
+review by verifier-1.

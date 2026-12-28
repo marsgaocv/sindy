@@ -292,6 +292,43 @@ def test_bug0083_compat_predict_uses_reported_coefficients():
     m.fit(x, t=0.1, x_dot=x @ np.array([[1.0, 0.3], [-0.4, 2.0]]))
     theta = sindy.Polynomial(2).transform(x)
     np.testing.assert_allclose(m.predict(x), theta @ m.coefficients().T, rtol=1e-12, atol=1e-12)
+    # M6.5c (repro/BUG-0083.py, M6-R12): upstream also predicts on the normalized columns
+    # (1.4e4 off at a derivative scale of 200). A NumPy ridge regressor stands in for
+    # sklearn's Ridge (sklearn is not a dependency).
+    class Ridge:
+        def __init__(self, alpha=1e-3):
+            self.alpha = alpha
+
+        def get_params(self, deep=True):
+            return {"alpha": self.alpha}
+
+        def set_params(self, **kw):
+            self.alpha = kw.get("alpha", self.alpha)
+            return self
+
+        def fit(self, x, y):
+            self.coef_ = np.linalg.solve(x.T @ x + self.alpha * np.eye(x.shape[1]), x.T @ y)
+            self.intercept_ = 0.0
+            return self
+
+        def predict(self, x):
+            return x @ self.coef_
+    from scipy.linalg import expm
+    a = np.array([[-0.1, 2.0], [-2.0, -0.1]])
+    step = expm(a * 0.01)
+    x = np.empty((1000, 2))
+    x[0] = [2.0, 0.0]
+    for k in range(999):
+        x[k + 1] = step @ x[k]
+    x = x * [1.0, 50.0]
+    for opt in (ps.WrappedOptimizer(Ridge(), normalize_columns=True),
+                ps.WrappedOptimizer(Ridge(), unbias=True)):
+        m = ps.SINDy(feature_library=ps.PolynomialLibrary(degree=1, include_bias=False),
+                     optimizer=opt)
+        m.fit(x, t=0.01)
+        coef = np.asarray(m.coefficients())
+        np.testing.assert_allclose(m.predict(x), x @ coef.T, rtol=1e-12, atol=1e-9)
+        assert np.abs(coef - a * [[1.0, 1 / 50.0], [50.0, 1.0]]).max() < 0.05
 
 
 def test_registry_accounting():

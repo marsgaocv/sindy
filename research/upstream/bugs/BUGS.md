@@ -44,19 +44,19 @@ results.jsonl), then `python build_registry.py`. Logs: `logs/<id>__<version>.log
 
 ## Summary counts (generated)
 
-86 entries: confirmed 79, disputed 1, hypothesis 5, not-reproduced 1.
+86 entries: confirmed 80, disputed 1, hypothesis 4, not-reproduced 1.
 
 | status | silent-wrong-result | crash | misleading-warning-or-doc | robustness | total |
 |---|---|---|---|---|---|
-| confirmed | 34 | 26 | 12 | 7 | 79 |
+| confirmed | 35 | 26 | 12 | 7 | 80 |
 | disputed | 0 | 0 | 1 | 0 | 1 |
-| hypothesis | 4 | 0 | 1 | 0 | 5 |
+| hypothesis | 3 | 0 | 1 | 0 | 4 |
 | not-reproduced | 0 | 1 | 0 | 0 | 1 |
 
 | version | REPRODUCED | NOT_REPRODUCED | NOT_APPLICABLE | untested |
 |---|---|---|---|---|
-| v2.1.0 | 75 | 3 | 4 | 4 |
-| main@c4421fc | 76 | 5 | 1 | 4 |
+| v2.1.0 | 76 | 3 | 4 | 3 |
+| main@c4421fc | 77 | 5 | 1 | 3 |
 | v2.0.0 | 35 | 0 | 7 | 44 |
 
 ## Registry table (generated)
@@ -147,7 +147,7 @@ M3 = touches a capability that the M3 package implements (SINDy fit/predict/scor
 | [BUG-0080](#bug-0080) |  | StableLinearSR3: trimming unusable, Hurwitz enforced instead of documented negative definiteness, eigs_history holds singular values | robustness | documentation defect | R | R | u | confirmed |
 | [BUG-0081](#bug-0081) |  | Optimizer docstring/default mismatches: TrappingSR3 alpha_m, ConstrainedSR3 'Cw <= d' | misleading-warning-or-doc | documentation defect | R | R | u | confirmed |
 | [BUG-0082](#bug-0082) | yes | 1-D input triggers a spurious AxesWarning from an invalid intermediate axis map | misleading-warning-or-doc | reference bug | R | NR | u | confirmed |
-| [BUG-0083](#bug-0083) | yes | WrappedOptimizer.predict uses the biased regressor coefficients while coefficients()/equations() show the unbiased refit | silent-wrong-result | found during independent verification | u | u | u | hypothesis |
+| [BUG-0083](#bug-0083) | yes | WrappedOptimizer.predict uses the inner regressor (before unbiasing, in normalized coordinates) while coefficients()/equations()/simulate() report the final coefficients | silent-wrong-result | found during independent verification | R | R | u | confirmed |
 | [BUG-0084](#bug-0084) |  | StableLinearSR3 coef_ (used by predict and coefficients()) is not the stabilized iterate; keeps a +0.50 eigenvalue on unstable data | silent-wrong-result | found during independent verification | u | u | u | hypothesis |
 | [BUG-0085](#bug-0085) |  | SINDyPI refit on a larger library reuses a stale model_subset and silently returns all-zero models for the new features | silent-wrong-result | found during independent verification | u | u | u | hypothesis |
 | [BUG-0086](#bug-0086) |  | coefficients() docstring over-counts rows when control inputs u are used | misleading-warning-or-doc | found during independent verification | u | u | u | hypothesis |
@@ -1722,23 +1722,23 @@ M3 = touches a capability that the M3 package implements (SINDy fit/predict/scor
 
 ### BUG-0083
 
-**WrappedOptimizer.predict uses the biased regressor coefficients while coefficients()/equations() show the unbiased refit**
+**WrappedOptimizer.predict uses the inner regressor (before unbiasing, in normalized coordinates) while coefficients()/equations()/simulate() report the final coefficients**
 
-- **status**: hypothesis
+- **status**: confirmed
 - **capability_ids**: OPT-27, OPT-06, MOD-03
-- **source_finding**: independent verification (VERIFICATION.md)
-- **upstream_location**: pysindy/optimizers/wrapped_optimizer.py:49 (v2.1.0)
+- **source_finding**: independent verification (VERIFICATION.md), M6 review M6-R12 (research/upstream/reviews/M6.md)
+- **upstream_location**: pysindy/optimizers/wrapped_optimizer.py:48-49 (predict returns self.optimizer.predict, the MultiOutputRegressor fitted inside BaseOptimizer.fit on the possibly normalized columns, before unbiasing); used by SINDy.predict and by SINDy.simulate (pysindy/_core.py:608-609). v2.1.0 (tag 1edf3126) and main@c4421fc.
 - **classification**: found during independent verification
 - **severity**: silent-wrong-result
-- **minimal_reproducer**: `verify/V-BUG-0034.py`
-- **expected_independent**: see the verifier check
-- **observed**: see VERIFICATION.md
-- **affected_versions**: v2.1.0: untested, main@c4421fc: untested, v2.0.0: untested
-- **scientific_impact**: SINDy.predict/simulate disagree with the printed model (up to 0.105 in the verifier's check), so a rollout is not of the reported equations.
-- **upstream_issue**: none searched
+- **minimal_reproducer**: `repro/BUG-0083.py`
+- **expected_independent**: Linear system x' = A x (exact matrix-exponential samples, columns scaled 1 and 50), PolynomialLibrary(degree=1, include_bias=False) so Θ(x) = x (feature names checked); the prediction of the reported model is x @ coefficients().T, computed by hand. REPRODUCED if SINDy.predict differs from it by > 1e-6 of the derivative scale.
+- **observed**: v2.1.0: WrappedOptimizer(ElasticNet(alpha=0.1)) with the default unbias=True: max |predict - x @ coef.T| = 11 (derivative scale 200, 5.5 %); WrappedOptimizer(Ridge(alpha=1e-3), normalize_columns=True): 1.42e4 (71x the derivative scale). In both, coefficients() is within 0.013 of the truth. Probe p15 (noisy Lorenz, degree 2): predictions differ from those of the identical coefficients by 7.64 (ElasticNet), 1.09 (Lasso), 0.294 (SR3), 0.155 (Ridge with intercept), 0.568 (ensemble) and 1.85e6 (normalized Ridge) at a prediction scale of 160. main@c4421fc: identical numbers (wrapped_optimizer.py unchanged).
+- **affected_versions**: v2.1.0: REPRODUCED, main@c4421fc: REPRODUCED, v2.0.0: untested
+- **scientific_impact**: SINDy.predict, score() and simulate() are not of the printed equations: rollouts, derivative scores and model selection by prediction error evaluate a different (biased or wrongly scaled) model; with normalize_columns=True the predictions are meaningless (wrong by the column norms). The coefficients themselves are correct.
+- **upstream_issue**: none found: titles in research/upstream/github_issues.jsonl searched for predict / wrapped / unbias / normaliz; GH:0097 ('[Bug] unbias is not applied to intercept') and GH:0319 are possibly related (title match only)
 - **regression_test**: tests/sindy/test_upstream_regressions.py::test_bug0083_compat_predict_uses_reported_coefficients
-- **verified_by**: registry-agent
-- **notes**: Reproduced once by the independent verifier only; status stays 'hypothesis' until a dedicated repro/ script and a second check confirm it (M4 or later).
+- **verified_by**: registry-agent, m6-review-probe-p15 (run by the M6.5c agent)
+- **notes**: Promoted from hypothesis in M6.5c: dedicated reproducer repro/BUG-0083.py and a second check (verify/V-BUG-0083.py, which re-runs the M6 review probe p15 in sindy-ref and against the compat layer). The compat layer predicts with Θ·coef of its final coefficients and does not emulate this (docs/EXCLUSIONS.md, OPT-27..29 predict). The earlier verifier check is verify/V-BUG-0034.py.
 
 ### BUG-0084
 

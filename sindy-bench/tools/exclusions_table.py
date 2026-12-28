@@ -108,7 +108,8 @@ EXTRA = [
     ("OPT-27..29 (predict)", "compat `WrappedOptimizer.predict` through the inner regressor",
      "convention difference", "upstream predicts before unbiasing, with intercept, in normalized "
      "coordinates (inconsistent with its own coefficients); compat predicts with the final "
-     "coefficients", "—", "review M6-R12; research/upstream/probes/m6_review/"),
+     "coefficients", "—", "upstream defect BUG-0083 (research/upstream/bugs); review M6-R12; "
+     "research/upstream/probes/m6_review/"),
 ]
 
 
