@@ -129,3 +129,28 @@ constraints.
 The message names the clause, F, S (or m_R), cond, the maximum constraint residual, and the
 remedies: drop near-duplicate rows, check constraint_rhs, or, if the large value is intended,
 state the difference of the nearly equal rows as its own (unit-norm) row.
+
+## D. Deviations found before the evaluation grid was run
+
+Found on the existing v1 tests (`tests/sindy/test_m6_5c_correctness.py`, development data)
+while implementing §3; recorded here before any run of the §2.2 grid.
+
+1. **Fit clause compared the returned Ξ.** The candidate compared ‖Y − ΘΞ‖ of the sparse SR3
+   output with m_R. With Y ≡ 0 and consistent nearly dependent rows (n-11 test), the
+   well-conditioned row ξ₁₁ = 2 forces predictions, the other coefficients are thresholded to 0,
+   and ‖ΘΞ‖ = 28.1 > m_R = 27 + ‖Y‖ = 0: a false positive caused by sparsity, not by the
+   constraints. The clause now compares two least-squares optima: m_all (all constraints) with
+   m_R (well-conditioned directions only). The decision then depends on the problem only, not
+   on Ξ.
+2. **Fit threshold.** Even between optima, the consistent row g·ξ = 0 removes freedom that
+   compensated the forced predictions (m_all = 28.1 vs m_R = 27 with Y ≡ 0). The threshold
+   ‖Y‖ alone is then zero. It is now ‖Y‖ + m_R:
+
+       fit clause:  F > ρ and m_all > 2·m_R + ‖Y‖ + ρ_fit,
+       ρ_fit = √eps·(m_R + ‖Y‖ + ‖Θ̃‖₂·‖C̃⁺d̃‖).
+
+3. **Label, same reason.** The fit-damage label is changed accordingly (damage relative to
+   ‖Y‖ + m_s): positive if damage ≥ 2(‖Y‖ + m_s); negative needs damage ≤ 0.5(‖Y‖ + m_s).
+   With the §2.1 wording the n-11 consistent case (labelled negative in v1) would have been grey.
+
+The coefficient clause and the A1–A5 pass conditions are unchanged.

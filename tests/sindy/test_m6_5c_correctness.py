@@ -41,7 +41,7 @@ def test_n12_blow_up_below_the_old_threshold_is_failed():
     assert np.abs(r.coef).max() > 1e6
     assert r.status.state == "failed" and not r.status.ok
     m = r.status.message
-    assert "nearly dependent" in m and "worse than Xi = 0" in m
+    assert "nearly dependent" in m and "x the scale" in m       # M7-R5: coefficient clause
     assert "drop near-duplicate rows or check constraint_rhs" in m
 
 
@@ -50,7 +50,7 @@ def test_n12_large_blow_up_still_reported_by_magnitude():
     th, y, c3 = _design()
     r = _fit(c3, np.array([0.0, 2.0, 1.0]), th, y)
     assert r.status.state == "failed"
-    assert "more than 1/sqrt(eps) times that scale" in r.status.message
+    assert "x the scale" in r.status.message      # M7-R5: one coefficient clause replaces both
 
 
 @cap("OPT-17")
@@ -92,21 +92,24 @@ def test_n11_zero_data_near_inconsistent_rows_failed_with_finite_ratio():
 
 # ------------------------------------------------------------------ the rule at its boundaries
 def test_blown_up_boundaries():
-    s, y = 2.0, 10.0
+    """M7-R5 rule (research/m6_5/constraint_check_v2.md §3) at each boundary, one ulp apart."""
+    s, y, rho = 2.0, 10.0, 1e-3
     up, dn = 1 + 1e-12, 1 - 1e-12
-    # forced must exceed the scale
-    assert _blown_up(s * dn, s, 1e30, 1e30, y) == ""
-    assert _blown_up(s, s, 1e30, 1e30, y) == ""
-    assert _blown_up(s * up, s, s * _COND_WARN * up, 0.0, y) == "magnitude"
-    # magnitude clause: strictly above S/√eps
-    assert _blown_up(1e3, s, s * _COND_WARN, 0.0, y) == ""
-    assert _blown_up(1e3, s, s * _COND_WARN * up, 0.0, y) == "magnitude"
-    # misfit clause: strictly worse than Ξ = 0
-    assert _blown_up(1e3, s, 1.0, y, y) == ""
-    assert _blown_up(1e3, s, 1.0, y * up, y) == "misfit"
-    # zero scale (no data, no well-conditioned constraints): any forced component counts
-    assert _blown_up(1e-300, 0.0, 1.0, 1.0, 0.0) == "magnitude"
-    assert _blown_up(0.0, 0.0, 1.0, 1.0, 0.0) == ""
+    # coefficient clause: forced - rho strictly above the scale
+    assert _blown_up((s + rho) * dn, rho, s) == ""
+    assert _blown_up(s + rho, rho, s) == ""
+    assert _blown_up((s + rho) * up, rho, s) == "coefficients"
+    # fit clause: forced above rho, best constrained misfit strictly above 2·m_R + ||y|| + slack
+    m_r, slack = 1.0, 1e-6
+    lim = 2 * m_r + y + slack
+    assert _blown_up(1.0, rho, s, lim, m_r, y, slack) == ""
+    assert _blown_up(1.0, rho, s, lim * up, m_r, y, slack) == "fit"
+    assert _blown_up(rho, rho, s, 1e30, m_r, y, slack) == ""          # forced within rounding
+    assert _blown_up(rho * up, rho, s, 1e30, m_r, y, slack) == "fit"
+    # zero scale (no data, no well-conditioned constraints): any forced component beyond
+    # rounding counts
+    assert _blown_up(1e-300, 0.0, 0.0) == "coefficients"
+    assert _blown_up(0.0, 0.0, 0.0, 1.0, 0.0, 0.0) == ""
 
 
 def test_forced_split_gate_is_one_over_sqrt_eps():
