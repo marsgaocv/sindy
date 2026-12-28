@@ -140,6 +140,60 @@ def test_T1_T3_coefficients_bitwise_identical():
     assert A.coef_identity(c1, c3) == {"equal": False, "mismatch": [i], "n": [len(c1), len(c3)]}
 
 
+# ------------------------------------------------------------------ S7 paired-difference SE
+@cap("PR-15")
+def test_paired_se_detects_small_systematic_difference_under_common_noise():
+    rng = np.random.default_rng(3)
+    n, ell = 900, 9
+    common = rng.exponential(1.0, n)                    # large noise shared by both candidates
+    l0 = common
+    l1 = common + 0.02 + 0.001 * rng.standard_normal(n)  # small systematic excess
+    T1 = _table([float(np.mean(l0)), float(np.mean(l1))], [1.0, 1.0], [5, 3], [0.1, 0.2])
+    # tolerance rule: 2 % excess is inside 5 % -> the sparser (worse) candidate 1
+    assert sel.select(T1, "derivative", "tolerance")[0] == 1
+    i, info = m65a.select_paired_se(T1, [l0, l1], "derivative", ell)
+    assert i == 0 and info["n_eligible"] == 1 and info["n_units"] == n // ell
+    # a difference of the same mean that is pure noise (large SE) stays eligible
+    l2 = common + 0.02 + 1.0 * rng.standard_normal(n)
+    T1b = _table([float(np.mean(l0)), float(np.mean(l2))], [1.0, 1.0], [5, 3], [0.1, 0.2])
+    assert m65a.select_paired_se(T1b, [l0, l2], "derivative", ell)[0] == 1
+    # rollout: per-origin differences, no blocking
+    e0 = rng.exponential(1.0, 20)
+    T1r = _table([1.0, 1.0], [float(np.mean(e0)), float(np.mean(e0 + 0.01))], [5, 3],
+                 [0.1, 0.2])
+    assert m65a.select_paired_se(T1r, [e0, e0 + 0.01], "rollout", ell)[0] == 0
+    assert sel.select(T1r, "rollout", "tolerance")[0] == 1
+    # failed candidates are excluded
+    T1f = _table([1.0, 0.5], [1.0, 1.0], [5, 3], [0.1, 0.2])
+    T1f[1]["failed"] = "boom"
+    assert m65a.select_paired_se(T1f, [l0, None], "derivative", ell)[0] == 0
+
+
+@cap("PR-15")
+def test_S7_per_unit_losses_reproduce_T1():
+    import m65a_selection as A
+    d = systems.generate("oscillator", 9303, {"noise": 0.05, "n_steps": 600})
+    xtr, xva = d["obs_train"][0], d["obs_valid"][0]
+    dt = float(d["params"]["dt"])
+    data = A.bench_data(xtr, xva, dt)
+    sp1 = sel.split([xtr.shape[0], xva.shape[0]], n_explicit=1)
+    pool, _ = sel.candidate_pool(data, sp1.folds[0].train, library=sindy_poly(),
+                                 optimizer=stlsq(), differentiation=fd(), n_thresholds=3,
+                                 degrees=(1, 2))
+    t1, c1, _, _ = sel.evaluate(pool, data, sp1, reference=sel.DEFAULT_REFERENCE,
+                                n_bootstrap=0)
+    sx, sd, xmax = sel._scales(data, sp1.folds[0].train, sel.DEFAULT_REFERENCE)
+    paired, ident = A.s7_losses(pool, t1, c1, xtr, xva, dt, sx, sd, xmax,
+                                sel.DEFAULT_HORIZONS, 20)
+    assert ident["ok"] and ident["max_rel_dev_derivative"] <= 1e-12 \
+        and ident["max_rel_dev_rollout"] <= 1e-12
+    assert all(len(e) == 20 for e in paired["rollout"] if e is not None)
+    # a corrupted table value is caught
+    t1[1] = {**t1[1], "derivative": t1[1]["derivative"] * (1 + 1e-9)}
+    with pytest.raises(AssertionError):
+        A.s7_losses(pool, t1, c1, xtr, xva, dt, sx, sd, xmax, sel.DEFAULT_HORIZONS, 20)
+
+
 def sindy_poly():
     from sindy import libraries
     return libraries.Polynomial(2)
@@ -184,7 +238,8 @@ def _run(tmp, poison):
 def test_selectors_never_touch_test_data_or_truth(tmp_path):
     a, ma = _run(tmp_path / "a", False)
     b, mb = _run(tmp_path / "b", True)
-    assert a == b
+    assert a == b and "S7d" in a and "S7r" in a
+    assert ma["identity"]["S7_per_unit"]["ok"]
     assert ma["T1"] == mb["T1"] and ma["T3"] == mb["T3"]
     assert ma["identity"]["T1_T3_coefficients"]["equal"]
     assert ma["identity"]["S1_equals_production"] and ma["identity"]["S2_equals_production"]

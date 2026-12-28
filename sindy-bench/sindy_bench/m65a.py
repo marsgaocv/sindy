@@ -21,6 +21,13 @@ observations (fourth differences: Var(Δ⁴e) = C(8,4) σ² = 70 σ² for white 
               margin = max(L_fl/sqrt(2·n_eff), ABS_TOL)
   eligible L_i <= L_best + margin; tie-break = production (fewest terms, largest sparsity
   parameter, pool order).
+  S7d / S7r  paired-difference SE rule (added before the v1 freeze, lead request after the
+       draft smoke): per validation sample k (derivative) or rollout origin m (rollout) the
+       loss of candidate i minus that of the T1 best, from the T1 training fits;
+       derivative: block means over consecutive blocks of ell = 2·reach(ref)+1 samples
+       (remainder dropped), SE_i = std(block means, ddof=1)/sqrt(n_blocks); rollout:
+       SE_i = std over origins (ddof=1)/sqrt(M). Eligible: mean difference <= max(SE_i,
+       ABS_TOL) (z = 1; the best is always eligible); production tie-break.            T1
 """
 from __future__ import annotations
 
@@ -31,7 +38,7 @@ import numpy as np
 
 from sindy import select as sel
 
-SELECTORS = ("S1", "S2", "S3d", "S3r", "S4d", "S4r", "S5d", "S5r")
+SELECTORS = ("S1", "S2", "S3d", "S3r", "S4d", "S4r", "S5d", "S5r", "S7d", "S7r")
 FOURTH_DIFF_VAR = math.comb(8, 4)          # 70
 
 
@@ -120,9 +127,80 @@ def select_noise_floor(table, criterion, x_valid, dt, s_x, s_d, ref=None):
                     "n_eligible": int(elig.size), "chosen_score": float(loss[chosen]), **nf}
 
 
-def run_selectors(T1, T3, x_valid, dt, s_x, s_d, ref=None) -> dict:
-    """All table selectors. Inputs: the two candidate tables, the validation observations
-    and the training scales; nothing else. Returns {id: {"index", "info", "wall_s"}}."""
+def per_unit_losses(model, x_valid, dt, s_x, s_d, horizons, n_origins, bound, ref=None):
+    """Per-sample derivative losses l_k = mean_j r_kj^2 and per-origin rollout errors e_m of
+    one fitted candidate on one validation trajectory, computed exactly as
+    sindy.select._unit_scores computes the derivative and rollout criteria (the criteria are
+    their means). Validation observations, training scales and the model only."""
+    ref = sel.DEFAULT_REFERENCE if ref is None else ref
+    x = np.asarray(x_valid, dtype=np.float64)
+    xd, xu = ref.apply(x, dt)
+    keep = np.all(np.isfinite(xd), axis=1)
+    with np.errstate(all="ignore"):
+        pred = model.library.transform(xu) @ model.coefficients
+    r = (pred - xd)[keep] / s_d
+    lk = np.mean(np.where(np.isfinite(r), r ** 2, sel.MAX_ERROR ** 2), axis=1)
+    tg = sel._seg_times(dt, x.shape[0])
+    hmax = max(horizons)
+    org = sel._origins(x.shape[0], hmax, n_origins)
+    if not org.size:
+        return lk, np.zeros(0)
+    f = sel._rhs(model)
+    idx = org[:, None] + np.arange(hmax + 1)[None, :]
+    paths = sel._rk4_paths(f, x[org], tg[idx], None)
+    bad = sel._bad_rows(paths, bound)
+    with np.errstate(all="ignore"):
+        se = np.mean(((paths - x[idx]) / s_x) ** 2, axis=2)
+    se = np.where(bad, sel.MAX_ERROR ** 2, se)
+    csum = np.cumsum(se[:, 1:], axis=1)
+    em = []
+    for hz in horizons:
+        e = np.sqrt(csum[:, hz - 1] / hz)
+        em.append(np.where(bad[:, hz], sel.MAX_ERROR, np.minimum(e, sel.MAX_ERROR)))
+    return lk, np.mean(np.stack(em), axis=0)
+
+
+def select_paired_se(table, per, criterion, ell):
+    """S7: paired-difference SE rule. per[i] = per-sample (derivative) or per-origin (rollout)
+    losses of candidate i (None for a failed candidate); best = argmin of the T1 column.
+    Derivative differences are averaged over consecutive blocks of `ell` samples first."""
+    col = sel.CRITERIA[criterion][0]
+    loss, ok = _losses(table, col)
+    ok &= np.array([p is not None for p in per])
+    if not ok.any():
+        return None, {"criterion": criterion, "rule": "paired_se", "reason": "no finite score"}
+    best = int(np.flatnonzero(ok)[np.argmin(loss[ok])])
+    pb = np.asarray(per[best], dtype=np.float64)
+    elig, se_all, md_all = [], {}, {}
+    for i in np.flatnonzero(ok):
+        d = np.asarray(per[i], dtype=np.float64) - pb
+        if criterion == "derivative":
+            nb = d.size // ell
+            u = d[:nb * ell].reshape(nb, ell).mean(axis=1)
+        else:
+            u = d
+        n = u.size
+        se = float(np.std(u, ddof=1) / np.sqrt(n)) if n >= 2 else float("inf")
+        md = float(np.mean(d))
+        se_all[int(i)], md_all[int(i)] = se, md
+        if i == best or md <= max(se, sel.ABS_TOL):
+            elig.append(int(i))
+    chosen = int(min(elig, key=lambda i: _tiebreak_key(table, i)))
+    return chosen, {"criterion": criterion, "rule": "paired_se", "best_index": best,
+                    "best_score": float(loss[best]), "n_eligible": len(elig),
+                    "chosen_score": float(loss[chosen]), "chosen_mean_diff": md_all[chosen],
+                    "chosen_se": se_all[chosen], "ell": int(ell) if criterion == "derivative"
+                    else None, "n_units": int(pb.size // ell if criterion == "derivative"
+                                              else pb.size)}
+
+
+def run_selectors(T1, T3, x_valid, dt, s_x, s_d, ref=None, paired=None) -> dict:
+    """All table selectors. Inputs: the two candidate tables, the validation observations,
+    the training scales and (for S7) the per-sample / per-origin validation losses of the T1
+    fits, paired = {"derivative": [...], "rollout": [...]}; nothing else.
+    Returns {id: {"index", "info", "wall_s"}}."""
+    ref_ = sel.DEFAULT_REFERENCE if ref is None else ref
+    ell = 2 * sel.reach(ref_, float(dt)) + 1
     plan = {
         "S1": lambda: sel.select(T1, "derivative", "tolerance"),
         "S2": lambda: sel.select(T1, "rollout", "tolerance"),
@@ -133,6 +211,9 @@ def run_selectors(T1, T3, x_valid, dt, s_x, s_d, ref=None) -> dict:
         "S5d": lambda: select_noise_floor(T1, "derivative", x_valid, dt, s_x, s_d, ref),
         "S5r": lambda: select_noise_floor(T1, "rollout", x_valid, dt, s_x, s_d, ref),
     }
+    if paired is not None:
+        plan["S7d"] = lambda: select_paired_se(T1, paired["derivative"], "derivative", ell)
+        plan["S7r"] = lambda: select_paired_se(T1, paired["rollout"], "rollout", ell)
     out = {}
     for k, f in plan.items():
         t0 = time.perf_counter()

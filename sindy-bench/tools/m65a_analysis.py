@@ -3,11 +3,11 @@
 Usage: python sindy-bench/tools/m65a_analysis.py RUN_DIR [--out PREFIX]
 Writes PREFIX.json and PREFIX.md (default results/reports/m65a_selection).
 
-Statistical unit: the seed. Cell = system × noise. Primary contrasts C1–C6 are paired by case
+Statistical unit: the seed. Cell = system × noise. Primary contrasts C1–C8 are paired by case
 over the noisy cells (1, 5, 10 %), with equal weight per cell (= per system: every system has
 the same three noisy cells), a cell-stratified bootstrap over seeds (95 % percentile CI), a
-two-sided sign-flip test and Holm over the six contrasts at 0.05. Failed cases and selectors
-are charged score 10 (the cap), F1 / precision / recall / exact recovery 0 and divergence 1;
+two-sided sign-flip test and Holm over the eight contrasts (C1–C8) at 0.05. Failed cases and
+selectors are charged score 10 (the cap), F1 / precision / recall / exact recovery 0 and divergence 1;
 coefficient error and complexity are reported over the cases where they exist. Completed-case
 forecast errors are reported separately. The recommendation rule (§9) is evaluated
 mechanically.
@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from q08_analysis import Clusters, boot_ci, ew_mean, holm, signflip_p  # noqa: E402
 
 CAP = 10.0
-SELECTORS = ["S1", "S2", "S3d", "S3r", "S4d", "S4r", "S5d", "S5r", "S6"]
+SELECTORS = ["S1", "S2", "S3d", "S3r", "S4d", "S4r", "S5d", "S5r", "S7d", "S7r", "S6"]
 ORACLES = ["O-F1", "O-fc"]
 PRIMARY = [  # (id, metric, a, b): estimate = mean(a - b)
     ("C1", "support_f1", "S4d", "S1"),
@@ -34,16 +34,22 @@ PRIMARY = [  # (id, metric, a, b): estimate = mean(a - b)
     ("C4", "support_f1", "S3d", "S1"),
     ("C5", "score", "S4d", "S1"),
     ("C6", "score", "S2", "S1"),
+    # S7 paired-difference SE rule, added before the v1 freeze (lead request after the draft
+    # smoke showed S4d/S5d margins at the size of S1's tolerance); Holm over C1-C8
+    ("C7", "support_f1", "S7d", "S1"),
+    ("C8", "score", "S7d", "S1"),
 ]
 SECONDARY = [  # criterion gap under every rule (rollout minus derivative), F1 and score
     ("G-tol-F1", "support_f1", "S2", "S1"), ("G-min-F1", "support_f1", "S3r", "S3d"),
     ("G-1se-F1", "support_f1", "S4r", "S4d"), ("G-nf-F1", "support_f1", "S5r", "S5d"),
     ("G-tol-score", "score", "S2", "S1"), ("G-min-score", "score", "S3r", "S3d"),
     ("G-1se-score", "score", "S4r", "S4d"), ("G-nf-score", "score", "S5r", "S5d"),
+    ("G-ps-F1", "support_f1", "S7r", "S7d"), ("G-ps-score", "score", "S7r", "S7d"),
+    ("D-S7r-F1", "support_f1", "S7r", "S1"), ("D-S7r-score", "score", "S7r", "S1"),
     ("D-S6-F1", "support_f1", "S6", "S1"), ("D-S6-score", "score", "S6", "S1"),
 ]
 # candidate discovery rules and their primary F1 contrast (§9)
-RECOMMEND = {"S4d": "C1", "S5d": "C2", "S2": "C3", "S3d": "C4"}
+RECOMMEND = {"S4d": "C1", "S5d": "C2", "S2": "C3", "S3d": "C4", "S7d": "C7"}
 FAIL = {"score": CAP, "support_f1": 0.0, "support_precision": 0.0, "support_recall": 0.0,
         "exact_recovery": 0.0, "divergence_rate": 1.0, "failure_rate": 1.0, "vpt_mean": 0.0}
 METRICS = ["support_precision", "support_recall", "support_f1", "exact_recovery",
@@ -171,6 +177,8 @@ def per_cell(rows, cell):
                 ids.setdefault(k, []).append(v)
             elif k == "T1_T3_coefficients":
                 ids.setdefault(k, []).append(bool(v.get("equal")))
+            elif k == "S7_per_unit":
+                ids.setdefault(k, []).append(bool(v.get("ok")))
     out["identity_rates"] = {k: float(np.mean(v)) for k, v in ids.items()}
     return out
 
@@ -267,14 +275,14 @@ def write_md(res, path):
          "Failed cases/selectors are charged score 10, F1/exact 0, divergence 1 in every "
          "primary and pooled number; completed-case errors (`score_completed`) are separate.", "",
          "## Primary contrasts (noisy cells; equal weight per cell; cell-stratified bootstrap "
-         "over seeds; two-sided sign-flip; Holm over 6)", "",
+         "over seeds; two-sided sign-flip; Holm over 8)", "",
          "| id | contrast | estimate | 95% CI | p | p (Holm) | reject |",
          "|---|---|---|---|---|---|---|"]
     for cid, d in res["primary"].items():
         L.append(f"| {cid} | {d['description']} | {_f(d['estimate'])} | [{_f(d['ci95'][0])}, "
                  f"{_f(d['ci95'][1])}] | {_f(d['p'])} | {_f(d['p_holm'])} | "
                  f"{d['reject_holm_0.05']} |")
-    L += ["", "## Secondary: criterion gap under every rule (rollout − derivative), noisy cells",
+    L += ["", "## Secondary: criterion gap under every rule (rollout − derivative), S7r and S6 vs S1, noisy cells",
           "", "| id | contrast | estimate | 95% CI | p (unadjusted) |", "|---|---|---|---|---|"]
     for sid, d in res["secondary"].items():
         L.append(f"| {sid} | {d['description']} | {_f(d['estimate'])} | [{_f(d['ci95'][0])}, "

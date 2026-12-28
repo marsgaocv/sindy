@@ -16,8 +16,13 @@ Per case:
   pool every candidate refitted on train + validation (= the production refit=True) and
        forecast from the test origins (LSODA, rtol = atol = 1e-8); forecasts saved float64 on
        the scoring grid
-  picks S1, S2, S3d/S3r, S4d/S4r, S5d/S5r (sindy_bench.m65a.run_selectors: tables and the
-       validation observations only), computed before the test data are read
+  S7   per-sample derivative / per-origin rollout validation losses of the T1 training fits
+       (each candidate refitted on the training trajectory; coefficients must equal T1's
+       bitwise, and the means must reproduce T1's derivative and rollout losses to 1e-12
+       relative, else the case raises)
+  picks S1, S2, S3d/S3r, S4d/S4r, S5d/S5r, S7d/S7r (sindy_bench.m65a.run_selectors: tables,
+       per-unit validation losses and the validation observations only), computed before the
+       test data are read
   S6   untuned defaults sindy.fit([train, valid], dt), forecast on the same grid
 Identity checks: S1 / S2 equal the production picks; refits of those picks equal the tuned
 models; S6 equals the refit of pool entry 0 (the base configuration).
@@ -93,6 +98,47 @@ def coef_identity(c1, c3) -> dict:
             "n": [len(c1), len(c3)]}
 
 
+S7_REL_TOL = 1e-12
+
+
+def s7_losses(pool, T1, C1, xtr, xva, dt, sx, sd, xmax, hz, n_origins):
+    """Per-sample derivative and per-origin rollout validation losses of every candidate's
+    training fit (refitted exactly as select.evaluate fits it). Checks that the refit equals
+    the T1 coefficients bitwise and that the means reproduce T1's derivative and rollout
+    columns to S7_REL_TOL relative; raises AssertionError otherwise."""
+    bound = 1e3 * max(float(xmax), 1e-12)
+    der, rol, dev_d, dev_r, n_fits, coef_bad = [], [], 0.0, 0.0, 0, []
+    for i, cfg in enumerate(pool):
+        if T1[i].get("failed") is not None or not C1[i]:
+            der.append(None)
+            rol.append(None)
+            continue
+        m = sindy.SINDy(sel._build(cfg, "library"), sel._build(cfg, "optimizer"),
+                        sel._build(cfg, "differentiation"))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            m.fit(xtr, dt=dt)
+        n_fits += 1
+        if not (m.coefficients.shape == np.shape(C1[i][0]) and
+                np.array_equal(m.coefficients, C1[i][0])):
+            coef_bad.append(i)
+        lk, em = m65a.per_unit_losses(m, xva, dt, sx, sd, hz, n_origins, bound)
+        der.append(lk)
+        rol.append(em)
+
+        def rel(a, b):
+            return abs(a - b) / max(abs(b), 1e-300) if a != b else 0.0
+        dev_d = max(dev_d, rel(float(np.mean(lk)), float(T1[i]["derivative"])))
+        dev_r = max(dev_r, rel(float(np.mean(em)), float(T1[i]["rollout"])))
+    ident = {"coef_equal": not coef_bad, "coef_mismatch": coef_bad[:20],
+             "max_rel_dev_derivative": dev_d, "max_rel_dev_rollout": dev_r,
+             "ok": not coef_bad and dev_d <= S7_REL_TOL and dev_r <= S7_REL_TOL,
+             "n_fits": n_fits}
+    if not ident["ok"]:
+        raise AssertionError(f"S7 per-unit losses do not reproduce T1: {ident}")
+    return {"derivative": der, "rollout": rol}, ident
+
+
 def run_case(inp):
     spec = inp["spec"]
     c = spec["method"]["m65a"]
@@ -141,8 +187,14 @@ def run_case(inp):
     if not ident_t13["equal"]:
         raise AssertionError(f"T1/T3 candidate coefficients differ: {ident_t13}")
 
-    sx, sd, _ = sel._scales(data, sp3.folds[0].train, sel.DEFAULT_REFERENCE)
-    picks = m65a.run_selectors(T1, T3, xva, dt, sx, sd)
+    sx, sd, xmax = sel._scales(data, sp3.folds[0].train, sel.DEFAULT_REFERENCE)
+    t0 = time.perf_counter()
+    paired, ident_s7 = s7_losses(pool, T1, C1, xtr, xva, dt, sx, sd, xmax, hz,
+                                 rd.settings["n_origins"])
+    costs["S7_per_unit"] = {"n_fits": ident_s7["n_fits"], "wall_s": time.perf_counter() - t0,
+                            "note": "training refits of every candidate (= T1 fits) and "
+                                    "per-sample / per-origin validation losses"}
+    picks = m65a.run_selectors(T1, T3, xva, dt, sx, sd, paired=paired)
     for k, v in picks.items():
         if v.get("error"):
             errors[k] = v["error"]
@@ -152,7 +204,7 @@ def run_case(inp):
     costs["S2_production"] = {"n_fits": rf.n_fits, "wall_s": rf.wall_time}
     same_table = json.dumps(sel._jsonable(rd.table), sort_keys=True) == \
         json.dumps(sel._jsonable(rf.table), sort_keys=True)
-    identity = {"T1_T3_coefficients": ident_t13,
+    identity = {"T1_T3_coefficients": ident_t13, "S7_per_unit": ident_s7,
                 "S1_equals_production": picks["S1"]["index"] == rd.chosen,
                 "S2_equals_production": picks["S2"]["index"] == rf.chosen,
                 "production_tables_equal": same_table,

@@ -396,7 +396,7 @@ def score_m65b(o, ev, truth, spec) -> dict[str, Any]:
     return {"m65b": res}
 # ----------------------------------------------------------------------------- end M6.5b
 # ----------------------------------------------------------------------------- M6.5a selection
-M65A_SELECTORS = ("S1", "S2", "S3d", "S3r", "S4d", "S4r", "S5d", "S5r")
+M65A_SELECTORS = ("S1", "S2", "S3d", "S3r", "S4d", "S4r", "S5d", "S5r", "S7d", "S7r")
 
 
 def _m65a_completed(pred, target, scale, idx, horizons):
