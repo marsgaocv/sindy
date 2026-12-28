@@ -1,0 +1,186 @@
+# Validation-based model selection (`tune=True`, `sindy.select`)
+
+```python
+model = sindy.fit(X, dt=dt, objective="discovery", tune=True)               # internal split
+model = sindy.fit(X_train, dt=dt, objective="forecasting", tune=True, validation=X_valid)
+print(model.summary())            # ends with a "selection:" block
+model.selection                   # SelectionReport; model.selection.as_dict() is JSON-ready
+```
+
+`tune=False` (the default) is the plain fit, unchanged. `objective=`, `validation=`, `budget=`,
+`horizons=` and `refit=` only apply with `tune=True`. All other selection options are keyword
+arguments of `sindy.select.tune` and pass through `sindy.fit`. Plan: MASTER_PLAN §7.2;
+capability PR-15; tests `tests/sindy/test_m6b_selection.py`.
+
+## 1. Splits of the raw observations
+
+The split acts on raw sample indices **before** any smoothing or differentiation
+(`sindy.select.split`). Each block is then preprocessed on its own, so no filter can read
+across a boundary.
+
+| data | split (`kind`) | validation units |
+|---|---|---|
+| several trajectories | hold out complete trajectories (`"trajectories"`): the last `round(test_fraction·B)` are sealed test, the `max(1, round(valid_fraction·B))` before them validate, the rest train. The input order decides. | one per held-out trajectory |
+| one trajectory | chronological `train | gap | valid [| gap | test]` (`"block"`). `n_valid_blocks=k` cuts the validation range into k units separated by gaps. | 1, or k |
+| one trajectory, `scheme="rolling"` | `n_folds` rolling origins: fold j trains on `[0, a_j)` and validates on the j-th of `n_folds` equal blocks of the validation range | one per fold |
+| `validation=` given | `"explicit"`: all of X trains, every validation trajectory is one unit | one per trajectory |
+
+`validation=` takes an array or a list of arrays sampled with the training `dt`, or a dict
+`{"x": ..., "dt" | "t": ..., "u": ...}`. With controls the dict and its `"u"` are required.
+
+**Sealed tail.** `test_fraction` (default 0) reserves the end of the data (or the last
+trajectories). Fitting, selection and the refit never read it. It is preceded by a purge gap.
+
+**Purge.** The gap is `max over the pool and the reference of reach(differentiation) + 1`,
+plus `L - 1` for a history length L. `reach` counts the samples a differentiation reads on
+either side of an output row:
+
+| differentiation | reach (samples) |
+|---|---|
+| `FiniteDifference(order, d)` | max(interior half-width, `d + order - 1` with one-sided boundaries) |
+| `SmoothedFiniteDifference` | `window_length - 1` (the Savitzky–Golay boundary fit reads a whole window) + the FD stencil |
+| `SavitzkyGolay` | its window, in samples (`iwindow=True`) or `ceil(window / smallest step) + 1` |
+| anything else | its `reach` attribute (int or callable(h_min)); otherwise 10 samples and a warning |
+
+The `+ 1` is the reach of the next-state (one-step) target. Splitting first already prevents
+filters from crossing boundaries. The gap also keeps the training block's last rows and the
+validation block's first rows from being near-duplicates.
+
+**Fallback.** The split is unreliable if a training block has fewer than `max(20, 2P)` samples
+(P = base library size) or a validation unit has fewer than `max(10, 2·reach(reference) + 3)`.
+In that case nothing is selected: the base configuration is fitted on all non-test data, and
+the report carries `fallback=True` and the warning "frozen-default fallback".
+
+## 2. Candidate pool (training data only)
+
+`sindy.select.candidate_pool` returns plain config dicts
+`{"differentiation", "library", "optimizer": params dict, "sparsity": float}`. Entry 0 is the
+base configuration (the given or default components, i.e. the *default* arm). Each axis
+combination then gets its own threshold grid:
+
+- **differentiation**: the base, `FiniteDifference(order=4)`, `SmoothedFiniteDifference`
+  with windows 7 and 15 (only windows ≤ a quarter of the training block). `differentiations=`
+  replaces this list. `SavitzkyGolay` can be added. It is not a default because it is slower.
+- **library**: a `Polynomial` base varies the degree (`degrees=`, default 1, 2, 3). Other
+  libraries stay fixed.
+- **ridge alpha** (STLSQ): `alphas=`, default the base alpha only.
+- **threshold** (data-scaled): `n_thresholds` (default 10) values, log-spaced between
+  `max(5th percentile, 1e-4·max)` and `max` of |ξ_LS|. ξ_LS is the unregularized least-squares
+  solution of that (differentiation, library) on the training rows. STLSQ uses the values as
+  thresholds. SR3 maps them to `lam = thr²/(2ν)` (l0) or `thr/ν` (l1). Lasso instead uses
+  `alpha_max · geomspace(1e-4, 1, n)` with `alpha_max = max|Θᵀẏ|/N`.
+- **history length L**: an optional axis, used only once `sindy.HistoryModel` exists. Until
+  then it raises `NotImplementedError`.
+
+A pool built for one objective serves every criterion: criteria are compared on equal pools
+(`select(report, criterion)`). `pool=` passes an explicit pool. Entries may hold component
+objects instead of params dicts when a component cannot be serialized.
+
+**Budget.** The budget counts candidate training fits (configs × folds), default 200. A larger
+pool is thinned deterministically: the base is kept and evenly spaced entries of the rest are
+taken. The report gives the truncation and the actual `n_fits`, which includes bootstrap refits
+and the final refit.
+
+## 3. Criteria (validation data only, unless stated)
+
+Every candidate is fitted on each fold's training block exactly as `SINDy.fit` would fit it.
+Its scores are then means over the validation units. Denominators come from the training scale:
+s_x,j is the std of training state j, and s_d,j is the std of the reference derivative of
+output j on the training block. Both are floored at `1e-6·max + 1e-12`.
+
+| criterion | definition |
+|---|---|
+| `derivative` | mean over rows and outputs of ((Θ(x̃)ξ − ẋ_ref)/s_d,j)². ẋ_ref and x̃ come from the **fixed reference differentiation** applied to the validation segment alone. The default is `SavitzkyGolay(left=4, right=4, order=3, iwindow=True)`, a local cubic over 9 samples. It is the same target for every candidate whatever its own differentiation (§7.2: no candidate gets cleaner validation derivatives). It is O(h⁴) on clean data and has about 20× less noise variance than a central difference. `reference=` replaces it. |
+| `one_step` | one RK4 step of the candidate from every validation sample to the next (controls linear at the half step). Score: mean of ((x̂_{k+1} − x_{k+1})/s_x,j)². |
+| `rollout` | up to `n_origins=20` evenly spaced origins per unit, vectorized RK4 on the sample grid with the observed controls. At each prespecified horizon h (steps; default 10, 25, 50; horizons longer than the unit are dropped with a warning): e_h = sqrt(mean_{k≤h} mean_j ((x̂_k − x_k)/s_x,j)²), capped at `MAX_ERROR = 10`. A rollout that becomes non-finite or leaves `1e3·max|x_train|` is charged `MAX_ERROR`. Score: mean over horizons of the mean over origins. `rollout_by_horizon` and `rollout_failures` are kept. |
+| `stability` | training data only: `n_bootstrap=8` block-bootstrap resamples (10 contiguous row blocks, seed 0) of the training rows, refitted with the candidate's optimizer. Score: the fraction that reproduce the support exactly (`jaccard` gives the mean Jaccard index). Alone it is degenerate (the empty model is perfectly stable). It is a diagnostic or a secondary criterion. |
+| `pareto` | flag for the sparsity–accuracy frontier: not dominated in (n_terms, derivative). |
+| `aic`, `bic` (`aicc`) | Gaussian i.i.d. likelihood per output on the validation derivative residuals: AIC = Σ_j n ln(RSS_j/n) + 2k_j, BIC = Σ_j n ln(RSS_j/n) + k_j ln n (k_j = active terms of output j). Applicability rule: residuals are thinned with stride 2·reach(reference) + 1, so that under i.i.d. measurement noise no two kept residuals share a sample. AIC/BIC are reported only if the thinned residuals' lag-1 autocorrelation satisfies \|ρ₁\| ≤ 0.3 (max over outputs, averaged over units). Otherwise the value is `NaN` / `null` with `ic_applicable=False`, which is "not applicable". In practice wrong models (structured, smooth residuals) are rejected by this check, and on clean data AIC/BIC are always n/a. |
+
+## 4. Selection rules (predeclared, recorded)
+
+`objective="discovery"` → criterion `derivative`. `objective="forecasting"` → criterion
+`rollout`. `criterion=` overrides it, and `rule=` (`"auto"`, `"1se"`, `"tolerance"`, `"min"`)
+sets the rule.
+
+Let L_i be the criterion loss (stability: 1 − stability) and best = argmin L over candidates
+that did not fail.
+
+- `"1se"` (auto when the best candidate has ≥ 2 independent validation units: held-out
+  trajectories, validation blocks or rolling folds): eligible if
+  L_i ≤ L_best + max(SE, 1e-8), with SE = std(unit losses of best, ddof = 1)/√n_units.
+- `"tolerance"` (auto otherwise; frozen `TOLERANCE = 0.05`): eligible if
+  L_i ≤ L_best + max(0.05·|L_best|, 1e-8).
+- `"min"` (auto for AIC/BIC): eligible if L_i ≤ L_best.
+- Among eligible candidates take the fewest active (term, equation) pairs, then the largest
+  sparsity parameter (threshold / lam / alpha), then the pool order.
+
+The absolute floor 1e-8 treats numerically indistinguishable losses (clean data) as ties. It
+is an addition to the plan's rule.
+
+`sindy.select.select(report_or_table, criterion, rule, tolerance)` applies any rule to a
+saved pool. This lets selectors be compared on equal pools and matched budgets (the M6c pilot).
+
+**Noise floor caveat.** On noisy data every derivative loss includes the reference's noise
+floor. A relative tolerance then allows proportionally more model error, so weak terms whose
+contribution falls below about 5 % of the floor are dropped. With independent units, the 1-SE
+rule scales with the actual sampling variability instead.
+
+## 5. Refit (predeclared)
+
+`refit=True` (default): the chosen configuration is refitted on train + validation. For one
+trajectory this means two segments, with the gap excluded. Otherwise it means the training
+plus validation trajectories (`validation=` data included). `refit=False` keeps the training
+block (last fold). The report's `refit` gives the data used.
+
+`refit="all"` refits on every non-test sample of each trajectory as one contiguous
+segment, gap included. The context hook uses this mode.
+
+## 6. Context forecasting (`sindy.forecast(..., tune=True)`)
+
+`sindy.select.tune_context(context, kind=, dt=, u=, lags=, library=, optimizer=,
+differentiation=, fit_kw=)` returns `(model, report, fallback_message)`. It uses only the
+context:
+
+- a chronological `train | gap | valid` split inside the context (valid fraction 0.25);
+- objective `"forecasting"` (rollout criterion; one validation unit, so the 5 % tolerance rule);
+- a refit on the whole context.
+
+A `library`, `optimizer` or `differentiation` given by the user fixes that axis.
+
+| kind | model | pool axes | purge |
+|---|---|---|---|
+| `"state"` | `SINDy` (via `tune`) | differentiation, degree 1–3, threshold grid | as §1 |
+| `"discrete"` | `DiscreteSINDy` | degree 1–3, threshold grid (LS on next-state targets) | 2 |
+| `"history"` | `HistoryModel` | L ∈ (1, 2, 4, 8) if `lags=None`, else the given L; degree 1–2; threshold grid. A (L, library) pair needs ≥ 2P training windows. | max L + 1 |
+
+For maps the rollout is the model's own `forecast` from validation windows, with the known
+controls. Derivative, stability and AIC/BIC are not defined for maps and are reported as
+`NaN`. If the context is too short (training block < max(20, 2P) or validation block <
+max(10, L + 11)), the frozen defaults are fitted on the whole context. The report then has
+`fallback=True` and the message says why. Note that `sindy.forecast` resolves `lags=None` to
+`DEFAULT_LAGS = 4` before calling the hook, so L is not tuned through that path.
+
+## 7. Report (`model.selection`)
+
+`SelectionReport` fields: `objective`, `criterion`, `rule`, `pool` (configs), `table` (one row
+per candidate: every criterion, the per-unit values `*_units`, `n_terms`, `sparsity`,
+`solver_state`, `failed`), `chosen`, `chosen_config`, `selection` (best index, bound, SE or
+tolerance, number of eligible candidates, pool truncation), `split` (kind, index ranges of
+every train / valid / gap / test segment, purge, description), `n_fits`, `wall_time`,
+`failures`, `warnings`, `settings`, `refit`, `fallback`. `as_dict()` is JSON-serializable
+(non-finite numbers become `null`). `coefficients[i][f]` holds candidate i's training
+coefficients in fold f. It is used by the leakage tests and is not serialized. A new `fit()`
+on the model drops a stale report. The report is not saved by `sindy.save`.
+
+## 8. What is not done
+
+- **No ground truth.** No argument accepts true equations or supports. The *oracle* pick from
+  the saved pool (MASTER_PLAN §8.3) is a post hoc diagnostic in the benchmark
+  (`sindy-bench/`), never in `src/`.
+- PDE fields (`grid=`) and weak libraries are refused with `tune=True` (`NotImplementedError`),
+  and so are `mode` other than `"shared"`, `sample_weight` and supplied `x_dot`.
+- History-length selection waits for `sindy.HistoryModel`. The purge already accounts for lags.
+- Rollout scoring uses fixed-step RK4 on the sample grid. It is not the adaptive integrator
+  of `forecast()`, so it can differ for stiff candidates.
+- `DiscreteSINDy` has no tuning path yet.

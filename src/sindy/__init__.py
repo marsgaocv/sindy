@@ -21,6 +21,7 @@ from .forecasting import (BatchContextForecast, ContextForecast, DirectForecaste
                           forecast)
 from . import baselines, forecasting  # public modules: forecasting baselines, delay windows
 from . import ensemble, pde, weak  # public modules: ensembles, spatial derivatives, test functions
+from . import select  # validation-based model selection (sindy.select)
 
 __version__ = "0.2.0.dev0"
 
@@ -30,7 +31,7 @@ __all__ = [
     "STLSQ", "SR3", "Lasso", "ConstrainedSR3", "Ensemble", "reorder_constraints",
     "FiniteDifference", "SmoothedFiniteDifference", "SavitzkyGolay", "finite_difference",
     "interpolate_control",
-    "Grid", "PDELibrary", "WeakPDELibrary", "to_canonical", "pde", "weak", "ensemble",
+    "Grid", "PDELibrary", "WeakPDELibrary", "to_canonical", "pde", "weak", "ensemble", "select",
     "Forecast", "BatchForecast", "FitStatus", "SolverStatus", "RolloutStatus", "NotFittedError",
     "ConvergenceWarning", "r2_score", "rmse", "__version__",
     "HistoryModel", "DirectForecaster", "forecast", "ContextForecast", "BatchContextForecast",
