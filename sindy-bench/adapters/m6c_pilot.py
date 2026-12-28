@@ -169,7 +169,8 @@ def run_case(inp):
                 return {"pred": pred, "ok": ok, "coef": mod.coefficients,
                         "terms": [_canon(tm) for tm in mod.terms], "chosen": r.chosen,
                         "rule": r.rule, "n_fits": r.n_fits, "tune_wall_s": r.wall_time,
-                        "fallback": r.fallback, "warnings": r.warnings}
+                        "fallback": r.fallback, "warnings": r.warnings,
+                        "refit_support_changed": (r.refit or {}).get("support_changed")}
             return f
         record("SD", tuned_arm("discovery"))
         record("SF", tuned_arm("forecasting"))

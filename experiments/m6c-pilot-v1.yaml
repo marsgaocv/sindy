@@ -1,0 +1,50 @@
+protocol_id: m6c-pilot-v1
+stage: M6c
+description: >
+  M6c scientific pilot (preregistration research/m6/M6C_PROTOCOL.md): is the model selected for
+  equation discovery also best for forecasting? Equal candidate pools for objective="discovery"
+  (validation derivative error) and objective="forecasting" (validation rollout error), default
+  configuration, post hoc oracle; history (delay), direct multi-step (experimental) and context
+  forecasting with persistence and LinearAR baselines. Systems oscillator, van_der_pol, duffing,
+  lorenz (all observed) and oscillator, lorenz observed in x only; noise 0, 1, 5 %; fresh
+  development seeds 6001-6010; development test split only (M9 final and hidden tiers sealed).
+purpose: development
+suite: full
+dtype: float64
+splits: by_trajectory (train / valid / test from disjoint IC seeds; observed test forecast-set trajectories give origins and contexts; clean futures evaluator-only)
+selection: validation
+hardware: cpu
+threads: 1
+allow_paid_jobs: false
+sandbox: true
+frozen: true
+timeout_s: 3600
+statistical_unit: dataset (system, view, noise, seed); clusters (cell, seed)
+scoring_version: score-v1
+failure_handling: record every case and arm; failed/timeout cases are final
+allowed_adapters: [m6c_pilot]
+systems: [oscillator, van_der_pol, duffing, lorenz]
+tasks: [forecasting]
+seeds: [6001, 6002, 6003, 6004, 6005, 6006, 6007, 6008, 6009, 6010]
+max_concurrent_jobs: 16
+params:
+  observed_test: true
+  system: {n_test: 4}
+  method:
+    m6c:
+      integrator: {method: LSODA, rtol: 1.0e-8, atol: 1.0e-8}
+      pool_grid: 50
+      context_fraction: 0.6
+      horizon_steps: 500
+      horizons: [1, 10, 100, 500]
+case_params:
+  lorenz: {method: {m6c: {horizon_steps: 2500, horizons: [1, 50, 500, 2500]}}}
+presets:
+  full: {method: {m6c: {family: state, observed: all}}}
+  partial: {method: {m6c: {family: history, observed: [0]}}}
+exclude:
+- {system: van_der_pol, preset: partial}
+- {system: duffing, preset: partial}
+grid:
+  preset: [full, partial]
+  system.noise: [0.0, 0.01, 0.05]

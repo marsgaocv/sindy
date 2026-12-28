@@ -216,10 +216,10 @@ def _m6c_errors(pred, target, scale):
 def _m6c_forecast(pred, target, scale, idx, horizons, dt, H):
     """Metrics of forecasts pred (n_fc, len(idx), D) at 1-based steps idx: per horizon h the
     mean over forecasts of min(e(h), cap) (non-finite charged cap), the score (mean over
-    horizons), VPT (first step with e > VPT_THRESHOLD, in model time; censored at H dt; a
-    non-finite step counts as exceeding), and the failure rate (any non-finite step)."""
+    horizons; every step from the first non-finite one on is charged), VPT (first step with
+    e > VPT_THRESHOLD, in model time; censored at H dt; a non-finite step counts as exceeding), and the failure rate (any non-finite step)."""
     e = _m6c_errors(pred, target[:, idx - 1], scale)
-    bad = ~np.isfinite(e)
+    bad = np.logical_or.accumulate(~np.isfinite(e), axis=1)   # failed from the first bad step on
     ec = np.where(bad, M6C_CAP, np.minimum(e, M6C_CAP))
     pos = {int(s): i for i, s in enumerate(idx)}
     nr = {f"nrmse_h{h}": float(ec[:, pos[h]].mean()) for h in horizons if h in pos}
@@ -269,7 +269,8 @@ def score_m6c(o, ev, truth, spec) -> dict[str, Any]:
                 r.update(_m6c_support(c, [tuple(t) for t in a["terms"]], truth, D))
             elif dtruth is not None and "term_names" in a:
                 r.update(_m6c_support(c, a["term_names"], dtruth, D))
-        for k in ("chosen", "n_fits", "tune_wall_s", "fallback", "lags", "order"):
+        for k in ("chosen", "n_fits", "tune_wall_s", "fallback", "lags", "order",
+                  "refit_support_changed"):
             if k in a:
                 r[k] = a[k]
         res["arms"][name] = r
