@@ -237,9 +237,19 @@ class Ensemble(_opt._Config):
         agg = self.aggregator if isinstance(self.aggregator, str) else "callable"
         msg = (f"ensemble of {self.n_models} {type(self.optimizer).__name__} models: {what}; "
                f"{agg} aggregate; seed={seed}; {n_ok}/{len(stats)} member fits converged")
+        res = None
+        if isinstance(self.optimizer, _opt.ConstrainedSR3):
+            res = self.optimizer._residual(coef)      # M5-R4: report the aggregate's residual
+            if res > _opt._CONS_TOL * (1.0 + float(np.max(np.abs(self.optimizer.constraint_rhs)))):
+                import warnings
+                msg += f"; the {agg} aggregate violates the constraints (max residual {res:.3g})"
+                warnings.warn(f"the {agg} of constrained ensemble members violates the equality "
+                              f"constraints (max |C·vec(Ξ) - d| = {res:.3g}); linear constraints "
+                              "are preserved by aggregator='mean', not by the median",
+                              UserWarning, stacklevel=4)
         rank, ncol, cond = _opt._support_conditioning(theta, support)
         status = _opt.SolverStatus(state, max(s.iterations for s in stats), msg, tuple(rank),
-                                   tuple(ncol), tuple(cond))
+                                   tuple(ncol), tuple(cond), constraint_residual=res)
         return EnsembleResult(coef, support, status, coefs, np.mean(coefs != 0, axis=0))
 
     def params(self) -> dict:

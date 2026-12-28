@@ -591,6 +591,11 @@ class SR3(_Config):
         if norms is not None:
             coef = coef / norms[:, None]
         res = None if cons is None else self._residual(coef)
+        if res is not None and self.project_output and \
+                res > _CONS_TOL * (1.0 + float(np.max(np.abs(self.constraint_rhs)))):
+            state = "failed"            # M5-R3: projected output must satisfy the constraints
+            msg += (f"; FAILED: projected coefficients violate the constraints (max residual "
+                    f"{res:.3g}); C is nearly rank-deficient or inconsistent in floating point")
         status = SolverStatus(state, it, msg, rank, ncol, conds, (),
                               None if norms is None else tuple(map(float, norms)), tuple(obj),
                               constraint_residual=res)
@@ -620,6 +625,10 @@ def reorder_constraints(c, n_features: int, output_order: str = "feature") -> np
     return out if c.ndim == 2 else out[0]
 
 
+_COND_WARN = 1.0 / np.sqrt(np.finfo(np.float64).eps)    # constraint rows: warn above this cond
+_CONS_TOL = 1e-8                                         # projected-output residual / (1+|d|)
+
+
 def _row_basis(c, d, what="constraints"):
     """Orthonormal rows (r, K) and right-hand side equivalent to the consistent system c·x = d,
     by the SVD of c (rank-revealing, explicit rcond = eps·max(m, K), as C5). Raises if
@@ -630,6 +639,12 @@ def _row_basis(c, d, what="constraints"):
     r = int(np.sum(s > tol))
     if r == 0:
         raise ValueError(f"{what}: the constraint matrix is zero")
+    if s[0] > _COND_WARN * s[r - 1]:
+        import warnings
+        warnings.warn(f"{what} are nearly dependent: cond = {s[0] / s[r - 1]:.3g} over the "
+                      f"{r} retained directions (> 1/sqrt(eps)); the fit may violate them or "
+                      "return very large coefficients (check status.constraint_residual)",
+                      UserWarning, stacklevel=5)
     r_aug = int(np.linalg.matrix_rank(np.hstack([c, d[:, None]])))
     if r_aug > r:
         gap = float(np.linalg.norm(d - u[:, :r] @ (u[:, :r].T @ d)))

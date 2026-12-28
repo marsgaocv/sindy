@@ -32,7 +32,10 @@ model.solver_status.constraint_residual            # ||C vec(Ξ) - d||_inf
 - Feasibility checks: when `rank [C | d] > rank C`, the constraints are inconsistent and the
   solve raises a `ValueError` that gives both ranks and the least-squares misfit. Redundant
   rows (rank deficiency of C) emit a `UserWarning`, and the system is replaced by an
-  orthonormal basis of its rows.
+  orthonormal basis of its rows. Nearly dependent rows (condition number of the retained
+  rows above 1/√eps ≈ 6.7e7) emit a `UserWarning`. With `project_output=True`, a returned
+  `Ξ` whose constraint residual exceeds 1e-8·(1 + max|d|) is reported as `state="failed"`
+  (review M5-R3: a numerically inconsistent system had otherwise produced |Ξ| ≈ 7e12).
 - `project_output=True` (default, a class-3 change) returns a final constrained least-squares
   solve on the support of the sparse variable, so the returned `Ξ` satisfies the constraints
   to rounding. Upstream returns the sparse variable, which does not satisfy them in general.
@@ -82,6 +85,10 @@ model.ensemble.inclusion    # (P, D) fraction of models with a nonzero entry
 - **Library ensemble** (`library_ensemble=True`) drops `n_candidates_to_drop` random columns
   for each model; a dropped column has a zero coefficient.
 - `aggregator` is `"median"`, `"mean"` or a callable `f(coef_list) -> (P, D)`.
+  With a `ConstrainedSR3` base optimizer only `"mean"` preserves the linear equality
+  constraints (every member satisfies them, so their average does); the median in general does
+  not. The ensemble status reports `constraint_residual` of the aggregate and warns when it
+  exceeds 1e-8·(1 + max|d|) (review M5-R4).
 - `seed` seeds a fresh `numpy.random.default_rng` on every fit, and the global RNG is not
   touched. With `seed=None` the entropy drawn is recorded in the solver message.
 - The trajectory modes: `shared` and `independent` work with any base optimizer.

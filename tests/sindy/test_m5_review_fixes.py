@@ -111,3 +111,61 @@ def test_r5_windows_below_2p_plus_1_are_refused(w):
     with pytest.raises(ValueError, match="2p\\+1 = 9"):
         WeakPDELibrary(window=w).window_sizes((50, 50))
     assert WeakPDELibrary(window=5, p=2).window_sizes((50, 50)) == (5, 5)
+
+
+# ------------------------------------------------------------------ M5-R3, M5-R4 (constraints)
+def _csr3_problem():
+    rng = np.random.default_rng(0)
+    n, p, d = 200, 6, 2
+    th = rng.normal(size=(n, p))
+    xi = np.zeros((p, d))
+    xi[0, 0], xi[1, 0], xi[1, 1] = 1, -1, 2
+    y = th @ xi + 1e-3 * rng.normal(size=(n, d))
+    c = np.zeros((2, p * d))
+    c[0, 0], c[0, 2], c[1, 3] = 1, 1, 1           # xi[0,0] + xi[1,0] = 0, xi[1,1] = 2
+    return rng, th, y, c, np.array([0.0, 2.0])
+
+
+@cap("OPT-17")
+def test_r3_nearly_inconsistent_constraints_warn_and_fail():
+    """M5-R3: a third row = row 0 + 1e-13 noise with an inconsistent rhs passed the rank test;
+    the fit returned |Ξ| ~ 7e12 with residual 1e-3 and state max_iter, silently."""
+    from sindy.optimizers import ConstrainedSR3
+    rng, th, y, c, d = _csr3_problem()
+    c3 = np.vstack([c, c[0] + 1e-13 * rng.normal(size=c.shape[1])])
+    with pytest.warns(UserWarning, match="nearly dependent"):
+        r = ConstrainedSR3(constraint_lhs=c3, constraint_rhs=np.r_[d, 1.0], lam=1e-4,
+                           max_iter=50).fit(th, y)
+    assert r.status.state == "failed" and not r.status.ok
+    assert "violate the constraints" in r.status.message
+    assert r.status.constraint_residual > 1e-6
+
+
+@cap("OPT-17")
+def test_r3_well_posed_constraints_unchanged():
+    from sindy.optimizers import ConstrainedSR3
+    _, th, y, c, d = _csr3_problem()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        r = ConstrainedSR3(constraint_lhs=c, constraint_rhs=d, lam=1e-4, max_iter=200).fit(th, y)
+    assert r.status.state != "failed" and r.status.constraint_residual < 1e-12
+
+
+@cap("ENS-01", "OPT-17")
+def test_r4_ensemble_reports_constraint_residual_of_aggregate():
+    """M5-R4: the median of constrained members violates linear constraints (the mean keeps
+    them); the ensemble now reports the aggregate's residual and warns."""
+    from sindy.ensemble import Ensemble
+    from sindy.optimizers import ConstrainedSR3
+    rng = np.random.default_rng(0)
+    th = rng.normal(size=(100, 4))
+    y = th @ np.array([[1.0], [0.5], [0.0], [0.2]]) + 0.3 * rng.normal(size=(100, 1))
+    base = ConstrainedSR3(constraint_lhs=np.array([[1.0, 1.0, 1.0, 0.0]]),
+                          constraint_rhs=np.array([1.5]), lam=1e-3, regularizer="l1")
+    with pytest.warns(UserWarning, match="aggregator='mean'"):
+        med = Ensemble(base, n_models=21, seed=0).fit(th, y)
+    assert med.status.constraint_residual > 1e-4
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        mean = Ensemble(base, n_models=21, seed=0, aggregator="mean").fit(th, y)
+    assert mean.status.constraint_residual < 1e-12
