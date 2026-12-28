@@ -9,23 +9,25 @@ from .controls import interpolate as interpolate_control
 from .differentiation import (FiniteDifference, SavitzkyGolay, SmoothedFiniteDifference,
                               finite_difference)
 from .io import load, save
-from .libraries import Custom, Fourier, FunctionLibrary, Polynomial, Subset, Tensor
+from .libraries import Custom, Fourier, FunctionLibrary, Polynomial, Subset, Tensor, parameterized
 from .model import DiscreteSINDy, FitStatus, NotFittedError, SINDy, fit, r2_score, rmse
 from .pde import Grid, PDELibrary, to_canonical
-from .optimizers import SR3, STLSQ, ConvergenceWarning, Lasso, SolverStatus
+from .optimizers import (SR3, STLSQ, ConstrainedSR3, ConvergenceWarning, Lasso, SolverStatus,
+                         reorder_constraints)
+from .ensemble import Ensemble
 from .simulate import BatchForecast, Forecast, RolloutStatus, simulate
 from .weak import WeakPDELibrary
-from . import pde, weak  # public modules: spatial derivatives, test functions
+from . import ensemble, pde, weak  # public modules: ensembles, spatial derivatives, test functions
 
 __version__ = "0.2.0.dev0"
 
 __all__ = [
     "SINDy", "DiscreteSINDy", "fit", "load", "save", "simulate",
-    "Polynomial", "Fourier", "Custom", "FunctionLibrary", "Tensor", "Subset",
-    "STLSQ", "SR3", "Lasso",
+    "Polynomial", "Fourier", "Custom", "FunctionLibrary", "Tensor", "Subset", "parameterized",
+    "STLSQ", "SR3", "Lasso", "ConstrainedSR3", "Ensemble", "reorder_constraints",
     "FiniteDifference", "SmoothedFiniteDifference", "SavitzkyGolay", "finite_difference",
     "interpolate_control",
-    "Grid", "PDELibrary", "WeakPDELibrary", "to_canonical", "pde", "weak",
+    "Grid", "PDELibrary", "WeakPDELibrary", "to_canonical", "pde", "weak", "ensemble",
     "Forecast", "BatchForecast", "FitStatus", "SolverStatus", "RolloutStatus", "NotFittedError",
     "ConvergenceWarning", "r2_score", "rmse", "__version__",
 ]

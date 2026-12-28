@@ -433,6 +433,21 @@ class Tensor(Library):
         return {"type": "tensor", "libraries": [lib.params() for lib in self.libraries]}
 
 
+def parameterized(feature_library: Library, parameter_library: Library, n_states: int,
+                  n_parameters: int) -> Tensor:
+    """Parameterized library (SINDy-CP, LIB-17): every term of `parameter_library` on the
+    parameters times every term of `feature_library` on the states, parameter terms outermost,
+    names "<parameter term> <feature term>" (the term set, order and names of PySINDy's
+    ParameterizedLibrary). Parameters are passed to fit like controls (`u=`, columns after
+    the states; a constant column per trajectory for a fixed parameter value). The result is
+    the plain Tensor of two Subsets, so it serializes like any library."""
+    for name, v in (("n_states", n_states), ("n_parameters", n_parameters)):
+        if isinstance(v, bool) or not isinstance(v, (int, np.integer)) or v < 1:
+            raise ValueError(f"{name} must be a positive integer, got {v!r}")
+    return Tensor((parameter_library.on(range(n_states, n_states + n_parameters)),
+                   feature_library.on(range(n_states))))
+
+
 def from_params(p: dict, functions=None) -> Library:
     p = dict(p)
     kind = p.pop("type")

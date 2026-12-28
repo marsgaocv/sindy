@@ -47,6 +47,8 @@ class SolverStatus:
     column_scale: tuple | None = None   # column norms when normalize_columns=True
     objective: tuple = ()           # per-iteration objective (SR3, Lasso duality gap)
     solve_method: tuple = ()        # final LS solve per target: "gram-cholesky" | "svd" (STLSQ)
+    constraint_residual: float | None = None   # ConstrainedSR3: max |C·vec(Ξ) - d| of the
+                                               # returned coefficients (physical units)
 
     @property
     def ok(self) -> bool:
@@ -64,7 +66,9 @@ class SolverStatus:
                 "column_scale": None if self.column_scale is None else list(self.column_scale),
                 "objective": [float(v) for v in self.objective],
                 "solve_method": list(self.solve_method),
-                "rank_deficient": self.rank_deficient}
+                "rank_deficient": self.rank_deficient,
+                **({} if self.constraint_residual is None else
+                   {"constraint_residual": float(self.constraint_residual)})}
 
 
 @dataclass(frozen=True)
@@ -218,9 +222,14 @@ def _initial(theta, y, initial_guess, norms=None):
 
 class _Config:
     replace = replace
+    _omit_if_none = ("sparse_ind", "weights")   # M5 fields: absent from earlier saved documents
 
     def params(self) -> dict:
-        d = {k: getattr(self, k) for k in self.__dataclass_fields__}
+        d = {k: getattr(self, k) for k in self.__dataclass_fields__
+             if not (k in self._omit_if_none and getattr(self, k) is None)}
+        for k, v in d.items():
+            if isinstance(v, np.ndarray):
+                d[k] = v.tolist()
         if d.get("initial_guess") is not None:
             d["initial_guess"] = np.asarray(d["initial_guess"]).tolist()
         return {"type": type(self).__name__.lower(), **d}
@@ -245,7 +254,13 @@ class STLSQ(_Config):
       "physical":  it acts on the coefficients in the units of the original columns, so the
                    selected terms do not depend on the column scaling (ridge alpha still acts on
                    the normalized coefficients).
-    The default stays "normalized" until the Q-08 study (experiments/m4-q08-*) concludes."""
+    The default stays "normalized" until the Q-08 study (experiments/m4-q08-*) concludes.
+
+    sparse_ind (OPT-10): library columns (term indices) that are thresholded and ridge-penalized;
+    every other column is unpenalized: never thresholded and without ridge (as PySINDy).
+    Coefficients keep their full (P, D) shape (PySINDy's coef_ holds only the sparse_ind
+    columns). In fit_group the unpenalized columns are kept for every problem and the group
+    threshold acts on the sparse_ind columns only."""
     threshold: float = 0.1
     alpha: float = 0.05
     max_iter: int = 20
@@ -253,6 +268,7 @@ class STLSQ(_Config):
     unbias: bool = True
     initial_guess: np.ndarray | None = field(default=None, compare=False)
     threshold_units: str = "normalized"
+    sparse_ind: tuple | None = None
 
     def __post_init__(self):
         _check_common(self.max_iter)
@@ -263,6 +279,24 @@ class STLSQ(_Config):
         if self.threshold_units not in THRESHOLD_UNITS:
             raise ValueError(f"threshold_units must be one of {THRESHOLD_UNITS}, "
                              f"got {self.threshold_units!r}")
+        if self.sparse_ind is not None:
+            ind = tuple(np.atleast_1d(np.asarray(self.sparse_ind)).tolist())
+            if not ind or any(isinstance(i, bool) or not isinstance(i, int) or i < 0
+                              for i in ind) or len(set(ind)) != len(ind):
+                raise ValueError("sparse_ind must be a non-empty list of distinct non-negative "
+                                 f"column indices, got {self.sparse_ind!r} (OPT-10)")
+            object.__setattr__(self, "sparse_ind", ind)
+
+    def _keep(self, p, d):
+        """(P, D) mask of the columns that are never thresholded, or None."""
+        if self.sparse_ind is None:
+            return None
+        if max(self.sparse_ind) >= p:
+            raise ValueError(f"sparse_ind {list(self.sparse_ind)} out of range for {p} library "
+                             "columns")
+        keep = np.ones((p, d), dtype=bool)
+        keep[list(self.sparse_ind)] = False
+        return keep
 
     def fit(self, theta, y, sample_weight=None) -> Result:
         theta, y, _ = _check_inputs(theta, y, sample_weight)
@@ -297,6 +331,7 @@ def _stlsq(cfg: STLSQ, thetas, ys, group: bool):
     for STLSQ.fit, arithmetic identical to a single fit). group=True: one shared support."""
     b = len(thetas)
     p, d = thetas[0].shape[1], ys[0].shape[1]
+    keep = cfg._keep(p, d)
     xs, norms, grams, units = [], [], [], []
     for th, y in zip(thetas, ys):
         x, nm = _normalize(th, cfg.normalize_columns)
@@ -306,6 +341,15 @@ def _stlsq(cfg: STLSQ, thetas, ys, group: bool):
         # coefficients in threshold units = coefficients in solve units / unit
         units.append(nm[:, None] if (nm is not None and cfg.threshold_units == "physical")
                      else np.ones((1, 1)))
+    ridge = [(xs[k], ys[k], grams[k], cfg.alpha) for k in range(b)]
+    if keep is not None and cfg.alpha > 0:
+        # sparse_ind (OPT-10): the kept columns are unpenalized. The ridge on the thresholded
+        # columns only is least squares on the design augmented by sqrt(alpha) rows for those
+        # columns, solved by the same _solve_block (gate unchanged) with alpha = 0.
+        aug = np.sqrt(cfg.alpha) * np.eye(p)[list(cfg.sparse_ind)]
+        for k in range(b):
+            xa, ya = np.vstack([xs[k], aug]), np.vstack([ys[k], np.zeros((aug.shape[0], d))])
+            ridge[k] = (xa, ya, _gram(xa, ya), 0.0)
     supports = [np.ones((p, d), dtype=bool) for _ in range(b)]
     # The initial guess only seeds the first support comparison (as upstream, OP-B-6).
     prevs = [(_solve_grouped(xs[k], ys[k], supports[k], 0.0, grams[k])[0]
@@ -334,15 +378,19 @@ def _stlsq(cfg: STLSQ, thetas, ys, group: bool):
         if not active:
             break
         for k in active:
-            raws[k], *diag[k] = _solve_grouped(xs[k], ys[k], supports[k], cfg.alpha, grams[k])
+            xr, yr, gr, ar = ridge[k]
+            raws[k], *diag[k] = _solve_grouped(xr, yr, supports[k], ar, gr)
             iters[k] = it
         if group:
             mag = np.sqrt(np.mean([(raws[k] / units[k]) ** 2 for k in active], axis=0))
-            new = supports[active[0]] & (mag >= cfg.threshold)
+            big = mag >= cfg.threshold
+            new = supports[active[0]] & (big if keep is None else big | keep)
             news = {k: new for k in active}
         else:
-            news = {k: supports[k] & (np.abs(raws[k] / units[k]) >= cfg.threshold)
-                    for k in active}
+            news = {}
+            for k in active:
+                big = np.abs(raws[k] / units[k]) >= cfg.threshold
+                news[k] = supports[k] & (big if keep is None else big | keep)
         done = []
         for k in active:
             coefs[k] = np.where(news[k], raws[k], 0.0)
@@ -359,9 +407,12 @@ def _stlsq(cfg: STLSQ, thetas, ys, group: bool):
         near = ()
         if cfg.threshold > 0 and supports[k].size:
             r = np.abs(raws[k] / units[k]) / cfg.threshold
-            hit = np.argwhere((r > 0.9) & (r < 1.1))
+            hit = (r > 0.9) & (r < 1.1)
+            hit = np.argwhere(hit if keep is None else hit & ~keep)
             near = tuple((int(a), int(c), float(raws[k][a, c])) for a, c in hit)
         coef = coefs[k]
+        if ridge[k][0] is not xs[k] and not cfg.unbias:    # diagnostics of the unaugmented Θ_S
+            rank, ncol, cond = _support_conditioning(xs[k], supports[k])
         if cfg.unbias and supports[k].any():
             coef, rank, ncol, cond, meth = _unbias(xs[k], ys[k], supports[k], grams[k])
         if norms[k] is not None:
@@ -386,10 +437,18 @@ def _stlsq(cfg: STLSQ, thetas, ys, group: bool):
 
 
 # --------------------------------------------------------------------------- prox / penalties
-def prox(name: str, x: np.ndarray, weight: float) -> np.ndarray:
-    """Proximal operator of weight·R at x (UTL-09): l0 hard threshold at sqrt(2·weight),
-    l1 soft threshold, l2 shrinkage x/(1+2·weight)."""
+def _reg(name: str) -> str:
+    """"l0" | "l1" | "l2" for a regularizer name; "weighted_*" names share the plain operator
+    (the weight is then an array of the coefficients' shape)."""
     n = name.lower()
+    return n[len("weighted_"):] if n.startswith("weighted_") else n
+
+
+def prox(name: str, x: np.ndarray, weight) -> np.ndarray:
+    """Proximal operator of weight·R at x (UTL-09): l0 hard threshold at sqrt(2·weight),
+    l1 soft threshold, l2 shrinkage x/(1+2·weight). `weight` is a scalar or an array of x's
+    shape (weighted regularizers, OPT-13), applied elementwise."""
+    n = _reg(name)
     if n == "l0":
         return x * (np.abs(x) > np.sqrt(2.0 * weight))
     if n == "l1":
@@ -399,8 +458,8 @@ def prox(name: str, x: np.ndarray, weight: float) -> np.ndarray:
     raise ValueError(f"unknown regularizer {name!r} (l0, l1, l2)")
 
 
-def penalty(name: str, x: np.ndarray, weight: float) -> float:
-    n = name.lower()
+def penalty(name: str, x: np.ndarray, weight) -> float:
+    n = _reg(name)
     if n == "l0":                                    # weight: scalar or elementwise array
         return float(np.sum(weight * (x != 0)))
     if n == "l1":
@@ -411,10 +470,21 @@ def penalty(name: str, x: np.ndarray, weight: float) -> float:
 
 
 # --------------------------------------------------------------------------- SR3
+REGULARIZERS = ("l0", "l1", "l2", "weighted_l0", "weighted_l1", "weighted_l2")
+
+
 @dataclass(frozen=True)
 class SR3(_Config):
     """Sparse relaxed regularized regression (OPT-12):
-    min_{ξ,w} ½||Y - Θξ||² + lam·R(w) + 1/(2nu)||ξ - w||².  Returns w (the sparse iterate)."""
+    min_{ξ,w} ½||Y - Θξ||² + lam·R(w) + 1/(2nu)||ξ - w||².  Returns w (the sparse iterate).
+
+    Weighted regularizers (OPT-13): regularizer "weighted_l0" | "weighted_l1" | "weighted_l2"
+    with `weights`, a non-negative (P, D) array shaped like Ξ (rows: library terms, columns:
+    targets). The penalty is lam·Σ_ij weights_ij·R(w_ij): each coefficient gets its own l0
+    threshold sqrt(2·lam·nu·weights_ij), l1 shrinkage lam·nu·weights_ij or l2 factor; a zero
+    weight leaves that coefficient unpenalized. Like lam, the weights act on the coefficients in
+    solve units (the normalized ones when normalize_columns=True). PySINDy's array
+    reg_weight_lam (D, P) is lam=1, weights=reg_weight_lam.T."""
     lam: float = 0.005
     regularizer: str = "l0"
     nu: float = 1.0
@@ -423,14 +493,28 @@ class SR3(_Config):
     normalize_columns: bool = False
     unbias: bool = False
     initial_guess: np.ndarray | None = field(default=None, compare=False)
+    weights: np.ndarray | None = field(default=None, compare=False)
 
     def __post_init__(self):
         _check_common(self.max_iter)
-        if self.regularizer.lower() not in ("l0", "l1", "l2"):
-            if self.regularizer.lower().startswith("weighted"):
-                raise NotImplementedError("weighted SR3 regularizers are not supported "
-                                          "(FEATURE_MATRIX OPT-13, planned for M5).")
-            raise ValueError(f"unknown regularizer {self.regularizer!r} (l0, l1, l2)")
+        reg = self.regularizer.lower()
+        if reg not in REGULARIZERS:
+            raise ValueError(f"unknown regularizer {self.regularizer!r} "
+                             f"({', '.join(REGULARIZERS)})")
+        if reg.startswith("weighted") and self.weights is None:
+            raise NotImplementedError(
+                f"regularizer {self.regularizer!r} needs per-coefficient weights: pass "
+                "weights= (a non-negative (P, D) array shaped like the coefficients) "
+                "(FEATURE_MATRIX OPT-13)")
+        if self.weights is not None:
+            if not reg.startswith("weighted"):
+                raise ValueError(f"weights= needs a weighted regularizer ('weighted_{reg}'), "
+                                 f"got {self.regularizer!r} (OPT-13)")
+            w = np.array(self.weights, dtype=np.float64)       # a copy: configs are immutable
+            if w.ndim != 2 or not np.all(np.isfinite(w)) or np.any(w < 0):
+                raise ValueError("weights must be a finite, non-negative 2-D array of shape "
+                                 f"(P, D) (OPT-13), got shape {w.shape}")
+            object.__setattr__(self, "weights", w)
         if not self.nu > 0:
             raise ValueError("nu must be positive")
         if not self.tol > 0:
@@ -439,14 +523,30 @@ class SR3(_Config):
             raise ValueError("lam must be non-negative")
 
     @staticmethod
-    def l0_weight(threshold: float, nu: float = 1.0) -> float:
-        """lam giving an L0 hard threshold equal to `threshold` (OPT-15): threshold²/(2nu)."""
+    def l0_weight(threshold, nu: float = 1.0):
+        """lam giving an L0 hard threshold equal to `threshold` (OPT-15): threshold²/(2nu).
+        An array of per-coefficient thresholds gives the matching weights (lam = 1)."""
         return threshold ** 2 / (2.0 * nu)
+
+    def _lam(self, shape):
+        """lam (scalar) or lam·weights (weighted regularizers, shape-checked)."""
+        if self.weights is None:
+            return self.lam
+        if self.weights.shape != shape:
+            raise ValueError(f"weights must have the coefficient shape (P, D) = {shape}, got "
+                             f"{self.weights.shape} (OPT-13)")
+        return self.lam * self.weights
+
+    def _constraints(self, p, d, norms):
+        """Equality constraints in solve units (ConstrainedSR3); None for SR3."""
+        return None
 
     def fit(self, theta, y, sample_weight=None) -> Result:
         theta, y, _ = _check_inputs(theta, y, sample_weight)
         xs, norms = _normalize(theta, self.normalize_columns)
         n, p = xs.shape
+        lam = self._lam((p, y.shape[1]))
+        cons = self._constraints(p, y.shape[1], norms)
         w = _initial(xs, y, self.initial_guess, norms)
         u, s, vt = np.linalg.svd(xs, full_matrices=False)
         inv = 1.0 / (s * s + 1.0 / self.nu)
@@ -459,14 +559,17 @@ class SR3(_Config):
                 out += self.nu * (b - v @ (vt @ b))
             return out
 
+        floor = 1.0 / ((s[0] * s[0] if s.size else 0.0) + 1.0 / self.nu)   # λmin(H⁻¹)
+        kkt = None if cons is None else _EqualityKKT(solve, *cons[:2], p, y.shape[1], floor)
+        step = solve if kkt is None else kkt.solve
         obj, state, it = [], "max_iter", 0
         msg = f"not converged after max_iter={self.max_iter}"
         xi = w.copy()
         for it in range(1, self.max_iter + 1):
-            xi = solve(xty + w / self.nu)
-            w_new = prox(self.regularizer, xi, self.lam * self.nu)
+            xi = step(xty + w / self.nu)
+            w_new = prox(self.regularizer, xi, lam * self.nu)
             r = y - xs @ xi
-            obj.append(0.5 * float(np.sum(r * r)) + penalty(self.regularizer, w_new, self.lam)
+            obj.append(0.5 * float(np.sum(r * r)) + penalty(self.regularizer, w_new, lam)
                        + 0.5 / self.nu * float(np.sum((xi - w_new) ** 2)))
             err = np.sqrt(np.sum((w_new - w) ** 2)) / self.nu
             w = w_new
@@ -479,14 +582,186 @@ class SR3(_Config):
         cond = float(s[0] / s[-1]) if s.size == p and s[-1] > 0 else float("inf")
         rank, ncol, conds = (full_rank,) * y.shape[1], (p,) * y.shape[1], (cond,) * y.shape[1]
         coef = w
+        if kkt is not None:
+            coef, support, note = self._output(solve, kkt, cons, xty + w / self.nu, w, support)
+            msg += note
         if self.unbias and support.any():
             coef, rank, ncol, conds, _ = _unbias(xs, y, support)
             rank, ncol, conds = tuple(rank), tuple(ncol), tuple(conds)
         if norms is not None:
             coef = coef / norms[:, None]
+        res = None if cons is None else self._residual(coef)
         status = SolverStatus(state, it, msg, rank, ncol, conds, (),
-                              None if norms is None else tuple(map(float, norms)), tuple(obj))
+                              None if norms is None else tuple(map(float, norms)), tuple(obj),
+                              constraint_residual=res)
         return Result(coef, support, status)
+
+
+# --------------------------------------------------------------------------- equality constraints
+def reorder_constraints(c, n_features: int, output_order: str = "feature") -> np.ndarray:
+    """Switch the columns of a constraint matrix between the two vectorizations of Ξ (UTL-11):
+      "feature": column p·D + d is coefficient (term p, target d), i.e. Ξ (P, D) flattened
+                 row-major (the native vec(Ξ));
+      "target":  column d·P + p, i.e. PySINDy's coef_ (D, P) flattened (its default order).
+    `output_order` is the order of the result; the input is in the other one."""
+    c = np.asarray(c, dtype=np.float64)
+    c2 = np.atleast_2d(c)
+    if c2.ndim != 2 or n_features < 1 or c2.shape[1] % n_features:
+        raise ValueError(f"constraint matrix with {c2.shape[-1]} columns is not a multiple of "
+                         f"n_features={n_features}")
+    m, n_t = c2.shape[0], c2.shape[1] // n_features
+    if output_order == "feature":
+        shape = (m, n_t, n_features)
+    elif output_order == "target":
+        shape = (m, n_features, n_t)
+    else:
+        raise ValueError(f"output_order must be 'feature' or 'target', got {output_order!r}")
+    out = c2.reshape(shape).transpose(0, 2, 1).reshape(m, -1)
+    return out if c.ndim == 2 else out[0]
+
+
+def _row_basis(c, d, what="constraints"):
+    """Orthonormal rows (r, K) and right-hand side equivalent to the consistent system c·x = d,
+    by the SVD of c (rank-revealing, explicit rcond = eps·max(m, K), as C5). Raises if
+    rank([c | d]) > rank(c) (inconsistent). Returns (rows, rhs, rank)."""
+    m, k = c.shape
+    u, s, vt = np.linalg.svd(c, full_matrices=False)
+    tol = _EPS * max(m, k) * (s[0] if s.size else 0.0)
+    r = int(np.sum(s > tol))
+    if r == 0:
+        raise ValueError(f"{what}: the constraint matrix is zero")
+    r_aug = int(np.linalg.matrix_rank(np.hstack([c, d[:, None]])))
+    if r_aug > r:
+        gap = float(np.linalg.norm(d - u[:, :r] @ (u[:, :r].T @ d)))
+        raise ValueError(
+            f"{what} are inconsistent: rank(C) = {r} but rank([C | d]) = {r_aug}; no "
+            f"coefficients satisfy C·vec(Ξ) = d (least-squares misfit {gap:.3g}). Check the "
+            "right-hand side and the constraint order ('feature' vs 'target').")
+    return vt[:r], (u[:, :r].T @ d) / s[:r], r
+
+
+class _EqualityKKT:
+    """Closed-form solution of the relaxed SR3 step with equality constraints (OPT-17):
+        min_ξ ½||Y - Θξ||² + 1/(2nu)||ξ - w||²  s.t.  A·vec(ξ) = b,
+    KKT system [H⊗I Aᵀ; A 0][vec ξ; μ] = [vec g; b], H = ΘᵀΘ + I/nu, g = ΘᵀY + w/nu. With
+    z = H⁻¹g (the unconstrained SR3 solve, from the SVD of Θ) the solution is
+    ξ = z + H⁻¹Aᵀμ, S μ = b - A·vec(z), S = A(H⁻¹⊗I)Aᵀ. A has orthonormal rows (_row_basis),
+    so S is symmetric positive definite with eigenvalues in [floor, nu], floor =
+    1/(s_max² + 1/nu): it is never worse conditioned than the unconstrained SR3 step. It is
+    factorized once by eigendecomposition; the computed λmin is certified against floor (a
+    value below floor/2 means the rows lost orthonormality and raises)."""
+
+    def __init__(self, solve, rows, rhs, p, d, floor):
+        self.a = rows.reshape(-1, p, d)                          # constraint rows as (P, D)
+        k = self.a.shape[0]
+        self.ha = solve(self.a.transpose(1, 0, 2).reshape(p, k * d)).reshape(p, k, d) \
+            .transpose(1, 0, 2)                                  # H⁻¹·A_i
+        lam, self.v = np.linalg.eigh(np.einsum("ipd,jpd->ij", self.a, self.ha))
+        if not lam[0] >= 0.5 * floor:
+            raise FloatingPointError(f"constraint Schur complement below its certified bound "
+                                     f"(λmin {lam[0]:.3g} < {floor:.3g}/2, λmax {lam[-1]:.3g})")
+        self.lam, self.rhs, self._solve, self.floor = lam, rhs, solve, floor
+        self.cond = float(lam[-1] / lam[0])
+
+    def solve(self, g):
+        z = self._solve(g)
+        mu = self.v @ ((self.v.T @ (self.rhs - np.einsum("ipd,pd->i", self.a, z))) / self.lam)
+        return z + np.einsum("ipd,i->pd", self.ha, mu)
+
+
+@dataclass(frozen=True)
+class ConstrainedSR3(SR3):
+    """SR3 with linear equality constraints C·vec(Ξ) = d (OPT-17; D-0014 Q-09).
+
+    constraint_lhs C (m, P·D) and constraint_rhs d (m,) act on the coefficients in physical
+    units (also with normalize_columns=True; PySINDy constrains the normalized ones).
+    constraint_order: "feature" (default; column p·D + d, Ξ flattened row-major) or "target"
+    (column d·P + p, PySINDy's default order); see reorder_constraints (UTL-11).
+    The relaxed update ξ is the closed-form KKT solution (_EqualityKKT; no cvxpy). Feasibility
+    is checked once per fit: inconsistent constraints (rank([C|d]) > rank(C)) raise ValueError;
+    redundant rows (rank(C) < m) raise a UserWarning and the consistent system is replaced by an
+    orthonormal basis of its rows. All regularizers of SR3, including weighted ones, apply to w.
+    project_output (default True): the returned coefficients are the KKT solution on the
+    support of the sparse iterate w (off-support coefficients fixed at zero), so they satisfy
+    the constraints to round-off; if that support cannot satisfy them, the constrained
+    coefficients (nonzero columns of C) are added to it (reported in status.message).
+    project_output=False returns w itself, as PySINDy, which in general violates the
+    constraints. status.constraint_residual is max |C·vec(Ξ) - d| of the returned coefficients.
+    Inequality constraints (OPT-18) are not native: see `inequality_constraints`."""
+    constraint_lhs: np.ndarray | None = field(default=None, compare=False)
+    constraint_rhs: np.ndarray | None = field(default=None, compare=False)
+    constraint_order: str = "feature"
+    project_output: bool = True
+    inequality_constraints: bool = False
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.inequality_constraints:
+            raise NotImplementedError(
+                "inequality constraints (FEATURE_MATRIX OPT-18) need a QP solver (cvxpy), which "
+                "the NumPy/SciPy core does not use (CONTRACTS C9, D-0014 Q-09). Use PySINDy's "
+                "ConstrainedSR3(inequality_constraints=True) through the benchmark reference "
+                "adapter sindy-bench/adapters/pysindy_ref.py (sindy-ref environment).")
+        if self.constraint_lhs is None or self.constraint_rhs is None:
+            raise ValueError("ConstrainedSR3 needs constraint_lhs and constraint_rhs; use SR3 "
+                             "for an unconstrained fit")
+        c = np.atleast_2d(np.array(self.constraint_lhs, dtype=np.float64))
+        d = np.atleast_1d(np.array(self.constraint_rhs, dtype=np.float64))
+        if c.ndim != 2 or d.shape != (c.shape[0],):
+            raise ValueError(f"constraint_lhs must be (m, P·D) and constraint_rhs (m,); got "
+                             f"{c.shape} and {d.shape}")
+        if not (np.all(np.isfinite(c)) and np.all(np.isfinite(d))):
+            raise ValueError("constraints must be finite")
+        if self.constraint_order not in ("feature", "target"):
+            raise ValueError(f"constraint_order must be 'feature' or 'target', got "
+                             f"{self.constraint_order!r}")
+        if self.unbias:
+            raise ValueError("unbias=True refits without the constraints; use "
+                             "project_output=True (the default) for constrained coefficients")
+        object.__setattr__(self, "constraint_lhs", c)
+        object.__setattr__(self, "constraint_rhs", d)
+
+    def _feature_order(self, p, d):
+        c = self.constraint_lhs
+        if c.shape[1] != p * d:
+            raise ValueError(f"constraint_lhs has {c.shape[1]} columns; this problem has P·D = "
+                             f"{p}·{d} = {p * d} coefficients")
+        return c if self.constraint_order == "feature" else reorder_constraints(c, p, "feature")
+
+    def _constraints(self, p, d, norms):
+        c = self._feature_order(p, d)
+        cs = c if norms is None else c / np.repeat(norms, d)[None, :]   # Ξ_phys = Ξ_s / norm
+        rows, rhs, r = _row_basis(cs, self.constraint_rhs)
+        if r < c.shape[0]:
+            import warnings
+            warnings.warn(f"{c.shape[0] - r} of {c.shape[0]} equality constraints are redundant "
+                          f"(rank {r}); fitting with an equivalent basis of {r} rows (OPT-17)",
+                          UserWarning, stacklevel=4)
+        return rows, rhs, r, cs
+
+    def _output(self, solve, kkt, cons, g, w, support):
+        rows, rhs, r, cs = cons
+        note = f"; {cs.shape[0]} constraints (rank {r}, KKT cond {kkt.cond:.3g})"
+        if not self.project_output:
+            return w, support, note + ", output = sparse iterate w (constraints not enforced)"
+        p, d = w.shape
+        for allowed, how in ((support, "support of w"),
+                             (support | np.any(cs != 0, axis=0).reshape(p, d),
+                              "support of w plus the constrained coefficients")):
+            off = np.flatnonzero(~allowed.ravel())
+            fix = np.vstack([rows, np.eye(p * d)[off]])
+            try:
+                frows, frhs, _ = _row_basis(fix, np.concatenate([rhs, np.zeros(off.size)]))
+            except ValueError:
+                continue                 # this support cannot satisfy the constraints
+            coef = np.where(allowed, _EqualityKKT(solve, frows, frhs, p, d, kkt.floor).solve(g),
+                            0.0)
+            return coef, allowed, note + f", output projected on the {how}"
+        raise RuntimeError("unreachable: constraints are consistent on their own columns")
+
+    def _residual(self, coef):
+        c = self._feature_order(*coef.shape)
+        return float(np.max(np.abs(c @ coef.ravel() - self.constraint_rhs)))
 
 
 # --------------------------------------------------------------------------- Lasso
@@ -591,9 +866,13 @@ def _lasso_cd(x, y, l1, w, max_iter, tol):
 def from_params(p: dict):
     p = dict(p)
     kind = p.pop("type")
-    if p.get("initial_guess") is not None:
-        p["initial_guess"] = np.asarray(p["initial_guess"])
-    cls = {"stlsq": STLSQ, "sr3": SR3, "lasso": Lasso}.get(kind)
+    for k in ("initial_guess", "weights", "constraint_lhs", "constraint_rhs"):
+        if p.get(k) is not None:
+            p[k] = np.asarray(p[k], dtype=np.float64)
+    if kind == "ensemble":
+        from .ensemble import Ensemble
+        return Ensemble.from_params(p)
+    cls = {"stlsq": STLSQ, "sr3": SR3, "lasso": Lasso, "constrainedsr3": ConstrainedSR3}.get(kind)
     if cls is None:
         raise ValueError(f"unknown optimizer type {kind!r}")
     return cls(**p)

@@ -511,6 +511,48 @@ LAMBDA_OMEGA = System(
 REGISTRY.update({s.name: s for s in (BURGERS_PDE, BURGERS_NU, LAMBDA_OMEGA)})
 
 
+# ----------------------------------------------------------------------------- M5c systems
+# Added at M5c (parameterized libraries, LIB-17). Existing systems and their data are unchanged.
+def _hopf_mu_generate(p, seed):
+    """Hopf normal form with a per-member parameter: member k of every split uses
+    mu = mus[k % len(mus)], x' = mu x - y - x(x^2+y^2), y' = x + mu y - y(x^2+y^2). The
+    parameter is returned like a control, u_<split> = mu (B, T, 1), sampled with the states."""
+    t = np.arange(p["n_steps"]) * p["dt"]
+    out: dict[str, Any] = {"t": t}
+
+    def rhs(_t, x, mu):
+        r2 = x[0] ** 2 + x[1] ** 2
+        return np.array([mu * x[0] - x[1] - x[0] * r2, x[0] + mu * x[1] - x[1] * r2])
+    for split in ("train", "valid", "test"):
+        xs, dxs, us = [], [], []
+        for k in range(p[f"n_{split}"]):
+            mu = float(p["mus"][k % len(p["mus"])])
+            x0 = _ic_rng(seed, split, k).uniform(-1.5, 1.5, size=2)
+            x = _integrate(lambda tt, z, mu=mu: rhs(tt, z, mu), x0, t, p["rtol"], p["atol"])
+            xs.append(x)
+            dxs.append(np.array([rhs(0.0, xi, mu) for xi in x]))
+            us.append(np.full((t.size, 1), mu))
+        out[f"x_{split}"], out[f"dx_{split}"], out[f"u_{split}"] = map(np.stack, (xs, dxs, us))
+    return out
+
+
+HOPF_MU = System(
+    name="hopf_mu", kind="ode", dim=2, state_names=["x", "y"],
+    # terms are exponents over [x0, x1, mu] (the parameter is the control column)
+    truth={(0, (1, 0, 1)): 1.0, (0, (0, 1, 0)): -1.0, (0, (3, 0, 0)): -1.0,
+           (0, (1, 2, 0)): -1.0, (1, (1, 0, 0)): 1.0, (1, (0, 1, 1)): 1.0,
+           (1, (2, 1, 0)): -1.0, (1, (0, 3, 0)): -1.0},
+    defaults=dict(mus=[-0.25, 0.25, 0.5], dt=0.01, n_steps=1000, n_train=3, n_valid=1,
+                  n_test=2, rtol=1e-12, atol=1e-12),
+    generate=_hopf_mu_generate, tasks=["discovery", "forecasting"],
+    description="Hopf normal form family (SINDy-CP, LIB-17): x' = mu x - y - x r^2, "
+                "y' = x + mu y - y r^2, mu per member (mus cycle), passed as a constant control",
+    known_limitations="mu enters only through mu*x and mu*y; identifiability needs >= 2 "
+                      "distinct mu values in the training members")
+
+REGISTRY.update({s.name: s for s in (HOPF_MU,)})
+
+
 # ----------------------------------------------------------------------------- observation
 def observe(clean: np.ndarray, noise_frac: float, rng: np.random.Generator,
             scale: np.ndarray) -> np.ndarray:

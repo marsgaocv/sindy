@@ -1,0 +1,6979 @@
+{
+ "schema": "run_config/v1",
+ "run_id": "R20261227-182353-m5c-variants-v2-candidate-7165",
+ "created": "2026-12-27T18:23:53.014-08:00",
+ "host": "rackjesh",
+ "protocol_path": "experiments/m5c-variants-v2.yaml",
+ "protocol": {
+  "protocol_id": "m5c-variants-v2",
+  "description": "Rerun of m5c-variants-v1 after the preregistered failure handling (Addendum A of research/m5/M5C_PROTOCOL.md: Schur-complement guard fix); identical cases, methods and criteria. M5c differential comparison of the selected SINDy variants (preregistration research/m5/M5C_PROTOCOL.md): equality-constrained SR3 (both constraint orders; PySINDy sparse iterate and native constrained output), weighted SR3 (l0, l1, l2), STLSQ sparse_ind (alpha 0 / 0.05, with and without unbiasing), ensembles (bagging with and without replacement, library ensemble, multi-trajectory bagging; distributional comparison) and the parameterized library (SINDy-CP on a Hopf family). Candidate (src/sindy) vs pinned PySINDy 2.1.0 on matched data, libraries, thresholds, differentiation and integrator; float64. Parity is reported separately from accuracy; differences are labelled implementation (1), numerical method (2) or algorithm / convention (3) as preregistered.",
+  "purpose": "differential",
+  "suite": "standard",
+  "dtype": "float64",
+  "splits": "by_trajectory (train/valid/test from disjoint IC seeds; test split into disjoint derivative-query and forecast sets)",
+  "selection": "default",
+  "hardware": "cpu",
+  "threads": 1,
+  "allow_paid_jobs": false,
+  "sandbox": true,
+  "frozen": true,
+  "timeout_s": 1800,
+  "statistical_unit": "dataset-seed (paired across adapters)",
+  "scoring_version": "score-v1",
+  "failure_handling": "record every case; failed/timeout are final; reference failures are recorded as reference outcomes, not retried",
+  "allowed_adapters": [
+   "reference",
+   "candidate"
+  ],
+  "systems": [
+   "lorenz",
+   "hopf_mu"
+  ],
+  "tasks": [
+   "discovery"
+  ],
+  "seeds": [
+   29,
+   37,
+   41
+  ],
+  "max_concurrent_jobs": 8,
+  "params": {
+   "timing": {
+    "warmups": 1,
+    "repeats": 3,
+    "memory": true
+   },
+   "method": {
+    "variant": true,
+    "differentiation": {
+     "type": "finite_difference",
+     "order": 2
+    },
+    "library": {
+     "type": "polynomial",
+     "degree": 2
+    },
+    "simulate": {
+     "method": "LSODA",
+     "rtol": 1e-10,
+     "atol": 1e-10
+    }
+   }
+  },
+  "case_params": {
+   "hopf_mu": {
+    "method": {
+     "library": {
+      "type": "parameterized",
+      "feature": {
+       "degree": 3
+      },
+      "parameter": {
+       "degree": 1
+      }
+     }
+    }
+   }
+  },
+  "presets": {
+   "csr3_raw": {
+    "method": {
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    }
+   },
+   "csr3_raw_feature": {
+    "method": {
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "feature",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    }
+   },
+   "csr3_projected": {
+    "method": {
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": true,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    }
+   },
+   "csr3_pin_raw": {
+    "method": {
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          2,
+          [
+           0,
+           0,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.05
+       }
+      ]
+     }
+    }
+   },
+   "csr3_pin_projected": {
+    "method": {
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": true,
+      "constraints": [
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          2,
+          [
+           0,
+           0,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.05
+       }
+      ]
+     }
+    }
+   },
+   "wsr3_l0": {
+    "method": {
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l0",
+      "threshold": 0.005,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    }
+   },
+   "wsr3_l1": {
+    "method": {
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l1",
+      "threshold": 0.05,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    }
+   },
+   "wsr3_l2": {
+    "method": {
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l2",
+      "threshold": 0.01,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    }
+   },
+   "sparse_a0": {
+    "method": {
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.0,
+      "max_iter": 20,
+      "unbias": false,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    }
+   },
+   "sparse_ridge": {
+    "method": {
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "unbias": false,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    }
+   },
+   "sparse_ridge_unbias": {
+    "method": {
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "unbias": true,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    }
+   },
+   "ens_bag": {
+    "method": {
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    }
+   },
+   "ens_bag_norep_mean": {
+    "method": {
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": false,
+      "aggregator": "mean",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    }
+   },
+   "ens_lib": {
+    "method": {
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": false,
+      "library_ensemble": true,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      },
+      "n_candidates_to_drop": 1
+     }
+    }
+   },
+   "ens_bag_multi": {
+    "system": {
+     "n_train": 3
+    },
+    "method": {
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    }
+   },
+   "param_lib": {
+    "method": {
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20
+     }
+    }
+   }
+  },
+  "grid": {
+   "preset": [
+    "csr3_raw",
+    "csr3_raw_feature",
+    "csr3_projected",
+    "csr3_pin_raw",
+    "csr3_pin_projected",
+    "wsr3_l0",
+    "wsr3_l1",
+    "wsr3_l2",
+    "sparse_a0",
+    "sparse_ridge",
+    "sparse_ridge_unbias",
+    "ens_bag",
+    "ens_bag_norep_mean",
+    "ens_lib",
+    "ens_bag_multi",
+    "param_lib"
+   ],
+   "system.noise": [
+    0.0,
+    0.01
+   ]
+  },
+  "exclude": [
+   {
+    "system": "lorenz",
+    "preset": "param_lib"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "csr3_raw"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "csr3_raw_feature"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "csr3_projected"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "csr3_pin_raw"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "csr3_pin_projected"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "wsr3_l0"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "wsr3_l1"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "wsr3_l2"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "sparse_a0"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "sparse_ridge"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "sparse_ridge_unbias"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "ens_bag"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "ens_bag_norep_mean"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "ens_lib"
+   },
+   {
+    "system": "hopf_mu",
+    "preset": "ens_bag_multi"
+   }
+  ]
+ },
+ "protocol_sha256": "bf914527ceffc9d69fb19bd6687ca0a431f0e3b99801a1dd9ad048c7a6e0ca6c",
+ "adapter": "candidate",
+ "adapter_spec": {
+  "env": "sindy-dev",
+  "script": "sindy-bench/adapters/sindy_candidate.py",
+  "bench": true,
+  "description": "the production package src/sindy (NumPy/SciPy)"
+ },
+ "env": {
+  "env": "sindy-dev",
+  "python": "3.11.13",
+  "freeze_sha256": "26747457afa514f9"
+ },
+ "code": {
+  "commit": "fccc5bc8f83ed487f5b0b8a7f0e364b5b51097e8",
+  "dirty": false,
+  "dirty_hash": null,
+  "branch": "worktree-agent-ab7768a2e1659761d"
+ },
+ "budget_id": "local-2026-12-v1",
+ "note": "M5c v2 measured run (Addendum A)",
+ "cases": [
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_raw",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=csr3_raw/system.noise=0.0",
+   "task_key": "127ba7b88b497cdf"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_raw",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=csr3_raw/system.noise=0.01",
+   "task_key": "603be83328723142"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_raw_feature",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "feature",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=csr3_raw_feature/system.noise=0.0",
+   "task_key": "d0a190df97f1a185"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_raw_feature",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "feature",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=csr3_raw_feature/system.noise=0.01",
+   "task_key": "c29cee29fad4cedd"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_projected",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": true,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=csr3_projected/system.noise=0.0",
+   "task_key": "6d1458553e78fd2e"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_projected",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": true,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=csr3_projected/system.noise=0.01",
+   "task_key": "ddc84edf5c71278c"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_pin_raw",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          2,
+          [
+           0,
+           0,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.05
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=csr3_pin_raw/system.noise=0.0",
+   "task_key": "3369177a16341346"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_pin_raw",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          2,
+          [
+           0,
+           0,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.05
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=csr3_pin_raw/system.noise=0.01",
+   "task_key": "5949e693d8a92fb1"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_pin_projected",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": true,
+      "constraints": [
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          2,
+          [
+           0,
+           0,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.05
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=csr3_pin_projected/system.noise=0.0",
+   "task_key": "534374e7d6f0dc24"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_pin_projected",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": true,
+      "constraints": [
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          2,
+          [
+           0,
+           0,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.05
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=csr3_pin_projected/system.noise=0.01",
+   "task_key": "35144c769c3d8ba2"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l0",
+      "threshold": 0.005,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=wsr3_l0/system.noise=0.0",
+   "task_key": "1eee2ff38c7fbddc"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l0",
+      "threshold": 0.005,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=wsr3_l0/system.noise=0.01",
+   "task_key": "ae24b0ee658d4364"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l1",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l1",
+      "threshold": 0.05,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=wsr3_l1/system.noise=0.0",
+   "task_key": "eb61354b096f8f5d"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l1",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l1",
+      "threshold": 0.05,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=wsr3_l1/system.noise=0.01",
+   "task_key": "8685d4222fa023da"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l2",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l2",
+      "threshold": 0.01,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=wsr3_l2/system.noise=0.0",
+   "task_key": "02fd6bbed63cd196"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l2",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l2",
+      "threshold": 0.01,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=wsr3_l2/system.noise=0.01",
+   "task_key": "5aa75460e53bcf17"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_a0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.0,
+      "max_iter": 20,
+      "unbias": false,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=sparse_a0/system.noise=0.0",
+   "task_key": "e0cae3453cbfdaed"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_a0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.0,
+      "max_iter": 20,
+      "unbias": false,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=sparse_a0/system.noise=0.01",
+   "task_key": "79464b7949821d79"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_ridge",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "unbias": false,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=sparse_ridge/system.noise=0.0",
+   "task_key": "7c940992cd696b3d"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_ridge",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "unbias": false,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=sparse_ridge/system.noise=0.01",
+   "task_key": "d87ddaa1eb21ade4"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_ridge_unbias",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "unbias": true,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=sparse_ridge_unbias/system.noise=0.0",
+   "task_key": "ab6f3d290f768139"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_ridge_unbias",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "unbias": true,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=sparse_ridge_unbias/system.noise=0.01",
+   "task_key": "54735a12df3b0caf"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=ens_bag/system.noise=0.0",
+   "task_key": "bcf9f46d2a773cc1"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=ens_bag/system.noise=0.01",
+   "task_key": "1378bae661e06ff3"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag_norep_mean",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": false,
+      "aggregator": "mean",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=ens_bag_norep_mean/system.noise=0.0",
+   "task_key": "083fd5e033cb5d7a"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag_norep_mean",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": false,
+      "aggregator": "mean",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=ens_bag_norep_mean/system.noise=0.01",
+   "task_key": "089b6a8482210930"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_lib",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": false,
+      "library_ensemble": true,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      },
+      "n_candidates_to_drop": 1
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=ens_lib/system.noise=0.0",
+   "task_key": "909b5be9fd8728b0"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_lib",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": false,
+      "library_ensemble": true,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      },
+      "n_candidates_to_drop": 1
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=ens_lib/system.noise=0.01",
+   "task_key": "d61bae507980cbd7"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag_multi",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=ens_bag_multi/system.noise=0.0",
+   "task_key": "f054914daf119e51"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag_multi",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s29/r0/preset=ens_bag_multi/system.noise=0.01",
+   "task_key": "6a2d4d81bfc31336"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_raw",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=csr3_raw/system.noise=0.0",
+   "task_key": "bc95b545f4ba17f1"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_raw",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=csr3_raw/system.noise=0.01",
+   "task_key": "4898378947bcfe93"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_raw_feature",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "feature",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=csr3_raw_feature/system.noise=0.0",
+   "task_key": "95c82c4d626f33b3"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_raw_feature",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "feature",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=csr3_raw_feature/system.noise=0.01",
+   "task_key": "d7b89a9b9b363296"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_projected",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": true,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=csr3_projected/system.noise=0.0",
+   "task_key": "e01b53255938d96d"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_projected",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": true,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=csr3_projected/system.noise=0.01",
+   "task_key": "609cbbe4e831533a"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_pin_raw",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          2,
+          [
+           0,
+           0,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.05
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=csr3_pin_raw/system.noise=0.0",
+   "task_key": "c80707870309b5e2"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_pin_raw",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          2,
+          [
+           0,
+           0,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.05
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=csr3_pin_raw/system.noise=0.01",
+   "task_key": "d94bed1736120899"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_pin_projected",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": true,
+      "constraints": [
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          2,
+          [
+           0,
+           0,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.05
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=csr3_pin_projected/system.noise=0.0",
+   "task_key": "14d20a6b841f37a6"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_pin_projected",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": true,
+      "constraints": [
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          2,
+          [
+           0,
+           0,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.05
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=csr3_pin_projected/system.noise=0.01",
+   "task_key": "eb1c3028aa350cd9"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l0",
+      "threshold": 0.005,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=wsr3_l0/system.noise=0.0",
+   "task_key": "06901a3da1092e4d"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l0",
+      "threshold": 0.005,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=wsr3_l0/system.noise=0.01",
+   "task_key": "4ce1aa1793fa4de0"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l1",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l1",
+      "threshold": 0.05,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=wsr3_l1/system.noise=0.0",
+   "task_key": "20e6c7f92c984dd2"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l1",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l1",
+      "threshold": 0.05,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=wsr3_l1/system.noise=0.01",
+   "task_key": "6fec482fcc8aef2a"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l2",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l2",
+      "threshold": 0.01,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=wsr3_l2/system.noise=0.0",
+   "task_key": "b8e33b6f83d9ee96"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l2",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l2",
+      "threshold": 0.01,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=wsr3_l2/system.noise=0.01",
+   "task_key": "13af5a844ca616c9"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_a0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.0,
+      "max_iter": 20,
+      "unbias": false,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=sparse_a0/system.noise=0.0",
+   "task_key": "8b8397071ceb87b3"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_a0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.0,
+      "max_iter": 20,
+      "unbias": false,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=sparse_a0/system.noise=0.01",
+   "task_key": "b25dec4c0ebbb266"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_ridge",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "unbias": false,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=sparse_ridge/system.noise=0.0",
+   "task_key": "97e446689e7d994e"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_ridge",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "unbias": false,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=sparse_ridge/system.noise=0.01",
+   "task_key": "b75ac3b0e82b50b3"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_ridge_unbias",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "unbias": true,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=sparse_ridge_unbias/system.noise=0.0",
+   "task_key": "20188f216529ede5"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_ridge_unbias",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "unbias": true,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=sparse_ridge_unbias/system.noise=0.01",
+   "task_key": "48f979f4c6fe5cf9"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=ens_bag/system.noise=0.0",
+   "task_key": "9785995c66fff9f1"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=ens_bag/system.noise=0.01",
+   "task_key": "5717ed64d45a5a5f"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag_norep_mean",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": false,
+      "aggregator": "mean",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=ens_bag_norep_mean/system.noise=0.0",
+   "task_key": "84c22c0102ff6f77"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag_norep_mean",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": false,
+      "aggregator": "mean",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=ens_bag_norep_mean/system.noise=0.01",
+   "task_key": "7f16639c729401d8"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_lib",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": false,
+      "library_ensemble": true,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      },
+      "n_candidates_to_drop": 1
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=ens_lib/system.noise=0.0",
+   "task_key": "9f33066f3d2bd554"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_lib",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": false,
+      "library_ensemble": true,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      },
+      "n_candidates_to_drop": 1
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=ens_lib/system.noise=0.01",
+   "task_key": "de14c1fdc9fd2adf"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag_multi",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=ens_bag_multi/system.noise=0.0",
+   "task_key": "122d66d02930db80"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag_multi",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s37/r0/preset=ens_bag_multi/system.noise=0.01",
+   "task_key": "8ccae4027a4eeac9"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_raw",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=csr3_raw/system.noise=0.0",
+   "task_key": "1c6ff1dcc899e53c"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_raw",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=csr3_raw/system.noise=0.01",
+   "task_key": "f1e61b9456c82cf1"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_raw_feature",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "feature",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=csr3_raw_feature/system.noise=0.0",
+   "task_key": "2b5b78f43212777a"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_raw_feature",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "feature",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=csr3_raw_feature/system.noise=0.01",
+   "task_key": "0b9637ef7800ff63"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_projected",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": true,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=csr3_projected/system.noise=0.0",
+   "task_key": "cc233d12466a8749"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_projected",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": true,
+      "constraints": [
+       {
+        "coef": [
+         [
+          0,
+          [
+           1,
+           0,
+           0
+          ],
+          1.0
+         ],
+         [
+          0,
+          [
+           0,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=csr3_projected/system.noise=0.01",
+   "task_key": "d98964a7e3a7e294"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_pin_raw",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          2,
+          [
+           0,
+           0,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.05
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=csr3_pin_raw/system.noise=0.0",
+   "task_key": "595ef13b3a2b02ac"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_pin_raw",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": false,
+      "constraints": [
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          2,
+          [
+           0,
+           0,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.05
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=csr3_pin_raw/system.noise=0.01",
+   "task_key": "bb42054bc2330d6d"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_pin_projected",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": true,
+      "constraints": [
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          2,
+          [
+           0,
+           0,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.05
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=csr3_pin_projected/system.noise=0.0",
+   "task_key": "a1de61a893298efc"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "csr3_pin_projected",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "constrained_sr3",
+      "threshold": 0.005,
+      "regularizer": "L0",
+      "nu": 1.0,
+      "max_iter": 200,
+      "tol": 1e-05,
+      "order": "target",
+      "project_output": true,
+      "constraints": [
+       {
+        "coef": [
+         [
+          1,
+          [
+           1,
+           0,
+           1
+          ],
+          1.0
+         ],
+         [
+          2,
+          [
+           1,
+           1,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.0
+       },
+       {
+        "coef": [
+         [
+          2,
+          [
+           0,
+           0,
+           0
+          ],
+          1.0
+         ]
+        ],
+        "rhs": 0.05
+       }
+      ]
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=csr3_pin_projected/system.noise=0.01",
+   "task_key": "be0362be531aabee"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l0",
+      "threshold": 0.005,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=wsr3_l0/system.noise=0.0",
+   "task_key": "cb3f7c2ad374fa52"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l0",
+      "threshold": 0.005,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=wsr3_l0/system.noise=0.01",
+   "task_key": "0553f50ce7cecef8"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l1",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l1",
+      "threshold": 0.05,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=wsr3_l1/system.noise=0.0",
+   "task_key": "b042bae7f4d21049"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l1",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l1",
+      "threshold": 0.05,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=wsr3_l1/system.noise=0.01",
+   "task_key": "7af9069d37b0685a"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l2",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l2",
+      "threshold": 0.01,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=wsr3_l2/system.noise=0.0",
+   "task_key": "23221e580ecb0f53"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "wsr3_l2",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "sr3",
+      "regularizer": "weighted_l2",
+      "threshold": 0.01,
+      "nu": 1.0,
+      "max_iter": 200,
+      "weights": {
+       "rule": "degree",
+       "scale": 1.0
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=wsr3_l2/system.noise=0.01",
+   "task_key": "5da91d937bcc7ce9"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_a0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.0,
+      "max_iter": 20,
+      "unbias": false,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=sparse_a0/system.noise=0.0",
+   "task_key": "012015f52bc06aaa"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_a0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.0,
+      "max_iter": 20,
+      "unbias": false,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=sparse_a0/system.noise=0.01",
+   "task_key": "63b10eaaad32aef0"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_ridge",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "unbias": false,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=sparse_ridge/system.noise=0.0",
+   "task_key": "08a41eab8eb4f7c4"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_ridge",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "unbias": false,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=sparse_ridge/system.noise=0.01",
+   "task_key": "913ba91f66897447"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_ridge_unbias",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "unbias": true,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=sparse_ridge_unbias/system.noise=0.0",
+   "task_key": "23382485755360e9"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "sparse_ridge_unbias",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.1,
+      "alpha": 0.05,
+      "max_iter": 20,
+      "unbias": true,
+      "sparse_ind": {
+       "rule": "degree_ge",
+       "value": 2
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=sparse_ridge_unbias/system.noise=0.01",
+   "task_key": "d68fcca71a176611"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=ens_bag/system.noise=0.0",
+   "task_key": "3c4f4b0c977f931e"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=ens_bag/system.noise=0.01",
+   "task_key": "d92df44e4d79df39"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag_norep_mean",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": false,
+      "aggregator": "mean",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=ens_bag_norep_mean/system.noise=0.0",
+   "task_key": "e826724a93f25af7"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag_norep_mean",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": false,
+      "aggregator": "mean",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=ens_bag_norep_mean/system.noise=0.01",
+   "task_key": "1e20cd81035f5ca0"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_lib",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": false,
+      "library_ensemble": true,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      },
+      "n_candidates_to_drop": 1
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=ens_lib/system.noise=0.0",
+   "task_key": "32fff7908f7d2d84"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_lib",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": false,
+      "library_ensemble": true,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      },
+      "n_candidates_to_drop": 1
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=ens_lib/system.noise=0.01",
+   "task_key": "65f02fcddc745f49"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag_multi",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=ens_bag_multi/system.noise=0.0",
+   "task_key": "7533b7c0c821e212"
+  },
+  {
+   "system": "lorenz",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "ens_bag_multi",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "polynomial",
+      "degree": 2
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "ensemble",
+      "seed": 20261228,
+      "n_models": 100,
+      "bagging": true,
+      "library_ensemble": false,
+      "replace": true,
+      "aggregator": "median",
+      "base": {
+       "type": "stlsq",
+       "threshold": 0.1,
+       "alpha": 0.05,
+       "max_iter": 20
+      }
+     }
+    },
+    "system": {
+     "n_train": 3,
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/discovery/s41/r0/preset=ens_bag_multi/system.noise=0.01",
+   "task_key": "5f8e0e2eba10fd22"
+  },
+  {
+   "system": "hopf_mu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "param_lib",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "parameterized",
+      "degree": 2,
+      "feature": {
+       "degree": 3
+      },
+      "parameter": {
+       "degree": 1
+      }
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "hopf_mu/discovery/s29/r0/preset=param_lib/system.noise=0.0",
+   "task_key": "b2efababd747deec"
+  },
+  {
+   "system": "hopf_mu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 29,
+   "replicate": 0,
+   "grid": {
+    "preset": "param_lib",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "parameterized",
+      "degree": 2,
+      "feature": {
+       "degree": 3
+      },
+      "parameter": {
+       "degree": 1
+      }
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "hopf_mu/discovery/s29/r0/preset=param_lib/system.noise=0.01",
+   "task_key": "54ca524fb1393675"
+  },
+  {
+   "system": "hopf_mu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "param_lib",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "parameterized",
+      "degree": 2,
+      "feature": {
+       "degree": 3
+      },
+      "parameter": {
+       "degree": 1
+      }
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "hopf_mu/discovery/s37/r0/preset=param_lib/system.noise=0.0",
+   "task_key": "f12a47215f854450"
+  },
+  {
+   "system": "hopf_mu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 37,
+   "replicate": 0,
+   "grid": {
+    "preset": "param_lib",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "parameterized",
+      "degree": 2,
+      "feature": {
+       "degree": 3
+      },
+      "parameter": {
+       "degree": 1
+      }
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "hopf_mu/discovery/s37/r0/preset=param_lib/system.noise=0.01",
+   "task_key": "d7ab6ac3a677308a"
+  },
+  {
+   "system": "hopf_mu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "param_lib",
+    "system.noise": 0.0
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "parameterized",
+      "degree": 2,
+      "feature": {
+       "degree": 3
+      },
+      "parameter": {
+       "degree": 1
+      }
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20
+     }
+    },
+    "system": {
+     "noise": 0.0
+    }
+   },
+   "dtype": "float64",
+   "case_id": "hopf_mu/discovery/s41/r0/preset=param_lib/system.noise=0.0",
+   "task_key": "52245dc3942a183c"
+  },
+  {
+   "system": "hopf_mu",
+   "task": "discovery",
+   "mode": null,
+   "seed": 41,
+   "replicate": 0,
+   "grid": {
+    "preset": "param_lib",
+    "system.noise": 0.01
+   },
+   "params": {
+    "timing": {
+     "warmups": 1,
+     "repeats": 3,
+     "memory": true
+    },
+    "method": {
+     "variant": true,
+     "differentiation": {
+      "type": "finite_difference",
+      "order": 2
+     },
+     "library": {
+      "type": "parameterized",
+      "degree": 2,
+      "feature": {
+       "degree": 3
+      },
+      "parameter": {
+       "degree": 1
+      }
+     },
+     "simulate": {
+      "method": "LSODA",
+      "rtol": 1e-10,
+      "atol": 1e-10
+     },
+     "optimizer": {
+      "type": "stlsq",
+      "threshold": 0.05,
+      "alpha": 0.05,
+      "max_iter": 20
+     }
+    },
+    "system": {
+     "noise": 0.01
+    }
+   },
+   "dtype": "float64",
+   "case_id": "hopf_mu/discovery/s41/r0/preset=param_lib/system.noise=0.01",
+   "task_key": "bae543eca278549c"
+  }
+ ]
+}

@@ -245,8 +245,11 @@ class _Model:
             theta, y = np.vstack(thetas), np.vstack(targets)
             if theta.shape[0] == 0:
                 raise ValueError("no samples left after dropping boundary rows")
-            res = [self.optimizer.fit(theta, y) if weights is None else
-                   self.optimizer.fit(theta, y, sample_weight=np.concatenate(weights))]
+            if hasattr(self.optimizer, "fit_blocks"):    # resamples within trajectories (ENS-01)
+                res = [self.optimizer.fit_blocks(thetas, targets, weights)]
+            else:
+                res = [self.optimizer.fit(theta, y) if weights is None else
+                       self.optimizer.fit(theta, y, sample_weight=np.concatenate(weights))]
             coef, support = res[0].coef, res[0].support
         elif mode == "independent":
             res = [self.optimizer.fit(th, y) if weights is None else
@@ -276,6 +279,11 @@ class _Model:
                      "term_names": list(term_names),
                      "dt": time, "time_unit": time_unit, "status": status, "n_state": n_state,
                      "n_control": len(control_names), "mode": mode, "grid": None}
+        if all(hasattr(r, "coef_list") for r in res):
+            c_list, incl = [r.coef_list for r in res], [r.inclusion for r in res]
+            self._fit["ensemble"] = {"coef_list": c_list[0] if mode == "shared" else
+                                     np.array(c_list),
+                                     "inclusion": incl[0] if mode == "shared" else np.array(incl)}
         self._rhs_cache = {}
         return self
 
@@ -328,6 +336,16 @@ class _Model:
     @property
     def mode(self) -> str:
         return self._get("mode")
+
+    @property
+    def ensemble(self) -> dict | None:
+        """For an Ensemble optimizer (ENS-01..03): {"coef_list": every model's coefficients,
+        (n_models, P, D) or (B, n_models, P, D) per trajectory, "inclusion": the fraction of
+        models with a nonzero coefficient, shaped like `coefficients`}. None otherwise (and
+        after load: the per-model coefficients are not saved)."""
+        self._get("coef")
+        e = self._fit.get("ensemble")
+        return None if e is None else {k: v.copy() for k, v in e.items()}
 
     @property
     def terms(self) -> list:

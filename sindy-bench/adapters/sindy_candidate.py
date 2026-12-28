@@ -15,13 +15,20 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "sindy-bench"))
 from harness.worker_io import main  # noqa: E402
+from sindy_bench import variants  # noqa: E402
 
 import sindy  # noqa: E402
 
 
-def _library(L):
+def _library(L, n_state=None, n_u=0):
     t = L["type"]
+    if t == "parameterized":                     # M5c: SINDy-CP (LIB-17); parameters = controls
+        f, q = L["feature"], L["parameter"]
+        return sindy.parameterized(
+            sindy.Polynomial(f["degree"], include_bias=f.get("include_bias", True)),
+            sindy.Polynomial(q["degree"], include_bias=q.get("include_bias", True)), n_state, n_u)
     if t == "polynomial":
         return sindy.Polynomial(L["degree"], include_bias=L.get("include_bias", True))
     if t == "fourier":
@@ -39,15 +46,40 @@ def _library(L):
     raise NotImplementedError(f"library {t} (PDE libraries are M5)")
 
 
-def _optimizer(o):
+def _optimizer(o, terms=None, n_out=None):
+    """`terms` (canonical) and `n_out` are needed by the M5c variant specs only."""
+    if o["type"] == "ensemble":                  # M5c (ENS-01..03)
+        return sindy.Ensemble(_optimizer(o["base"], terms, n_out),
+                              bagging=o.get("bagging", True),
+                              library_ensemble=o.get("library_ensemble", False),
+                              n_models=o["n_models"], n_subset=o.get("n_subset"),
+                              with_replacement=o.get("replace", True),
+                              n_candidates_to_drop=o.get("n_candidates_to_drop", 1),
+                              aggregator=o.get("aggregator", "median"), seed=o["seed"])
+    if o["type"] == "constrained_sr3":           # M5c (OPT-17)
+        c, d = variants.constraint_matrix(o["constraints"], terms, n_out)
+        order = o.get("order", "feature")
+        return sindy.ConstrainedSR3(
+            lam=o["threshold"], regularizer=o.get("regularizer", "L0").lower(),
+            nu=o.get("nu", 1.0), max_iter=o.get("max_iter", 30), tol=o.get("tol", 1e-5),
+            constraint_lhs=c if order == "feature" else variants.to_target_order(c, len(terms)),
+            constraint_rhs=d, constraint_order=order,
+            project_output=o.get("project_output", True))
     if o["type"] == "stlsq":
+        kw = {}
+        if "sparse_ind" in o:                    # M5c (OPT-10)
+            kw = {"sparse_ind": variants.sparse_columns(o["sparse_ind"], terms),
+                  "unbias": o.get("unbias", True)}
         return sindy.STLSQ(threshold=o["threshold"], alpha=o.get("alpha", 0.05),
                            max_iter=o.get("max_iter", 20),
-                           normalize_columns=o.get("normalize_columns", False))
+                           normalize_columns=o.get("normalize_columns", False), **kw)
     if o["type"] == "sr3":
+        kw = {}
+        if "weights" in o:                       # M5c (OPT-13)
+            kw = {"weights": variants.term_weights(o["weights"], terms, n_out)}
         return sindy.SR3(lam=o["threshold"], regularizer=o.get("regularizer", "L0").lower(),
                          nu=o.get("nu", 1.0), max_iter=o.get("max_iter", 30),
-                         tol=o.get("tol", 1e-5))
+                         tol=o.get("tol", 1e-5), **kw)
     if o["type"] == "lasso":
         return sindy.Lasso(alpha=o["alpha"], max_iter=o.get("max_iter", 1000),
                            tol=o.get("tol", 1e-4), unbias=o.get("unbias", False),
@@ -208,24 +240,42 @@ def run_case(inp):
         kw["mode"] = mode
     timing = spec.get("timing") or {}
     warm, reps = int(timing.get("warmups", 0)), int(timing.get("repeats", 1))
+    n_in = xs[0].shape[1] + (us[0].shape[1] if us is not None else 0)
+    n_u = n_in - xs[0].shape[1]
+    lib_terms = [_canon_term(tm, n_in)
+                 for tm in _library(m["library"], xs[0].shape[1], n_u).terms(n_in)]
+
+    def make():
+        lib = _library(m["library"], xs[0].shape[1], n_u)
+        o = _optimizer(m["optimizer"], lib_terms, xs[0].shape[1])
+        if spec["kind"] == "map":
+            return sindy.DiscreteSINDy(lib, o)
+        return sindy.SINDy(lib, o, _differentiation(m.get("differentiation", {})))
     fit_times = []
     for i in range(warm + reps):
-        if spec["kind"] == "map":
-            model = sindy.DiscreteSINDy(_library(m["library"]), _optimizer(m["optimizer"]))
-        else:
-            model = sindy.SINDy(_library(m["library"]), _optimizer(m["optimizer"]),
-                                _differentiation(m.get("differentiation", {})))
+        model = make()
         t0 = time.perf_counter()
         model.fit(xs[0] if one else xs, **kw)
         if i >= warm:
             fit_times.append(time.perf_counter() - t0)
-    n_in = xs[0].shape[1] + (us[0].shape[1] if us is not None else 0)
+    metrics = {}
+    if timing.get("memory"):                              # M5c opt-in: one extra untimed fit
+        import resource
+        import tracemalloc
+        tracemalloc.start()
+        make().fit(xs[0] if one else xs, **kw)
+        metrics["fit_alloc_peak_mb"] = tracemalloc.get_traced_memory()[1] / 2 ** 20
+        tracemalloc.stop()
+        metrics["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
     coef = np.asarray(model.coefficients)
     if coef.ndim == 3:                                    # (B, P, D) -> (P, B*D), block-major
         coef = np.concatenate(list(coef), axis=1)
     out = {"coef": coef, "terms_json": np.array(json.dumps(
         [_canon_term(tm, n_in) for tm in model.terms])),
         "feature_names_json": np.array(json.dumps(model.term_names))}
+    if model.ensemble is not None:                        # M5c: every model (n_models, P, D)
+        out["coef_list"] = model.ensemble["coef_list"]
+        out["inclusion"] = model.ensemble["inclusion"]
     timings = {"fit_s_median": float(np.median(fit_times)), "fit_s_all": fit_times,
                "fit_repeats": reps, "fit_warmups": warm}
     tr = {} if mode == "shared" else {"trajectory": 0}    # per-trajectory models: member 0
@@ -257,7 +307,7 @@ def run_case(inp):
         out["forecast"] = np.stack(fc)
         extra["simulate_failed"] = fails
     np.savez(spec["output_path"], **out)
-    return {"metrics": {}, "timings": timings, "extra": extra,
+    return {"metrics": metrics, "timings": timings, "extra": extra,
             "artifacts": {"output": spec["output_path"]}}
 
 
