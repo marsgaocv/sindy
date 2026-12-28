@@ -177,6 +177,18 @@ def test_not_fitted_errors():
         m.equations()
     with pytest.raises(sindy.NotFittedError):
         m.predict_derivative(np.ones((3, 2)))
+    # M7-R20: the simulate/forecast side of the guard (upstream: simulate, predict, coefficients)
+    for call in (lambda: m.forecast([0.1, 0.2], steps=5), lambda: m.rhs(0.0, [0.1, 0.2]),
+                 lambda: m.rollout_error(np.ones((5, 2)), dt=0.1),
+                 lambda: m.score(np.ones((5, 2)), dt=0.1), m.summary):
+        with pytest.raises(sindy.NotFittedError):
+            call()
+    from sindy.compat import pysindy as ps
+    p = ps.SINDy()
+    for call in (lambda: p.simulate([0.1, 0.2], t=np.linspace(0, 1, 5)),
+                 lambda: p.predict(np.ones((3, 2))), p.coefficients):
+        with pytest.raises(sindy.NotFittedError):
+            call()
 
 
 @cap("DAT-02", "DAT-03", "DIF-05", "MOD-02", "C1")
