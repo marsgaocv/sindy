@@ -237,3 +237,8 @@ changing them needs a preregistered comparison on fresh data.
 - **Cost.** The default pool is 121 candidates and 1,090 fits including the bootstrap stability
   refits. Single-threaded tuning took 3–5 s with 1,000–2,000 training samples and 9–16 s with
   5,000. Use `n_bootstrap=0` when the stability column is not needed (122 fits).
+  The same applies to context forecasts: `sindy.forecast(context, ..., tune=True,
+  n_bootstrap=0)` (kind `"state"`) passes it to the selection, and the default stays 8. The
+  context criterion is the rollout error, so the chosen candidate does not change. Context
+  tuning of maps (`"discrete"`, `"history"`) runs no stability refits, so `n_bootstrap` is
+  refused there, and with `tune=False` (M6.5c).
