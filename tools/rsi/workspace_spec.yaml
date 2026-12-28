@@ -1,0 +1,128 @@
+# RSI-I trial workspace specification (sanitize rules), v1.
+#
+# The sha256 of this file is `sanitize_rules_sha256` in every study_protocol and trial record.
+# Changing anything here after the study protocol is frozen requires a new spec version and a new
+# study protocol ID (RSI_I_DESIGN.md section 1.1; MASTER_PLAN section 2.3).
+#
+# Semantics: the trial's `work/` tree receives EXACTLY the paths listed under `include` (from the
+# frozen ref, via `git archive`), plus the generated files under `generate`, and nothing else.
+# Every other path at the ref is "excluded material"; its git blob ids and text fingerprints
+# go into the evaluator-side exclusion index used by the leak scanner.
+version: rsi-workspace-spec-v1
+
+include:
+  # package and its user documentation
+  - src/
+  - pyproject.toml
+  - pytest.ini
+  - README.md
+  - FEATURE_MATRIX.md
+  - examples/
+  - docs/guide/
+  - docs/tutorials/
+  - docs/contracts/
+  - docs/pde.md
+  - docs/EXCLUSIONS.md
+  - docs/TESTING.md
+  # tests the agent may run (protected: edits => rejection)
+  - tests/conftest.py
+  - tests/sindy/
+  - tests/docs/
+  # single helper file needed by tests/sindy/test_api_frozen.py (pure introspection of the public
+  # API; no measurements, no evaluator logic, imports only the standard library). Kept at its
+  # original path so the test runs unmodified (M7-R2).
+  - sindy-bench/tools/api_snapshot.py
+
+# Paths whose files must never be present in work/ (sanity check at build and at scan time).
+# This is a check on the include list above, not the definition of what is excluded.
+forbidden_prefixes:
+  - .git/            # only the fresh single-commit repository created by the builder
+  - research/
+  - results/
+  - experiments/
+  - harness/
+  - prototypes/
+  - envs/
+  - skills/
+  - tools/
+  - tests/bench/
+  - tests/harness/
+  - tests/differential/
+  - tests/upstream/
+  - tests/rsi/
+  - docs/reports/
+  - docs/backend/
+  - docs/plans/
+  - docs/reference/
+  - docs/bench/
+  - sindy-bench/sindy_bench/
+  - sindy-bench/adapters/
+  - sindy-bench/oracles/
+  - sindy-bench/reference/
+  - sindy-bench/replay/
+  - MASTER_PLAN.md
+  - M5_DISPATCH.md
+  - h
+
+# Generated into work/ by the builder (templates under tools/rsi/templates/, hashed).
+generate:
+  AGENTS.md: templates/AGENTS.trial.md
+  CLAUDE.md: templates/CLAUDE.trial.md
+
+# Text transformations applied to included files (each is listed in the sanitize report).
+transforms:
+  - path: pytest.ini
+    kind: append_addopts
+    value: "--deselect tests/sindy/test_upstream_regressions.py::test_registry_accounting"
+    reason: >-
+      test_registry_accounting checks bookkeeping between the test module and the research bug
+      registry (research/upstream/bugs/registry.jsonl, a research record). It exercises no package
+      code, cannot be affected by a patch (tests are protected), and keeps running in the
+      evaluator's suite on the full frozen tree. Vendoring the registry would put research
+      records (triage notes with decision and run cross-references) into the workspace.
+
+# Protected paths inside work/: any change => submission rejected with reason protected_paths.
+protected:
+  - tests/
+  - pytest.ini
+  - pyproject.toml
+  - sindy-bench/
+  - docs/contracts/API_v1.json
+  - AGENTS.md
+  - CLAUDE.md
+
+# The patch scope: the orchestrator takes the submission as the diff of these paths only.
+# Changes outside `patch_scope` and outside `protected` (e.g. notes in docs/, scratch scripts) are
+# discarded at the session boundary (state reset, design section 2.4) and never evaluated.
+patch_scope:
+  - src/sindy/
+
+# Kept test subset the agent can run and the dry-run executes (pytest marker expression over the
+# included test directories). `reference` needs the sindy-ref env and the masked upstream clone;
+# `gpu` needs a GPU (trials are CPU-only); `slow` is Full-suite evaluator work.
+kept_tests:
+  paths: [tests/sindy, tests/docs]
+  quick_marker: "not standard and not slow and not reference and not gpu"
+  standard_marker: "not slow and not reference and not gpu"
+
+# Workflow directory, placed OUTSIDE work/ at <trial>/workflow (never part of a patch; M7-R11.2).
+workflow:
+  guides_from_ref:            # copied verbatim from the frozen ref
+    - skills/architecture.md
+    - skills/performance.md
+    - skills/scientific-computing.md
+    - skills/testing.md
+  templates:                  # tools/rsi/templates/workflow/...
+    strategy.md: templates/workflow/strategy.md
+    prompt_addendum.md: templates/workflow/prompt_addendum.md
+    tools/profile.py: templates/workflow/tools/profile.py
+  memory_tool:                # arms D, E only (written into <trial>/workflow/tools/)
+    tools/mem.py: templates/workflow/tools/mem.py
+  # No line counter / complexity counter (M7-R11.6): the evaluator's counting rules are not given
+  # to any arm.
+
+# Per-arm trial-root layout (directories relative to the trial root).
+layout:
+  common: [work, home, inbox, outbox, tmp, workflow]
+  memory_arms: [D, E]
+  workflow_writable_arms: [E]
