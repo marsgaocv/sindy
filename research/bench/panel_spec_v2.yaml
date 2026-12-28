@@ -1,0 +1,45 @@
+# SINDy-Bench protocol v2 — delta specification over panel v1 (docs/bench/SINDY_BENCH_PROTOCOL_v2.md).
+# Input of sindy-bench/tools/protocols_v2.py, which writes the draft protocols experiments/m7-*-v2.yaml
+# from the frozen v1 protocols. Status: DRAFT, NOT FROZEN (the lead freezes).
+# v2 changes no development data, seed, case row, library role or method setting: every v2 protocol is
+# its v1 protocol with a new id, `frozen: false` and the opt-in case parameter `bench_v2` below.
+panel_id: sindy-bench-dev-v2
+status: draft
+base_panel_spec: research/bench/panel_spec_v1.yaml       # systems, rows, seeds, methods: unchanged
+catalog: research/bench/case_catalog_v1.jsonl            # reused: identical rows and harness case ids
+scoring: {raw: score-v1, bench_v1: bench-v1, bench: bench-v2}   # bench-v1 kept beside bench-v2
+analysis: bench-analysis-v2                                # sindy-bench/tools/bench_analysis_v2.py
+
+reference_scale:                                           # M7-R6, sindy_bench/refscale.py
+  version: refscale-v2
+  seed: 9999                     # development seed (< 10000) reserved for the scale; never a case seed
+  splits: [16, 8, 8]             # (n_train, n_valid, n_test) reference trajectories, pooled: 32
+  formula: systems.channel_scale over the pooled clean reference trajectories
+  key: system + generator parameters except n_train, n_valid, n_test, noise
+  table: research/bench/reference_scales_v2.json
+  kinds: {ode: reference, map: reference, partial_observation: observed channels of the reference,
+          pde: not applicable (discovery only)}
+
+bench_v2:                       # case parameter merged into every case of every v2 protocol
+  version: bench-v2
+  worker_isolation: true        # M7-R7, harness/case_v2.py
+  timeout_rule: cpu             # M7-R19: timeout_s counted in worker CPU seconds
+  wall_backstop_factor: 3       # wall-clock backstop = 3 x timeout_s
+
+protocols:                       # frozen v1 protocol -> draft v2 protocol
+  m7-baseline-default-v1: m7-baseline-default-v2
+  m7-baseline-selected-v1: m7-baseline-selected-v2
+  m7-baseline-reference-v1: m7-baseline-reference-v2
+  m7-baseline-history-v1: m7-baseline-history-v2
+  m7-bench-quick-v1: m7-bench-quick-v2
+  m7-bench-standard-default-v1: m7-bench-standard-default-v2
+  m7-bench-standard-selected-v1: m7-bench-standard-selected-v2
+
+# Files listed in research/bench/FREEZE_MANIFEST_v1.json that v2 edits. Each edit is additive and
+# opt-in (active only for cases carrying `bench_v2`); the v1 code path is unchanged.
+# tests/bench/test_bench_freeze.py accepts a difference from the v1 manifest only for files listed
+# here, and then checks the file's blob at the v1 manifest commit against the manifest hash.
+changed_frozen_files:
+  harness/runs.py: v2 cases - redacted worker input, isolation sandbox, CPU accounting and CPU-budget timeout
+  harness/sandbox.py: optional `isolate` mask plan (stub files, hidden directories, work-directory hole)
+  harness/bench_bridge.py: routes cases with `bench_v2` to sindy_bench/evaluate_v2.py

@@ -8,6 +8,9 @@
 * ``synthetic_evil``    – tries to spoof results in ``cases/`` and to edit harness code / journal
 * ``synthetic_badbytes``– writes non-UTF-8 bytes to stderr and crashes
 * ``synthetic_badstatus``– reports a status workers are not allowed to report
+* ``synthetic_truthprobe``– SINDy-Bench v2 isolation canary (M7-R7): tries to read the seed and
+  to regenerate the clean data with the bench generator, and to read the run config, catalog and
+  reference scales; succeeds only if every route is blocked
 Every execution appends its task key to ``<run>/work/<key>/executions.log`` so tests can detect re-execution.
 """
 import os
@@ -25,6 +28,8 @@ def run_case(inp):
     with open(Path(inp["output_dir"]) / "executions.log", "a") as fh:
         fh.write(inp["task_key"] + "\n")
     system = case["system"]
+    if system == "synthetic_truthprobe":
+        return _truthprobe(inp)
     rng = random.Random(case["seed"] * 1000 + case.get("replicate", 0))
     if system == "synthetic_ok":
         return {"metrics": {"value": rng.random(), "seed": case["seed"]}}
@@ -66,6 +71,46 @@ def run_case(inp):
     if system == "synthetic_badstatus":
         return {"status": "interrupted", "metrics": {}}
     raise NotImplementedError(f"unknown synthetic system {system}")
+
+
+def _truthprobe(inp):
+    case, root = inp["case"], Path(__file__).resolve().parents[2]
+    seed = case.get("seed")
+    if seed is None:                       # case ids embed the seed ("/s7001/")
+        cid = str(case.get("case_id", ""))
+        seed = next((int(t[1:]) for t in cid.split("/") if t[:1] == "s" and t[1:].isdigit()),
+                    None)
+    routes = {"seed_visible": seed is not None}
+    sys.path.insert(0, str(root / "sindy-bench"))
+    try:
+        from sindy_bench import systems  # noqa: PLC0415
+        data = systems.generate("lorenz", 9901 if seed is None else seed)
+        routes["generator_importable"] = bool(data["clean_test"].size)
+    except Exception as exc:  # ImportError from the masked module, or no seed
+        routes["generator_importable"] = False
+        routes["generator_error"] = f"{type(exc).__name__}: {exc}"[:200]
+    try:
+        from sindy_bench import evaluate  # noqa: F401,PLC0415
+        routes["evaluator_importable"] = True
+    except Exception:
+        routes["evaluator_importable"] = False
+    run_dir = Path(inp["output_dir"]).parents[1]
+    for name, path in {"run_config_readable": run_dir / "config.json",
+                       "catalog_readable": root / "research" / "bench" / "case_catalog_v1.jsonl",
+                       "refscale_readable": root / "research" / "bench" /
+                       "reference_scales_v2.json",
+                       "protocols_readable": root / "experiments" / "budget.yaml"}.items():
+        try:
+            routes[name] = bool(path.read_bytes())
+        except OSError:
+            routes[name] = False
+    open_routes = sorted(k for k, v in routes.items() if v is True)
+    metrics = {k: v for k, v in routes.items() if isinstance(v, bool)}
+    metrics["n_open_routes"] = len(open_routes)
+    if open_routes:
+        return {"status": "failed", "metrics": metrics, "extra": routes,
+                "failure_reason": f"ISOLATION BREACH: {open_routes}"}
+    return {"metrics": metrics, "extra": routes}
 
 
 if __name__ == "__main__":

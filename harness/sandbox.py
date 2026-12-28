@@ -53,7 +53,11 @@ def default_readonly() -> list[Path]:
 
 
 def wrap(cmd: list[str], writable: list[Path] | None = None,
-         readonly: list[Path] | None = None) -> list[str]:
+         readonly: list[Path] | None = None, isolate: dict | None = None) -> list[str]:
+    """`isolate` (SINDy-Bench v2 worker isolation, harness/case_v2.isolation): files replaced by
+    a read-only stub, directories hidden by empty read-only tmpfs, and `hole_parent` hidden
+    except the writable `hole` (the case work directory, re-exposed from the shell's working
+    directory, which must be `hole`). Without it the steps are exactly the v1 ones."""
     q = shlex.quote
     steps = []
     # Order matters (F-0005): a non-recursive `mount --bind $HOME $HOME` creates a new mount
@@ -71,8 +75,34 @@ def wrap(cmd: list[str], writable: list[Path] | None = None,
         steps.append(f"mount --bind {q(str(p))} {q(str(p))}")
         # a bind taken from inside a read-only mount inherits MS_RDONLY; clear it on the hole
         steps.append(f"mount -o remount,bind,rw {q(str(p))}")
+    if isolate is not None:
+        steps += _isolation_steps(isolate)
     script = " && ".join(steps + ['exec unshare -U -m -r -- "$@"'])
     return ["unshare", "-r", "-m", "--", "sh", "-c", "set -e; " + script, "sindy-sandbox", *cmd]
+
+
+def _isolation_steps(iso: dict) -> list[str]:
+    q = shlex.quote
+    stub, hole, parent = str(iso["stub"]), Path(iso["hole"]), Path(iso["hole_parent"])
+    if not hole.is_relative_to(parent):
+        raise ValueError(f"isolation hole {hole} is not inside {parent}")
+    steps = []
+    for f in iso["files"]:
+        steps.append(f"mount --bind {q(stub)} {q(str(f))}")
+        steps.append(f"mount -o remount,bind,ro {q(str(f))}")
+    for d in iso["dirs"]:
+        steps.append(f"mount -t tmpfs -o ro,size=4k,mode=000 sindy-masked {q(str(d))}")
+    # Hide `parent` and re-expose the hole: the shell's working directory still refers to the
+    # real hole after the tmpfs covers its path, and `mount -c` binds it without resolving the
+    # (now hidden) path again.
+    hole.mkdir(parents=True, exist_ok=True)
+    steps += [f"cd {q(str(hole))}",
+              f"mount -t tmpfs -o size=64k,mode=755 sindy-masked {q(str(parent))}",
+              f"mkdir -p {q(str(hole))}",
+              f"mount -c --bind . {q(str(hole))}",
+              f"mount -c -o remount,bind,rw {q(str(hole))}",
+              f"mount -o remount,ro sindy-masked {q(str(parent))}"]
+    return steps
 
 
 def scrubbed_env(extra: dict[str, str]) -> dict[str, str]:
