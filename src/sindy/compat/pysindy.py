@@ -751,7 +751,8 @@ class WrappedOptimizer(_Opt):
     Around the last two, normalize_columns and unbias act as in PySINDy's BaseOptimizer
     (support |coef| > 1e-14, unbias = least squares on the support). An object without a
     callable fit or predict raises InvalidParameterError at fit time (upstream validates in
-    MultiOutputRegressor.fit); one without coef_ raises AttributeError."""
+    MultiOutputRegressor.fit); one without coef_ raises AttributeError. A raw regressor (not
+    wrapped) passed to SINDy is fitted once on (Θ, Y) and read through coef_, as upstream."""
 
     def __init__(self, optimizer, normalize_columns=False, unbias=True):
         self._store(locals())
@@ -775,6 +776,8 @@ class WrappedOptimizer(_Opt):
 class WrappedPerTarget:
     """Native optimizer protocol (fit -> Result, params) for WrappedOptimizer around a compat
     optimizer or a generic fit / coef_ regressor; see WrappedOptimizer."""
+
+    joint = False      # raw regressor passed to SINDy: one fit on (Θ, Y), as upstream 2.1.0
 
     def __init__(self, est, normalize_columns, unbias):
         self.est, self.normalize_columns, self.unbias = est, normalize_columns, unbias
@@ -801,7 +804,11 @@ class WrappedPerTarget:
         xs, norms = _o._normalize(theta, self.normalize_columns)
         n, p = xs.shape
         cols, notes, iters = [], [], [0]
-        for i in range(y.shape[1]):
+        if self.joint:
+            e = self._copy()
+            e.fit(xs, y)
+            cols = list(np.reshape(np.asarray(e.coef_, dtype=np.float64), (-1, p)))
+        for i in range(0 if self.joint else y.shape[1]):
             if isinstance(self.est, _Opt):
                 res = self.est._fit_native().fit(xs, y[:, [i]])
                 cols.append(res.coef[:, 0])
@@ -848,6 +855,10 @@ def _native_opt(opt):
         return opt
     if type(opt).__name__ == "Lasso":         # raw sklearn Lasso: upstream fits it as-is, no unbias
         return WrappedOptimizer(opt, unbias=False)
+    if callable(getattr(opt, "fit", None)) and callable(getattr(opt, "predict", None)):
+        w = WrappedOptimizer(opt, unbias=False)  # other raw regressors: one joint fit, as upstream
+        w.native.joint = True
+        return w
     raise _nyi("MOD-11", f"optimizer of type {type(opt).__name__}")
 
 

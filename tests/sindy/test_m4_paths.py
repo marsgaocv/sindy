@@ -142,6 +142,7 @@ def test_controlled_system_recovery_and_names():
 
 
 @cap("CTL-04", "CTL-05", "PR-13")
+@pytest.mark.standard
 def test_control_forecast_interpolation_kinds_and_no_extrapolation():
     t = np.arange(0, 10, 0.002)
     x, u = control_data(t, [1.0, -1.0])

@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.cap("PR-18", "DAT-M1")
+@pytest.mark.slow
 def test_m4_negative_controls_all_detected(tmp_path):
     # writes to tmp_path: running the suite must never rewrite committed evidence (review m-5)
     p = subprocess.run([sys.executable, str(ROOT / "sindy-bench/tools/negative_controls_m4.py"),

@@ -17,6 +17,7 @@ EXPECT = {"coef_scale": "coef_mismatch", "support_drop": "support_mismatch",
 
 @pytest.mark.skipif(not list((ROOT / "results" / "runs").glob(RUN + "*")),
                     reason="reference baseline run not present")
+@pytest.mark.standard
 def test_comparator_detects_injections(tmp_path):
     sys.path.insert(0, str(ROOT / "sindy-bench" / "tools"))
     import comparator_selftest

@@ -159,6 +159,7 @@ def _inflight_at_kill(d):
                for e in ev)
 
 
+@pytest.mark.standard
 def test_hard_kill_then_resume_no_double_counting(h):
     d, _, before = _start_and_kill(h, signal.SIGKILL)
     inflight = _inflight_at_kill(d)
@@ -171,6 +172,7 @@ def test_hard_kill_then_resume_no_double_counting(h):
     assert r2.returncode == 0 and "nothing to resume" in r2.stdout
 
 
+@pytest.mark.standard
 def test_sigint_graceful_interrupt_then_resume(h):
     d, rc, before = _start_and_kill(h, signal.SIGINT, n=2)
     assert rc == 3
@@ -181,6 +183,7 @@ def test_sigint_graceful_interrupt_then_resume(h):
     _check_resumed_run(h, d, before, expect_abandoned=False)
 
 
+@pytest.mark.standard
 def test_concurrent_resumes_are_serialized(h):  # review #1 (critical)
     d, _, before = _start_and_kill(h, signal.SIGKILL)
     inflight = _inflight_at_kill(d)
@@ -193,6 +196,7 @@ def test_concurrent_resumes_are_serialized(h):  # review #1 (critical)
     _check_resumed_run(h, d, before, expect_abandoned=inflight)
 
 
+@pytest.mark.standard
 def test_tampered_result_is_not_reused(h):
     d, _, before = _start_and_kill(h, signal.SIGKILL, n=2)
     victim_key = sorted(before)[0]
@@ -202,6 +206,7 @@ def test_tampered_result_is_not_reused(h):
     assert collections.Counter(executions(d))[victim_key] == 2, "hash mismatch forces re-execution"
 
 
+@pytest.mark.standard
 def test_tampered_config_refused(h):  # review #4
     d, _, _ = _start_and_kill(h, signal.SIGKILL, n=2)
     cfgp = d / "config.json"
@@ -229,6 +234,7 @@ def test_worker_cannot_spoof_results_or_edit_code(h, tmp_path):  # review #2
     assert json.loads((d / "status.json").read_text())["counts"] == {"completed": 1}
 
 
+@pytest.mark.standard
 def test_spoofed_case_file_is_not_counted(h, tmp_path):  # review #2 (defence in depth)
     r, d, _ = _single(h, tmp_path, "synthetic_fail")
     fake = d / "cases" / "deadbeefdeadbeef.json"
@@ -239,6 +245,7 @@ def test_spoofed_case_file_is_not_counted(h, tmp_path):  # review #2 (defence in
     assert "{'failed': 1}" in out
 
 
+@pytest.mark.standard
 def test_non_utf8_stderr_crash_is_recorded(h, tmp_path):  # review #3
     r, d, res = _single(h, tmp_path, "synthetic_badbytes")
     assert r.returncode == 1 and res["status"] == "failed"
@@ -273,6 +280,7 @@ def test_code_identity_ignores_non_code_files(tmp_path, monkeypatch):  # F-0002
     assert config.code_identity()["dirty"] is True
 
 
+@pytest.mark.standard
 def test_quarantine_is_recorded_and_honoured(h):  # M1 review m-5
     r = h("bench", "--protocol", str(P / "m0-selftest-ok-v1.yaml"), "--adapter", "synthetic")
     assert r.returncode == 0, r.stdout + r.stderr
@@ -294,6 +302,7 @@ def test_quarantine_is_recorded_and_honoured(h):  # M1 review m-5
 
 
 @pytest.mark.parametrize("value,expect_rc", [(0.0, 0), (2.0, 1)])
+@pytest.mark.standard
 def test_verdict_checks_preregistered_predicate(h, tmp_path, value, expect_rc):  # M1 review M-4
     f = proto(tmp_path, "m0-selftest-ok-v1.yaml",
               expected={"each_case": [{"metric": "value", "op": ">=", "value": value}]})

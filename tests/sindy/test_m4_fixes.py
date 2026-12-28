@@ -142,6 +142,7 @@ def _diverging_model(lib):
 @pytest.mark.parametrize("make", [lambda: sindy.Polynomial(2) + sindy.Fourier(1),
                                   lambda: sindy.Polynomial(1) * sindy.Polynomial(1),
                                   lambda: sindy.Polynomial(2).on([0, 1])])
+@pytest.mark.standard
 def test_m1_batch_member_isolation_any_library(make):
     m = _diverging_model(make())
     tt = np.linspace(0, 5, 501)

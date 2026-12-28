@@ -281,3 +281,22 @@ def test_wrapped_optimizer_plain_linear_model_and_errors():
         opt.fit(x, y)
     with pytest.raises(AttributeError):
         ps.WrappedOptimizer(NoCoef()).fit(x, y)
+
+
+@cap("OPT-29", "PR-27")
+def test_raw_regressor_in_sindy_is_fitted_jointly():
+    from sindy.compat import pysindy as ps
+
+    class Joint:
+        def fit(self, x, y):
+            assert y.ndim == 2                # one joint fit, as upstream SINDy 2.1.0
+            self.coef_ = np.linalg.lstsq(x, y, rcond=None)[0].T
+            return self
+
+        def predict(self, x):
+            return x @ self.coef_.T
+
+    t = np.arange(0, 2, 0.01)
+    x = np.stack([np.exp(-t), np.exp(-2 * t)], axis=1)
+    m = ps.SINDy(optimizer=Joint(), feature_library=ps.PolynomialLibrary(1)).fit(x, t=0.01)
+    np.testing.assert_allclose(m.coefficients()[:, 1:], [[-1, 0], [0, -2]], atol=1e-3)
