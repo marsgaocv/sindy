@@ -50,6 +50,9 @@ def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
     # are absent from every earlier protocol, whose cases and data are therefore unchanged.
     cache = bool(p.pop("generator_cache", False))
     transform = p.pop("transform", {})
+    # M6c (experiments/m6c-pilot-*): opt-in observed (noisy) forecast-set test trajectories in
+    # query.npz, for forecast origins and contexts. Absent from every earlier protocol.
+    observed_test = bool(p.pop("observed_test", False))
     artifact_dir.mkdir(parents=True, exist_ok=True)
     sysm = systems.REGISTRY[case["system"]]
     if "n_steps_factor" in transform:            # sample size at fixed dt
@@ -98,6 +101,8 @@ def prepare(case: dict[str, Any], artifact_dir: Path) -> dict[str, Any]:
              "t_forecast": data["t"] * (dt_given / dt_true)}
     if "u_test" in data:
         query["u_query"], query["u_forecast"] = data["u_test"][d_idx], data["u_test"][f_idx]
+    if observed_test:
+        query["obs_forecast"] = data["obs_test"][f_idx]
     np.savez(artifact_dir / "query.npz", **query)
     ev = {"dx_test": data["dx_test"][d_idx], "clean_test": data["clean_test"][f_idx],
           "scale": data["scale"], "t": data["t"]}
@@ -146,6 +151,9 @@ def score(prep: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
     if result.get("status") != "completed" or not out_path.exists():
         return out
     o = np.load(out_path, allow_pickle=False)
+    if "m6c_json" in o:                          # M6c pilot adapter (adapters/m6c_pilot.py)
+        out.update(score_m6c(o, ev, truth, spec))
+        return out
     terms = [_canon(tm) for tm in json.loads(str(o["terms_json"]))]
     coef = o["coef"]                                    # (P, D) canonical convention
     D = spec["dim"]
@@ -178,6 +186,124 @@ def score(prep: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
         out.update(metrics.forecast_metrics(o["forecast"], true_future, ev["t"], ev["scale"],
                                             weights=weights))
     return out
+
+
+# ----------------------------------------------------------------------------- M6c pilot
+M6C_CAP = 10.0       # forecast error cap and the charge for a failed forecast (= select.MAX_ERROR)
+M6C_SUPPORT_KEYS = ("exact_recovery", "support_f1", "support_precision", "support_recall",
+                    "n_active", "false_pos", "false_neg", "coef_rel_error")
+
+
+def m6c_delay_truth(system: str, observed, params) -> dict | None:
+    """Known sparse delay recursion of the oscillator observed in one coordinate: a sampled
+    linear system with eigenvalues exp((-a ± iw)dt) obeys the Cayley–Hamilton recursion
+    y[k+1] = 2 e^{-a dt} cos(w dt) y[k] - e^{-2 a dt} y[k-1] (term names of HistoryModel)."""
+    if system != "oscillator" or len(observed) != 1:
+        return None
+    a, w, dt = params["damping"], params["omega"], params["dt"]
+    return {(0, "y0[k]"): 2 * np.exp(-a * dt) * np.cos(w * dt),
+            (0, "y0[k-1]"): -np.exp(-2 * a * dt)}
+
+
+def _m6c_errors(pred, target, scale):
+    """Pointwise normalized error e = sqrt(mean_j ((pred - target)/s_j)^2): (n_fc, n_steps)."""
+    with np.errstate(invalid="ignore", over="ignore"):
+        z = (np.asarray(pred, dtype=np.float64) - target) / scale
+        return np.sqrt(np.mean(z ** 2, axis=-1))
+
+
+def _m6c_forecast(pred, target, scale, idx, horizons, dt, H):
+    """Metrics of forecasts pred (n_fc, len(idx), D) at 1-based steps idx: per horizon h the
+    mean over forecasts of min(e(h), cap) (non-finite charged cap), the score (mean over
+    horizons), VPT (first step with e > VPT_THRESHOLD, in model time; censored at H dt; a
+    non-finite step counts as exceeding), and the failure rate (any non-finite step)."""
+    e = _m6c_errors(pred, target[:, idx - 1], scale)
+    bad = ~np.isfinite(e)
+    ec = np.where(bad, M6C_CAP, np.minimum(e, M6C_CAP))
+    pos = {int(s): i for i, s in enumerate(idx)}
+    nr = {f"nrmse_h{h}": float(ec[:, pos[h]].mean()) for h in horizons if h in pos}
+    over = (ec > metrics.VPT_THRESHOLD)
+    vpt, cens = [], []
+    for r in over:
+        hit = np.nonzero(r)[0]
+        vpt.append(float(idx[hit[0]] * dt) if hit.size else float(H * dt))
+        cens.append(not hit.size)
+    return {**nr, "score": float(np.mean(list(nr.values()))) if nr else float("nan"),
+            "vpt_mean": float(np.mean(vpt)), "vpt_censored_frac": float(np.mean(cens)),
+            "failure_rate": float(bad.any(axis=1).mean())}
+
+
+def _m6c_support(coef, terms, truth, D):
+    est = {}
+    for i, tm in enumerate(terms):
+        for d in range(D):
+            est[(d, tm)] = est.get((d, tm), 0.0) + float(coef[i][d])
+    sm = metrics.support_metrics(est, truth)
+    return {k: sm[k] for k in M6C_SUPPORT_KEYS}
+
+
+def score_m6c(o, ev, truth, spec) -> dict[str, Any]:
+    """Scores every arm and every pool candidate of the M6c adapter against the clean futures
+    and the registry truth (evaluator only; preregistration research/m6/M6C_PROTOCOL.md §5)."""
+    meta = json.loads(str(o["m6c_json"]))
+    obs, pairs, H, hz, dt = meta["observed"], meta["pairs"], meta["H"], meta["horizons"], \
+        meta["dt"]
+    clean = ev["clean_test"]                                     # (n_fc_traj, T, D)
+    scale = np.maximum(np.asarray(ev["scale"])[obs], metrics.SCALE_FLOOR)
+    target = np.stack([clean[b, k + 1:k + 1 + H][:, obs] for b, k in pairs])
+    full = np.arange(1, H + 1)
+    D = len(obs)
+    full_obs = D == spec["dim"]
+    dtruth = None if full_obs else m6c_delay_truth(spec["system"], obs, ev["params"])
+    res: dict[str, Any] = {"family": meta["family"], "arms": {}}
+    for name, a in meta["arms"].items():
+        if name == "pool":
+            continue
+        r: dict[str, Any] = {"error": a.get("error")}
+        if f"pred_{name}" in o and not name.startswith("C"):
+            r.update(_m6c_forecast(o[f"pred_{name}"], target, scale, full, hz, dt, H))
+        if f"coef_{name}" in o:
+            c = o[f"coef_{name}"]
+            if full_obs and "terms" in a:
+                r.update(_m6c_support(c, [tuple(t) for t in a["terms"]], truth, D))
+            elif dtruth is not None and "term_names" in a:
+                r.update(_m6c_support(c, a["term_names"], dtruth, D))
+        for k in ("chosen", "n_fits", "tune_wall_s", "fallback", "lags", "order"):
+            if k in a:
+                r[k] = a[k]
+        res["arms"][name] = r
+    # context forecasts: future of each forecast-set trajectory after the first Tc samples
+    Tc, Hc = meta["Tc"], meta["Hc"]
+    ctgt = np.stack([clean[b, Tc:Tc + Hc][:, obs] for b in range(clean.shape[0])])
+    hzc = [h for h in hz if h <= Hc]
+    for name in ("CX0", "CXT", "CB0", "CB1"):
+        a = meta["arms"].get(name, {})
+        if f"pred_{name}" in o:
+            r = {"error": a.get("error")}
+            r.update(_m6c_forecast(o[f"pred_{name}"], ctgt, scale, np.arange(1, Hc + 1), hzc,
+                                   dt, Hc))
+            lat = a.get("latency") or []
+            r["latency_total_s"] = float(np.mean([v["total"] for v in lat])) if lat else None
+            r["fallback"] = a.get("fallback")
+            res["arms"][name] = r
+        elif name in meta["arms"]:
+            res["arms"][name] = {"error": a.get("error")}
+    pool = meta["arms"].get("pool")
+    if pool and "pool_pred" in o:
+        idx = np.asarray(o["pool_idx"], dtype=int)
+        cand = []
+        for i in range(pool["n"]):
+            r = _m6c_forecast(o["pool_pred"][i], target, scale, idx, hz, dt, H)
+            if pool["coef"][i] is not None:
+                r.update(_m6c_support(pool["coef"][i], [tuple(t) for t in pool["terms"][i]],
+                                      truth, D))
+            cand.append(r)
+        res["pool"] = {"n": pool["n"], "candidates": cand, "picks": pool["picks"],
+                       "chosen": pool["chosen"], "same_pool": pool["same_pool"],
+                       "same_table": pool["same_table"],
+                       "identity_refit_equals_tuned": pool["identity_refit_equals_tuned"]}
+    res["timings"] = meta["timings"]
+    return {"m6c": res}
 
 
 Q08_SUPPORT_KEYS = ("exact_recovery", "support_f1", "support_precision", "support_recall",
