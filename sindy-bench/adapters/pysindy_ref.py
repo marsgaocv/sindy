@@ -356,6 +356,12 @@ def run_variant_ref(inp):
     t = fit["t"]
     xs = [x.astype(np.float64) for x in fit["x_train"]]
     us = [u.astype(np.float64) for u in fit["u_train"]] if "u_train" in fit.files else None
+    if m.get("fit_data", "train") != "train":                   # M7 option, absent by default
+        if m["fit_data"] != "train+valid":
+            raise ValueError(f"fit_data {m['fit_data']!r} is only defined as 'train+valid'")
+        xs = xs + [x.astype(np.float64) for x in fit["x_valid"]]
+        if us is not None:
+            us = us + [u.astype(np.float64) for u in fit["u_valid"]]
     d, n_u = xs[0].shape[1], (us[0].shape[1] if us is not None else 0)
     names = [f"x{i}" for i in range(d + n_u)]
     z = np.hstack([xs[0], us[0]]) if us is not None else xs[0]

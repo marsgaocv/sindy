@@ -159,13 +159,14 @@ def _assemble(pid, desc, adapter, selection, systems_, tasks, seeds, presets, pa
              "seeds": seeds, "max_concurrent_jobs": max_jobs, "params": params,
              "case_params": case_params, "presets": presets,
              "grid": {"preset": list(presets), "system.noise": noises}, "exclude": ex}
-    got = {(c["system"], c["task"], c["grid"]["preset"], float(c["grid"]["system.noise"]))
-           for c in runs.expand_cases(proto) if c["seed"] == seeds[0]}
+    one = lambda pr: {(c["system"], c["task"], c["grid"]["preset"],  # noqa: E731
+                       float(c["grid"]["system.noise"]))
+                      for c in runs.expand_cases({**pr, "seeds": seeds[:1]})}
+    got = one(proto)
     extra = sorted(got - set(wanted))
     proto["exclude"] += [{"system": s, "task": t, "preset": p, "system.noise": n}
                          for s, t, p, n in extra]
-    got = {(c["system"], c["task"], c["grid"]["preset"], float(c["grid"]["system.noise"]))
-           for c in runs.expand_cases(proto) if c["seed"] == seeds[0]}
+    got = one(proto)
     if got != set(wanted):
         raise RuntimeError(f"{pid}: expansion differs from the declared cases: "
                            f"missing {sorted(set(wanted) - got)[:5]}")
@@ -201,6 +202,10 @@ def main_protocol(spec, setting, pid, seeds, cells, suite, desc):
             cp = {"system": dict(spec["ode_overrides"])}
             if st.get("ode_method"):
                 cp["method"] = copy.deepcopy(st["ode_method"])
+            if panel.LIBRARIES[s]["correct"]["type"] == "parameterized":
+                # reference adapter dispatch to its parameterized-library path (M5c,
+                # run_variant_ref); ignored by the candidate adapter. Same in every setting.
+                cp.setdefault("method", {})["variant"] = True
             case_params[s] = cp
     sel = "validation" if setting == "selected" else "default"
     return _assemble(pid, desc, st["adapter"], sel, syss, tasks, seeds, presets, params,
@@ -320,7 +325,7 @@ def applicable_metrics(spec, system, task, truth_ok):
     m["primary"] = m["discovery"] if task == "discovery" else m["forecast"]
     if system in spec["chaotic"] and task == "forecasting":
         m["note"] = ("chaotic: valid prediction time and short horizons are primary; invariant "
-                     "statistics are deferred (protocol §6.3)")
+                     "statistics are deferred (protocol §6.2)")
     return m
 
 

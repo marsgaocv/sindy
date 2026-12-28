@@ -74,6 +74,7 @@ def test_panel_transforms_change_training_data_only(tmp_path):
     assert coarse["spec"]["method"]["library"] == panel.library("oscillator", "correct")
 
 
+@pytest.mark.standard
 def test_pde_space_stride(tmp_path):
     case = {"system": "kdv", "task": "discovery", "seed": 9401,
             "params": {"panel": {"library": "missing", "space_stride": 2},
@@ -152,6 +153,7 @@ def test_select_kwargs_registered_search_space():
         CAND.select_kwargs({"lags": [1]}, m, "discovery")
 
 
+@pytest.mark.standard
 def test_selected_setting_saves_pool_for_the_oracle(tmp_path):
     prep = _prep(tmp_path, task="discovery", panel_={"library": "correct"},
                  method={"select": {"n_bootstrap": 0}})
@@ -165,6 +167,7 @@ def test_selected_setting_saves_pool_for_the_oracle(tmp_path):
         orc["chosen_pool_support_f1"]
 
 
+@pytest.mark.standard
 def test_selected_setting_refuses_maps_and_pdes(tmp_path):
     prep = _prep(tmp_path / "m", system="henon", panel_={"library": "correct"},
                  method={"select": {}}, sysp={"n_test": 2})
