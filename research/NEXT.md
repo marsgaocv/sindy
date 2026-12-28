@@ -11,12 +11,9 @@ compat PDE, M5c variants, negative controls, compat M5c all merged; replay 20261
 classified failures, 295 excl, 0 pending); paired regressions; FEATURE_MATRIX M5 note; standard + full suites
 695 passed/1 skipped; snapshot results/trajectory/m5.jsonl (f2023e9e).
 
-**M5 verified** (D-0025), tag `checkpoint/m5-verified` (local only; NOT pushed). Reviews: reviews/M5.md,
-M5-rereview.md, M5-rereview-2.md; response M5-response.md. Final report delivered; waiting for the user.
-Do NOT start M6 and do NOT push M5 without explicit authorization.
+M5 verified and pushed (main + tag checkpoint/m5-verified = 477beadc; research/push/M5_PUSH_AUDIT.md).
+**M6 active** on branch `work/m6` (D-0026; plan docs/plans/M6.md). Stop before M7; do NOT push M6.
 
-M6 candidates recorded: compat WrappedOptimizer(native optimizer / plain linear model) (5 replay failures);
-composite field libraries (PDE/weak inside GeneralizedLibrary); LIB-17 on fields; parameterized-library
-column checks (review n-2); weak quadrature for p > 24 (R2-1); byte-bounded weight cache (R2-2);
-unit-independent constraint-violation test (R2-3); optional Q-08b v2 with per-column λ anchoring.
-On resume: `./h ci`.
+Next: launch streams A (forecasting), B (selection), D (engineering) in worktrees; then lead integration,
+tutorials, M6c protocol (preregister before runs), runs, review + re-review, tag, report, STOP.
+On resume: `./h ci`; `git branch | grep worktree`; re-brief from docs/plans/M6.md.
