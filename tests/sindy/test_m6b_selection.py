@@ -253,7 +253,7 @@ def test_leak_vi_ground_truth_is_never_an_input():
 
 
 # ------------------------------------------------------------------ functional
-@cap("PR-15")
+@cap("PR-15", "ENS-04")
 def test_discovery_recovers_small_terms_the_default_misses():
     x = traj(weak, (1.0, 0.5))
     true = np.zeros((10, 2), dtype=bool)
@@ -385,7 +385,7 @@ def test_one_standard_error_rule():
         sel.select(_table([1.0], [1], [0.1]), "derivative", rule="1se")
 
 
-@cap("PR-15")
+@cap("PR-15", "ENS-04")
 def test_criteria_compare_on_one_pool():
     m = tune(noisy(VDP, 0.02), n_valid_blocks=3)
     r = m.selection
