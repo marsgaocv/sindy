@@ -1,0 +1,7678 @@
+{
+ "schema": "run_config/v1",
+ "run_id": "R20261228-030818-m7-baseline-history-v1-m6c_pilot-874a",
+ "created": "2026-12-28T03:08:18.439-08:00",
+ "host": "rackjesh",
+ "protocol_path": "experiments/m7-baseline-history-v1.yaml",
+ "protocol": {
+  "protocol_id": "m7-baseline-history-v1",
+  "description": "SINDy-Bench development baseline (panel v1), partial observation and context length: new-package default arms (H0, CX0) and validation-selected arms (HT, CXT) with persistence and LinearAR controls (adapter m6c_pilot, observed-only test data). No PySINDy counterpart (no delay/history or context-forecast path). Generated from research/bench/panel_spec_v1.yaml; docs/bench/SINDY_BENCH_PROTOCOL.md.",
+  "purpose": "development",
+  "stage": "M7",
+  "dtype": "float64",
+  "hardware": "cpu",
+  "threads": 1,
+  "allow_paid_jobs": false,
+  "sandbox": true,
+  "frozen": true,
+  "scoring_version": "score-v1",
+  "suite": "full",
+  "splits": "by_trajectory (train / valid / test from disjoint IC seeds; ODE test = 2 derivative-query + 2 forecast-set trajectories, forecasts from the clean initial state of each forecast-set trajectory; PDE: one clean test field per training member for derivative-level scoring); panel resolution transforms change the training and validation data only",
+  "selection": "validation",
+  "timeout_s": 3600,
+  "statistical_unit": "dataset seed within (system, condition, noise), paired across settings; per-system estimates first, then equal-weight family aggregates",
+  "failure_handling": "record every case; failed / timeout / unsupported are final scientific outcomes (never retried); failure rates over all eligible cases are primary, completed-case errors separate; failed forecasts are charged (bench-v1 cap 10, VPT 0) and never dropped (docs/bench/SINDY_BENCH_PROTOCOL.md \u00a77)",
+  "allowed_adapters": [
+   "m6c_pilot"
+  ],
+  "systems": [
+   "oscillator",
+   "van_der_pol",
+   "lorenz",
+   "rossler"
+  ],
+  "tasks": [
+   "forecasting"
+  ],
+  "seeds": [
+   7001,
+   7002,
+   7003,
+   7004,
+   7005
+  ],
+  "max_concurrent_jobs": 8,
+  "params": {
+   "observed_test": true,
+   "system": {
+    "n_test": 4
+   },
+   "method": {
+    "m6c": {
+     "integrator": {
+      "method": "LSODA",
+      "rtol": 1e-08,
+      "atol": 1e-08
+     },
+     "pool_grid": 50,
+     "context_fraction": 0.6,
+     "horizon_steps": 500,
+     "horizons": [
+      1,
+      10,
+      100,
+      500
+     ]
+    }
+   }
+  },
+  "case_params": {
+   "lorenz": {
+    "method": {
+     "m6c": {
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ]
+     }
+    }
+   },
+   "rossler": {
+    "method": {
+     "m6c": {
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ]
+     }
+    }
+   }
+  },
+  "presets": {
+   "hist-x0": {
+    "method": {
+     "m6c": {
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "ctx-f0.3": {
+    "method": {
+     "m6c": {
+      "family": "state",
+      "observed": "all",
+      "context_fraction": 0.3
+     }
+    }
+   },
+   "ctx-f0.6": {
+    "method": {
+     "m6c": {
+      "family": "state",
+      "observed": "all",
+      "context_fraction": 0.6
+     }
+    }
+   }
+  },
+  "grid": {
+   "preset": [
+    "hist-x0",
+    "ctx-f0.3",
+    "ctx-f0.6"
+   ],
+   "system.noise": [
+    0.0,
+    0.01,
+    0.05,
+    0.1
+   ]
+  },
+  "exclude": [
+   {
+    "system": "van_der_pol",
+    "preset": "hist-x0"
+   },
+   {
+    "system": "rossler",
+    "preset": "ctx-f0.3"
+   },
+   {
+    "system": "rossler",
+    "preset": "ctx-f0.6"
+   }
+  ]
+ },
+ "protocol_sha256": "366ae18ff14d0adf6801a60d532154769e095c7ffc0f9fb700873a3ec0f48c26",
+ "adapter": "m6c_pilot",
+ "adapter_spec": {
+  "env": "sindy-dev",
+  "script": "sindy-bench/adapters/m6c_pilot.py",
+  "bench": true,
+  "description": "M6c pilot (discovery- vs forecasting-selected models on equal pools; state, history, direct, context forecasting; persistence and LinearAR baselines)"
+ },
+ "env": {
+  "env": "sindy-dev",
+  "python": "3.11.13",
+  "freeze_sha256": "26747457afa514f9"
+ },
+ "code": {
+  "commit": "0de3901c420c649eff051968ea5f8b0531345eeb",
+  "dirty": false,
+  "dirty_hash": null,
+  "branch": "work/m7"
+ },
+ "budget_id": "local-2026-12-v1",
+ "note": "M7 development baseline (history), frozen protocol",
+ "cases": [
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7001/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "193270563045ef79"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7001/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "15c9afa32b869e84"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7001/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "4dffd049094d9151"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7001/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "73f05978067bc15c"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7001/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "9e71e205d2bbc509"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7001/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "7d4601bf26005856"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7001/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "8c94b5d311520e5d"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7001/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "116634138fe432ec"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7001/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "0dd4da44242739f8"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7001/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "4fe00c00da683984"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7001/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "f0e64e31583b28ab"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7001/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "9da5c112b02a194a"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7002/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "02aad361a371f30e"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7002/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "176c2c4f5d46cf11"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7002/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "1034efdb6326e47e"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7002/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "88408f89831bb01c"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7002/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "7c99db8816e7dc84"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7002/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "76ea1cda257e8eb4"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7002/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "69110097d33ce409"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7002/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "224728cf67053331"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7002/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "78b1dc6720f1e4af"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7002/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "a4c6dd76af7b2b24"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7002/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "207f199d058791a7"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7002/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "ff7d132434098253"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7003/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "d8024c23e1568b69"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7003/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "6ac3d05789208255"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7003/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "3e5577d910ba02fa"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7003/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "7a3a18d2b6573a1e"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7003/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "307fb1c4291eef54"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7003/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "9b46f337eb40f0c2"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7003/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "befe9b836899444b"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7003/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "aeb5cefc61bb5694"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7003/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "b8e584e53c0dc938"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7003/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "b86480885e719610"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7003/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "c14e51abaa7c2578"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7003/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "039f9a2a6007369d"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7004/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "116803e3f7015568"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7004/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "06739a4ad84cd72c"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7004/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "3c05fb287dfa5dd1"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7004/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "827aec84347b1059"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7004/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "4d35930d2d6646d7"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7004/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "3f1b5a96ade3135f"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7004/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "284208b942adbb87"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7004/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "6d3a35235a5cf37c"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7004/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "059ec73e3241e477"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7004/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "425d3919140886a1"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7004/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "2c68df48a9933e51"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7004/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "f0d8813b22ad6cba"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7005/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "19b1a9d0d8b1d259"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7005/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "7652af67c4fa6882"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7005/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "449358d5279e98cb"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7005/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "57bf655427ec4f14"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7005/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "131aad03afa1565b"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7005/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "fa45a07780f5ad93"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7005/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "5ca29cfac49cd208"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7005/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "d2414efee1704521"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7005/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "d7d6eeccad5e3373"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7005/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "edfd1254291da493"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7005/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "82d7cf66b855c8a3"
+  },
+  {
+   "system": "oscillator",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "oscillator/forecasting/s7005/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "25ed735aa1d0f18b"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7001/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "35d1c0d51fc9b904"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7001/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "4671faf7f405c3c1"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7001/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "ce35abb07e439858"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7001/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "36cae0368821ab57"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7001/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "12290b727afcc4ef"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7001/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "e7edbfe632545b3e"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7001/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "3c891d362f98789e"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7001/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "8d9c4e148e52e9d5"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7002/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "cf6a089ad21a7746"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7002/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "d6c50c103290d2c6"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7002/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "1a0e226498373273"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7002/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "862907d748bb3c8c"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7002/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "4ff7fadddc422196"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7002/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "4dd5c72ecdae2ce9"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7002/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "5ebf59ee977f270f"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7002/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "b7ce9a645cfec086"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7003/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "4f3befe4a45ca8f1"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7003/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "75821763cfef9037"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7003/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "1c0057a89424ab0e"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7003/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "682eb4f294d3b4c6"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7003/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "39ad8539f4eefc22"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7003/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "4e9f05b051cb3d8e"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7003/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "c7876a4980f9e5c0"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7003/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "8c9cd13b64a36135"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7004/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "51947ce66449bf34"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7004/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "903adeca42dd7ca2"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7004/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "cbf74ab129db76d6"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7004/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "d6765aa1016e6766"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7004/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "9f8f6d03a4095bd4"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7004/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "2d437178e97d89f6"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7004/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "4eba5871dfc8de37"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7004/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "8c3e4fc83df9bc83"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7005/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "585b49bfbdf25459"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7005/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "3472f0e5e4e24775"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7005/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "6ddf384ac6d200d6"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7005/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "c3054b37d0b9c164"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7005/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "de48ca16f669243f"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7005/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "5300cfa00bfb3b34"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7005/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "0bc5fe3db719366d"
+  },
+  {
+   "system": "van_der_pol",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "van_der_pol/forecasting/s7005/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "6860b9bd5182a9b7"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7001/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "871e4b25b2f16e63"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7001/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "bd4a1e80c97f3501"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7001/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "6c03bf1cb3f3b714"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7001/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "39a53b251faaea24"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7001/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "cf0ee6a125f40684"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7001/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "052be2897846582b"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7001/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "413fef943f78d40c"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7001/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "d25f37dd2355d261"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7001/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "b70e2544a963cded"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7001/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "ec2abb81053fbef8"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7001/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "67a13974ed08227b"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7001/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "f6752e8998df4cb6"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7002/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "523ee4cf84f06c97"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7002/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "6564490b64234154"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7002/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "4b685ffff7bc2649"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7002/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "b0064285c8db73c4"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7002/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "572a239da7f86e5c"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7002/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "2a8f5a8fd2f6a8bc"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7002/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "d1e52764df94379a"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7002/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "2f1ad2d7af132e8a"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7002/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "b4e6532bda927a46"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7002/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "7610470907bad5cf"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7002/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "8aa0d0172a3e072e"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7002/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "917ed28e7bcc4480"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7003/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "61827b304fa19339"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7003/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "81b8341c3c6a3499"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7003/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "127efb0554126757"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7003/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "2aa6e6d9435bf508"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7003/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "7f7016bfe713fb20"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7003/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "a1cecf55d30b4fed"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7003/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "f6f84ee6e2ecce0c"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7003/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "a83e3752118cafd1"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7003/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "fe3a380a2f8f6f04"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7003/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "34f87aceadbeed2b"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7003/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "329db229468b7ff8"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7003/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "2f62288a3f35a46e"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7004/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "0cf3410da2219a6e"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7004/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "c56f5ef76ee3d2fb"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7004/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "f8c928e6e4eaea86"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7004/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "191d02e19f9110f2"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7004/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "be86cf9704ed3608"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7004/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "59ace78f8d3b3714"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7004/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "ceb97032e2d14034"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7004/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "1e602aad75bbdb72"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7004/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "70d422a531117d01"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7004/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "3c18e5edcd9224a0"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7004/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "ff7dea2d9ec46ed5"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7004/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "f73abaef37de8a70"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7005/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "5e96b087d0c276ac"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7005/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "828e9271a84d152b"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7005/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "755035837fcf88e0"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7005/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "303a405fe622865e"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7005/r0/preset=ctx-f0.3/system.noise=0.0",
+   "task_key": "b424a116a334d7aa"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7005/r0/preset=ctx-f0.3/system.noise=0.01",
+   "task_key": "2cf1baaeca2bb649"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7005/r0/preset=ctx-f0.3/system.noise=0.05",
+   "task_key": "d385b3fb4428a404"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.3",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.3,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7005/r0/preset=ctx-f0.3/system.noise=0.1",
+   "task_key": "116fe7a6131095fc"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7005/r0/preset=ctx-f0.6/system.noise=0.0",
+   "task_key": "853492381bf6b7b7"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7005/r0/preset=ctx-f0.6/system.noise=0.01",
+   "task_key": "3921ba1c27276e1f"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7005/r0/preset=ctx-f0.6/system.noise=0.05",
+   "task_key": "b2b72542ee605af5"
+  },
+  {
+   "system": "lorenz",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "ctx-f0.6",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 2500,
+      "horizons": [
+       1,
+       50,
+       500,
+       2500
+      ],
+      "family": "state",
+      "observed": "all"
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "lorenz/forecasting/s7005/r0/preset=ctx-f0.6/system.noise=0.1",
+   "task_key": "26b460ba804acc75"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7001/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "ffb20036f315d66c"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7001/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "0e2271c65b83f249"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7001/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "5608b9071a407d71"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7001,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7001/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "bd6ab514a7e2b128"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7002/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "7bb95926aa5c385f"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7002/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "28452a2558c3d21a"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7002/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "9fac35e8037fc242"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7002,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7002/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "9fc88c75548c30e2"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7003/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "d3d141023ddb751c"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7003/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "b0a91eb7a474105f"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7003/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "5c9b8d1c5cfc6965"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7003,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7003/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "ce328a1cd6a3797f"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7004/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "287d5cf0f63573b0"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7004/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "2c7dc18e0f316dd9"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7004/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "84ca9502f65da97c"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7004,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7004/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "23e99f47a11f4bd8"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.0
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.0
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7005/r0/preset=hist-x0/system.noise=0.0",
+   "task_key": "14594587ed4bf65b"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.01
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.01
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7005/r0/preset=hist-x0/system.noise=0.01",
+   "task_key": "50486b707bcf45c5"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.05
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.05
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7005/r0/preset=hist-x0/system.noise=0.05",
+   "task_key": "969e4fe5d1a57af8"
+  },
+  {
+   "system": "rossler",
+   "task": "forecasting",
+   "mode": null,
+   "seed": 7005,
+   "replicate": 0,
+   "grid": {
+    "preset": "hist-x0",
+    "system.noise": 0.1
+   },
+   "params": {
+    "observed_test": true,
+    "system": {
+     "n_test": 4,
+     "noise": 0.1
+    },
+    "method": {
+     "m6c": {
+      "integrator": {
+       "method": "LSODA",
+       "rtol": 1e-08,
+       "atol": 1e-08
+      },
+      "pool_grid": 50,
+      "context_fraction": 0.6,
+      "horizon_steps": 500,
+      "horizons": [
+       1,
+       10,
+       100,
+       500
+      ],
+      "family": "history",
+      "observed": [
+       0
+      ]
+     }
+    }
+   },
+   "dtype": "float64",
+   "case_id": "rossler/forecasting/s7005/r0/preset=hist-x0/system.noise=0.1",
+   "task_key": "355043e68a8ae2b1"
+  }
+ ]
+}
