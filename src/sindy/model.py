@@ -217,8 +217,10 @@ class _Model:
         return xs, multi, us, names, cnames
 
     def _fit_rows(self, thetas, targets, weights, *, n_state, mode, weights_mode, names,
-                  control_names, time, time_unit, n_dropped, supplied, smoothed, irregular):
-        """Optimizer call(s) on the per-trajectory rows; store the fitted state."""
+                  control_names, time, time_unit, n_dropped, supplied, smoothed, irregular,
+                  terms=None, term_names=None):
+        """Optimizer call(s) on the per-trajectory rows; store the fitted state. `terms` and
+        `term_names` override the library's (PDE libraries need the grid; sindy.pde)."""
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
         if weights_mode not in WEIGHTS:
@@ -261,7 +263,9 @@ class _Model:
         for r in res:
             _opt.warn_if_not_converged(opt_name, r.status, stacklevel=4)
         coef = np.array(coef, dtype=np.float64)
-        terms = self.library.terms(n_state + len(control_names))
+        if terms is None:
+            terms = self.library.terms(n_state + len(control_names))
+            term_names = self.library.names(self._display_inputs(names, control_names))
         if coef.shape[-2:] != (len(terms), n_state):
             raise RuntimeError("optimizer returned coefficients of the wrong shape")
         status = FitStatus(res[0].status, sum(th.shape[0] for th in thetas), n_dropped, b,
@@ -269,14 +273,21 @@ class _Model:
                            group, tuple(irregular))
         self._fit = {"coef": coef, "support": np.array(support, dtype=bool),
                      "feature_names": names, "control_names": control_names, "terms": terms,
-                     "term_names": self.library.names(self._display_inputs(names, control_names)),
+                     "term_names": list(term_names),
                      "dt": time, "time_unit": time_unit, "status": status, "n_state": n_state,
-                     "n_control": len(control_names), "mode": mode}
+                     "n_control": len(control_names), "mode": mode, "grid": None}
         self._rhs_cache = {}
         return self
 
     def _display_inputs(self, names, control_names):
         return list(names) + list(control_names)
+
+    def _refuse_field(self, what):
+        if self._fit is not None and self._fit.get("grid") is not None:
+            raise NotImplementedError(
+                f"{what} is not supported for PDE models (method-of-lines integration of a "
+                "fitted PDE is not implemented; FEATURE_MATRIX PDE-07 note, docs/pde.md). Use "
+                "predict_derivative(field) for field-derivative predictions.")
 
     # ------------------------------------------------------------------ fitted attributes
     def _get(self, key):
@@ -284,6 +295,22 @@ class _Model:
             raise NotFittedError(f"this {type(self).__name__} model is not fitted yet; "
                                  "call fit() first")
         return self._fit[key]
+
+    def _grid(self):
+        self._get("coef")
+        return self._fit.get("grid")
+
+    @property
+    def grid(self):
+        """The spatial Grid of a model fitted on PDE fields, else None."""
+        return self._grid()
+
+    @property
+    def field_info(self):
+        """PDE fits: the form ("strong" | "weak" | "pointwise"), rows per trajectory and, for
+        the weak form, the windows, test function and quadrature per trajectory. Else None."""
+        self._get("coef")
+        return self._fit.get("field")
 
     @property
     def coefficients(self) -> np.ndarray:
@@ -447,6 +474,7 @@ class _Model:
     def rhs(self, trajectory=None, u=None):
         """Right-hand side f(t, x) evaluating only active terms (PR-14). Models with controls
         need u: a callable u(t) (shape checked on every call; see sindy.controls)."""
+        self._refuse_field("rhs")
         n_u = self._get("n_control")
         if n_u and u is None:
             raise ValueError(f"the model was fitted with {n_u} control input(s); pass u=")
@@ -599,7 +627,7 @@ class SINDy(_Model):
 
     def fit(self, x, dt=None, t=None, x_dot=None, feature_names=None, time_unit=None, *,
             u=None, control_names=None, mode: str = "shared", weights: str = "samples",
-            sample_weight=None) -> "SINDy":
+            sample_weight=None, grid=None) -> "SINDy":
         """Fit on one trajectory (T, D), a list of trajectories, or a (B, T, D) array.
 
         Sampling: exactly one of dt (scalar, or one per trajectory) or t (sample times: one
@@ -608,7 +636,16 @@ class SINDy(_Model):
         (one array per trajectory). u: controls (T, n_u) per trajectory, sampled with the
         states; the library acts on [x, u]. mode: "shared" | "independent" | "shared_support"
         (module docstring). weights="trajectories" (mode="shared") gives every trajectory the
-        same total weight; sample_weight: per-sample weights (one array per trajectory)."""
+        same total weight; sample_weight: per-sample weights (one array per trajectory).
+        grid: a sindy.Grid declares x as PDE field data (T, *space, D), a (B, T, *space, D)
+        batch or a list of fields; see sindy.pde (strong, weak and pointwise libraries)."""
+        if grid is not None:
+            from . import pde as _pde
+            return _pde.fit_fields(self, x, dt=dt, t=t, x_dot=x_dot, grid=grid,
+                                   feature_names=feature_names, time_unit=time_unit, mode=mode,
+                                   weights=weights, sample_weight=sample_weight, u=u,
+                                   control_names=control_names)
+        _refuse_pde_library(self.library)
         xs, multi, us, names, cnames = self._common(x, u, feature_names, control_names)
         times = _times(xs, dt, t, multi)
         sws = _weights(_per_trajectory(sample_weight, len(xs), multi, "sample_weight"), xs, multi)
@@ -644,9 +681,18 @@ class SINDy(_Model):
                 raise ValueError(f"x_dot shape {v.shape} does not match x shape {xi.shape}")
         return xs, xds
 
-    def predict_derivative(self, x, u=None, trajectory=None):
+    def predict_derivative(self, x, u=None, trajectory=None, grid=None):
         """dx/dt predicted at the given states (T, D) (and controls), or a list of them (for
-        per-trajectory models, trajectory i uses coefficients i unless trajectory= is given)."""
+        per-trajectory models, trajectory i uses coefficients i unless trajectory= is given).
+        Models fitted on fields (grid=) return grid-shaped (T, *space, D) predictions; `grid`
+        defaults to the fitted grid."""
+        if self._grid() is not None:
+            if u is not None:
+                raise ValueError("PDE models have no controls; u must be None")
+            from . import pde as _pde
+            return _pde.predict_fields(self, x, grid, trajectory)
+        if grid is not None:
+            raise ValueError("grid= applies to models fitted on PDE fields (fit(..., grid=))")
         return self._predict(x, u, trajectory)
 
     def forecast(self, x0, steps: int | None = None, t=None, method: str = "LSODA",
@@ -664,6 +710,7 @@ class SINDy(_Model):
         extrapolated. method="rk4" on a common grid integrates all members in one vectorized
         loop; adaptive methods integrate each member separately (per-member status).
         By default only future states are returned (PR-08)."""
+        self._refuse_field("forecast")
         x0m, coefs, single = self._members(x0, trajectory)
         m = x0m.shape[0]
         if (steps is None) == (t is None):
@@ -762,10 +809,17 @@ class SINDy(_Model):
                                             n_valid=n_valid, nfev=nfev))
 
     # ------------------------------------------------------------------ scoring
-    def score(self, x, dt=None, t=None, x_dot=None, *, u=None, trajectory=None) -> float:
+    def score(self, x, dt=None, t=None, x_dot=None, *, u=None, trajectory=None,
+              grid=None) -> float:
         """Derivative-level R² (uniform average over outputs), pooled over trajectories. The
         prediction is evaluated on the same state used to form the target (the smoothed state
-        when the differentiator smooths; PySINDy predicts on the raw state, upstream CA-5.15)."""
+        when the differentiator smooths; PySINDy predicts on the raw state, upstream CA-5.15).
+        Field models: pooled over trajectories and grid points (sindy.pde.score_fields)."""
+        if self._grid() is not None:
+            if u is not None:
+                raise ValueError("PDE models have no controls; u must be None")
+            from . import pde as _pde
+            return _pde.score_fields(self, x, dt, t, x_dot, grid, trajectory)
         xs, multi = _trajectories(x, "x")
         times = _times(xs, dt, t, multi) if x_dot is None else [None] * len(xs)
         used, xds = self._derivatives(xs, times, x_dot, multi)
@@ -826,6 +880,7 @@ class DiscreteSINDy(_Model):
             sample_weight=None) -> "DiscreteSINDy":
         """Fit on one trajectory (T, D), a list, or a (B, T, D) array; see SINDy.fit for
         u, mode, weights and sample_weight (weights of the rows that are used as sources)."""
+        _refuse_pde_library(self.library)
         xs, multi, us, names, cnames = self._common(x, u, feature_names, control_names)
         nexts = _per_trajectory(x_next, len(xs), multi, "x_next")
         sws = _weights(_per_trajectory(sample_weight, len(xs), multi, "sample_weight"), xs, multi)
@@ -933,6 +988,12 @@ class DiscreteSINDy(_Model):
 
     def params(self) -> dict:
         return {"library": self.library.params(), "optimizer": self.optimizer.params()}
+
+
+def _refuse_pde_library(lib):
+    if hasattr(lib, "transform_field") or hasattr(lib, "weak_rows"):
+        raise ValueError(f"{type(lib).__name__} needs PDE field data: pass the spatial grid, "
+                         "fit(u, dt=..., grid=sindy.Grid(...)) with u of shape (T, *space, D)")
 
 
 def _drop_first(out: BatchForecast) -> BatchForecast:

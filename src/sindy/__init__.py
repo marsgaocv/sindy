@@ -11,8 +11,11 @@ from .differentiation import (FiniteDifference, SavitzkyGolay, SmoothedFiniteDif
 from .io import load, save
 from .libraries import Custom, Fourier, FunctionLibrary, Polynomial, Subset, Tensor
 from .model import DiscreteSINDy, FitStatus, NotFittedError, SINDy, fit, r2_score, rmse
+from .pde import Grid, PDELibrary, to_canonical
 from .optimizers import SR3, STLSQ, ConvergenceWarning, Lasso, SolverStatus
 from .simulate import BatchForecast, Forecast, RolloutStatus, simulate
+from .weak import WeakPDELibrary
+from . import pde, weak  # public modules: spatial derivatives, test functions
 
 __version__ = "0.2.0.dev0"
 
@@ -22,6 +25,7 @@ __all__ = [
     "STLSQ", "SR3", "Lasso",
     "FiniteDifference", "SmoothedFiniteDifference", "SavitzkyGolay", "finite_difference",
     "interpolate_control",
+    "Grid", "PDELibrary", "WeakPDELibrary", "to_canonical", "pde", "weak",
     "Forecast", "BatchForecast", "FitStatus", "SolverStatus", "RolloutStatus", "NotFittedError",
     "ConvergenceWarning", "r2_score", "rmse", "__version__",
 ]
