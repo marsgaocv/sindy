@@ -65,7 +65,7 @@ def test_m6r3_fit_tune_with_lags_points_to_the_delay_model_paths():
     x = np.cumsum(np.random.default_rng(0).standard_normal((400, 2)), axis=0)
     with pytest.raises(ValueError, match="delay models") as e:
         sindy.fit(x, dt=DT, tune=True, lags=(1, 2))
-    assert "kind='history', tune=True" in str(e.value) and "tune_context" in str(e.value)
+    assert 'lags="auto"' in str(e.value) and "tune_context" in str(e.value)  # M8b: v2 pointer
     assert "integration" not in str(e.value)
 
 

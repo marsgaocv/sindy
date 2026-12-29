@@ -4,11 +4,25 @@ This page covers equality-constrained SR3, weighted SR3, selective STLSQ thresho
 ensembles and the parameterized library. All of them use NumPy/SciPy only and float64 only.
 Coefficients are `Ξ` with shape `(n_features, n_targets)`, as everywhere else in `sindy`.
 
+The examples on this page share this setup (Lorenz, two trajectories):
+
+```python
+import numpy as np
+from scipy.integrate import solve_ivp
+import sindy
+
+def lorenz(_, v):
+    return [10 * (v[1] - v[0]), v[0] * (28 - v[2]) - v[1], v[0] * v[1] - 8 / 3 * v[2]]
+
+dt = 0.002
+t = np.arange(0, 10, dt)
+x1 = solve_ivp(lorenz, (0, t[-1]), [-8.0, 8.0, 27.0], t_eval=t, rtol=1e-12, atol=1e-12).y.T
+x2 = solve_ivp(lorenz, (0, t[-1]), [5.0, -5.0, 20.0], t_eval=t, rtol=1e-12, atol=1e-12).y.T
+```
+
 ## Equality-constrained SR3 (OPT-17, UTL-11)
 
 ```python
-import numpy as np, sindy
-
 # Constraints C · vec(Ξ) = d. With "feature" order (default), vec(Ξ) = Ξ.ravel(),
 # so entry (p, j) is column p * n_targets + j.
 P, D = 10, 3                      # e.g. polynomial degree 2 on (x, y, z)
@@ -16,14 +30,15 @@ C = np.zeros((1, P * D)); d = np.zeros(1)
 C[0, 1 * D + 0], C[0, 2 * D + 1] = 1.0, -1.0       # Ξ[1,0] == Ξ[2,1]
 opt = sindy.ConstrainedSR3(lam=0.1, nu=1.0, regularizer="l0",
                            constraint_lhs=C, constraint_rhs=d)
-model = sindy.SINDy(library=sindy.Polynomial(2), optimizer=opt).fit(x, t=t)
-model.solver_status.constraint_residual            # ||C vec(Ξ) - d||_inf
+model = sindy.fit(x1, t, library=sindy.Polynomial(2), optimizer=opt)
+model.status.solver.state                          # 'converged'
+model.status.solver.constraint_residual            # ||C vec(Ξ) - d||_inf, here 5e-13
 ```
 
 - Constraints act on the coefficients in physical units, also with `normalize_columns=True`
   (PySINDy constrains the normalized ones; class 3).
 - `constraint_order="target"` takes upstream's default layout (index `j * P + p`);
-  `sindy.reorder_constraints(C, n_features, output_order)` converts between the two.
+  `sindy.optimizers.reorder_constraints(C, n_features, output_order)` converts between the two.
 - The relaxed step is a closed-form KKT solve: the constraint rows are orthonormalized by
   SVD, and the Schur complement `A (H⁻¹ ⊗ I) Aᵀ` is solved by symmetric eigendecomposition.
   Its eigenvalues are bounded below by `1 / (σ_max² + 1/ν)`. A Schur complement below half of
@@ -96,6 +111,7 @@ model.solver_status.constraint_residual            # ||C vec(Ξ) - d||_inf
 ```python
 w = np.ones((P, D)); w[0] = 0.0                   # never penalize the constant term
 opt = sindy.SR3(lam=0.1, regularizer="weighted_l1", weights=w)
+model = sindy.fit(x1, t, optimizer=opt)
 ```
 
 `regularizer` is one of `weighted_l0`, `weighted_l1` or `weighted_l2`, and `weights` must
@@ -107,6 +123,7 @@ Uniform weights reproduce the unweighted solver bitwise. Weights also work with
 
 ```python
 opt = sindy.STLSQ(threshold=0.1, alpha=0.05, sparse_ind=(4, 5, 6, 7, 8, 9))
+model = sindy.fit(x1, t, optimizer=opt)
 ```
 
 Only the listed feature columns are thresholded; the other columns are always kept and are
@@ -121,9 +138,9 @@ splits it into `coef_` (sparse columns) and `optvar_non_sparse_`.
 ```python
 ens = sindy.Ensemble(sindy.STLSQ(threshold=0.1), bagging=True, n_models=50,
                      n_subset=None, with_replacement=True, seed=0, aggregator="median")
-model = sindy.SINDy(library=sindy.Polynomial(2), optimizer=ens).fit([x1, x2], t=dt)
-model.ensemble.coef_list    # (n_models, P, D)
-model.ensemble.inclusion    # (P, D) fraction of models with a nonzero entry
+model = sindy.fit([x1, x2], dt, library=sindy.Polynomial(2), optimizer=ens)
+model.ensemble["coef_list"]   # (n_models, P, D) = (50, 10, 3)
+model.ensemble["inclusion"]   # (P, D) fraction of models with a nonzero entry
 ```
 
 - **Bagging** resamples rows within each trajectory. Each trajectory contributes a share of
@@ -146,14 +163,24 @@ model.ensemble.inclusion    # (P, D) fraction of models with a nonzero entry
 ## Parameterized library (LIB-17)
 
 ```python
-lib = sindy.parameterized(sindy.Polynomial(3), sindy.Polynomial(1),
-                          n_states=2, n_parameters=1)
-model = sindy.SINDy(library=lib).fit(xs, t=dt, u=mus)  # parameters passed as controls
+def van_der_pol(mu):
+    tt = np.arange(0, 10, 0.01)
+    return solve_ivp(lambda _, v: [v[1], mu * (1 - v[0] ** 2) * v[1] - v[0]], (0, tt[-1]),
+                     [1.0, 0.0], t_eval=tt, rtol=1e-12, atol=1e-12).y.T
+
+mus = [0.5, 1.0, 1.5]
+xs = [van_der_pol(mu) for mu in mus]
+us = [np.full((len(xi), 1), mu) for xi, mu in zip(xs, mus)]   # parameters passed as inputs
+lib = sindy.libraries.parameterized(sindy.Polynomial(3), sindy.Polynomial(1),
+                                    n_states=2, n_parameters=1)
+model = sindy.fit(xs, 0.01, library=lib, u=us, optimizer=sindy.STLSQ(threshold=0.05))
+print(model)        # x1' = -1.000 1 x0 +  1.000 u0 x1 + -1.000 u0 x0^2 x1
+new = model.simulate([1.0, 0.0], steps=100, u=lambda _: np.array([1.2]))   # new parameter
 ```
 
-This is `Tensor((parameter_library.on(params), feature_library.on(states)))`. Its term set
+This is `sindy.libraries.Tensor((parameter_library.on(params), feature_library.on(states)))`. Its term set
 and names match PySINDy's `ParameterizedLibrary`, including the constant products.
-To forecast at a new parameter value, pass that value as a constant control.
+To simulate at a new parameter value, pass that value as a constant input.
 
 ## Unsupported combinations
 

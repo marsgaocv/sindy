@@ -5,20 +5,34 @@ form (pointwise spatial derivatives) or weak form (integrals against test functi
 example: `examples/pde_burgers.py` (Burgers, clean and 5 % noise, both forms).
 
 ```python
+import numpy as np
 import sindy
+
+n = 64                                                  # heat equation u_t = 0.1 u_xx
+x = np.linspace(0, 2 * np.pi, n, endpoint=False)
+t = np.arange(0, 2, 0.01)
+u = (np.exp(-0.1 * t)[:, None] * np.sin(x) + np.exp(-0.4 * t)[:, None] * np.cos(2 * x))[..., None]
+
 grid = sindy.Grid(x, periodic=True)                     # one coordinate array per spatial axis
+model = sindy.fit(u, t, grid=grid, optimizer=sindy.STLSQ(threshold=0.05, alpha=1e-5))
+print(model)                                            # u' =  0.100 u_xx
 lib = sindy.PDELibrary(sindy.Polynomial(2, include_bias=False), derivative_order=3,
                        include_bias=True)               # or sindy.WeakPDELibrary(..., n_windows=200)
-model = sindy.SINDy(lib, sindy.STLSQ(threshold=0.05, alpha=1e-5)).fit(u, dt=0.1, grid=grid)
-model.print()                                           # (u)' =  0.100 u_xx + -1.000 u u_x
-u_t = model.predict_derivative(u)                       # grid-shaped, same layout as u
+model = sindy.fit(u, 0.01, grid=grid, library=lib,
+                  optimizer=sindy.STLSQ(threshold=0.05, alpha=1e-5))
+u_t = model(u)                                          # grid-shaped, same layout as u
 ```
 
-The example sets `alpha=1e-5` on purpose. The default STLSQ ridge (α = 0.05) is not scaled to the
+With `grid=` and no `library=`, `sindy.fit` uses `PDELibrary()` (strong form, cubic
+polynomial of u, derivatives up to second order). Before API v2 it used a pointwise
+`Polynomial(2)`, which fits no spatial derivative (defect D1). `SINDy(...).fit(u, dt, grid=grid)`
+still defaults to the pointwise library (DAT-10).
+
+The examples set `alpha=1e-5` on purpose. The default STLSQ ridge (α = 0.05) is not scaled to the
 data. On small-magnitude targets it can shrink every coefficient below the threshold: with a weak
 library on clean uniform heat data (‖u_t‖ ≈ 0.07), `SINDy(library=WeakPDELibrary(...))` with
 default STLSQ returns an empty model (M6 review n-10). This predates M6. Choose α relative to
-your data (`tune=True` is not available for PDE fields).
+your data (tuning, `"auto"` or `autotune=True`, is not available for PDE fields).
 
 ## Data layout and grid metadata (DAT-09, PR-04)
 
@@ -33,10 +47,10 @@ your data (`tune=True` is not available for PDE fields).
   endpoint is not repeated), axis names (default x, y, z; used in term names).
   `Grid.uniform(shape, spacing, periodic, origin)` builds uniform grids. `grid.cell_weights()`
   gives quadrature weights (h per point on periodic axes, trapezoid otherwise).
-* Other layouts: `sindy.to_canonical(u, "xtc")` reorders PySINDy's (X, T, D); letters b, t, c
+* Other layouts: `sindy.pde.to_canonical(u, "xtc")` reorders PySINDy's (X, T, D); letters b, t, c
   and x, y, z name the axes. Wrong layouts raise errors that name the expected shape; a field
   whose first axis matches the grid is reported as a likely time/space swap.
-* Time sampling: `dt=` or `t=` (uniform or irregular; irregular time grids use Fornberg
+* Time sampling: `t` is the time step or the sample times (uniform or irregular; irregular time grids use Fornberg
   weights on the actual times, as for ODEs).
 
 ## Spatial derivatives (DIF-08, DIF-10)
@@ -103,9 +117,9 @@ R² with the model's time differentiation.
 
 `mode="shared" | "independent" | "shared_support"` work on fields as on ODE trajectories: rows
 are formed per trajectory (derivatives, weak integrals), then pooled, fitted separately, or
-fitted with a common group-thresholded support (STLSQ). `weights="trajectories"` is available
-in shared mode. A non-PDE library with `grid=` (DAT-10) applies the library pointwise and pools
-every grid point as a sample. `predict_derivative(u, grid=None)` returns (T, *space, D) for one
+fitted with a common group-thresholded support (STLSQ). `balance_trajectories=True` is available
+in shared mode. A non-PDE library given explicitly with `grid=` (DAT-10) applies the library pointwise and pools
+every grid point as a sample. `model(u)` (or `predict_derivative(u, grid=None)`) returns (T, *space, D) for one
 field, a (B, ...) array for a batch array and a list for a list; the output follows the input
 grid (pass `grid=` for a different resolution). `model.grid`, `model.field_info` describe the fit.
 
@@ -113,12 +127,12 @@ grid (pass `grid=` for a different resolution). `model.grid`, `model.field_info`
 
 | combination | behaviour |
 |---|---|
-| forecasting a PDE model: `forecast`, `rhs`, `rollout_error` (method of lines) | `NotImplementedError`; field-derivative predictions only |
+| simulating or forecasting a PDE model: `simulate`, `forecast`, `rhs`, `rollout_error` (method of lines) | `NotImplementedError`; field-derivative predictions only |
 | `sindy.save` of a model fitted on fields | `NotImplementedError` |
-| controls `u=` / `control_names=` with fields | `NotImplementedError` |
+| inputs `u=` / `control_names=` with fields | `NotImplementedError` |
 | `sample_weight=` with fields | `NotImplementedError` |
 | `x_dot=` with `WeakPDELibrary` | `ValueError` (the weak target is formed from the field) |
-| `PDELibrary` / `WeakPDELibrary` without `grid=`, or in `DiscreteSINDy` | `ValueError` |
+| `PDELibrary` / `WeakPDELibrary` without `grid=`, or in a discrete or delay model | `ValueError` |
 | spectral derivative on a non-periodic axis | `ValueError` |
 | periodic axis with non-uniform coordinates | `ValueError` |
 | odd finite-difference order on a periodic axis | `ValueError` (use an even order) |

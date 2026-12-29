@@ -197,7 +197,7 @@ def as_field(x, grid: Grid, name: str = "x") -> np.ndarray:
         raise TypeError(f"{name}: complex data is not supported")
     want = 2 + grid.ndim
     hint = (f"fields are (T, {', '.join(grid.names)}, D) with grid shape {grid.shape}; "
-            "reorder other layouts with sindy.to_canonical (e.g. PySINDy's (X, T, D): "
+            "reorder other layouts with sindy.pde.to_canonical (e.g. PySINDy's (X, T, D): "
             "to_canonical(u, 'xtc'))")
     if a.ndim == want - 1 and a.shape[1:] == grid.shape:
         raise ValueError(f"{name} has shape {a.shape}: missing the channel axis; pass "

@@ -26,12 +26,13 @@ OVERRIDE: dict = {}   # rows whose replacement changed after the matrix row was 
 # (ID or "—", item, kind, reason, replacement, evidence): items without a FEATURE_MATRIX row
 EXTRA = [
     ("PDE-01, PDE-08 with LIB-05", "PDE or weak library inside a composite library "
-     "(GeneralizedLibrary, +, *, Concat, Tensored) and in DiscreteSINDy", "unsupported combination",
+     "(GeneralizedLibrary, +, *, Concat, Tensored) and in a discrete model (`discrete=True`)", "unsupported combination",
      "the native field path takes a single PDE library; a composite field library is a new "
      "design (strong and weak terms on one grid), not a thin mapping",
      "one `PDELibrary`/`WeakPDELibrary` with `function_library=` for the pointwise terms",
      "docs/pde.md; replay 20261228-022319: 3 failures, category (b)"),
-    ("—", "forecasting a PDE model (`forecast`, `rhs`, `rollout_error`; method of lines)",
+    ("—", "simulating or forecasting a PDE model (`simulate`, `forecast`, `rhs`, `rollout_error`; "
+     "method of lines)",
      "unsupported combination", "not implemented; field-derivative predictions only",
      "`NotImplementedError`", "docs/pde.md"),
     ("PR-17 (fields)", "`sindy.save` of a model fitted on fields", "unsupported combination",
@@ -69,34 +70,32 @@ EXTRA = [
      "(end-to-end 0.69-1.65x at B >= 128)", "the per-trajectory path", "D-0022, D-0024 (3), D-0026"),
     ("—", "Torch backend", "deferred", "user decision", "NumPy/SciPy float64 core", "D-0026"),
     # ---- M6 (forecasting and selection; review M6-R7)
-    ("PR-15 with fields", "`tune=True` with PDE fields (`grid=`) or weak libraries",
+    ("PR-15 with fields", "tuning (`\"auto\"`, candidate lists, `autotune=True`) with PDE fields (`grid=`) or "
+     "weak libraries",
      "unsupported combination", "the pool, criteria and splits are defined for ODE trajectories",
      "`NotImplementedError`; choose PDE settings explicitly", "docs/guide/selection.md §8"),
-    ("PR-15", "`tune=True` with `mode` other than \"shared\", `sample_weight=` or `x_dot=`",
+    ("PR-15", "tuning with `mode` other than \"shared\", `sample_weight=`, "
+     "`balance_trajectories=True` or `x_dot=`",
      "unsupported combination", "not defined for per-trajectory models, weights or given "
      "derivatives", "`NotImplementedError`", "docs/guide/selection.md §8"),
-    ("PR-15 (discrete)", "`sindy.fit(tune=True)` for DiscreteSINDy", "unsupported combination",
-     "`sindy.fit` tunes continuous-time SINDy only", "`sindy.forecasting.forecast(kind=\"discrete\", "
-     "tune=True)` / `sindy.select.tune_context(kind=\"discrete\")`", "docs/guide/selection.md §8"),
-    ("PR-15 (history length)", "history length `lags=` as a pool axis of `sindy.fit(tune=True)`",
-     "unsupported combination", "history length belongs to delay models, not to SINDy state "
-     "models", "`sindy.forecasting.forecast(kind=\"history\", tune=True)` or "
-     "`sindy.select.tune_context(kind=\"history\", lags=None)` (L in 1, 2, 4, 8)",
-     "review M6-R3; docs/guide/selection.md"),
+    ("PR-15 (discrete)", "tuning a discrete or delay model on several trajectories, or with "
+     "`validation=` / `x_next`", "unsupported combination", "the map path splits one trajectory "
+     "chronologically", "`NotImplementedError`; tune each trajectory separately",
+     "docs/guide/selection.md §6"),
     ("PR-15 (budget)", "a wall-time budget (\"a timeout counts as consumed budget\", plan §B)",
      "deferred", "the budget counts candidate fits only; bootstrap stability refits are extra",
-     "`budget=`, `n_bootstrap=0`", "docs/guide/selection.md §2; M6 deviation (D-0027)"),
+     "`Options(max_fits=)`, `Options(n_bootstrap=0)`", "docs/guide/selection.md §2; M6 deviation (D-0027)"),
     ("PR-15 (criterion)", "rollout criterion with the model's adaptive integrator",
      "convention difference", "validation rollouts use vectorized fixed-step RK4 on the sample "
-     "grid (fast, batched); `forecast()` defaults to LSODA", "—", "docs/guide/selection.md §3"),
+     "grid (fast, batched); `simulate()` / `forecast()` default to LSODA", "—", "docs/guide/selection.md §3"),
     ("PR-11", "`DirectForecaster` with controls; equal-budget comparison with recursive rollout",
      "deferred", "experimental feature; the M6c pilot ran it with frozen defaults only",
-     "`HistoryModel` with `u=`", "docs/guide/forecasting.md; review M6-R10; D-0027"),
+     "a delay model `sindy.fit(y, t, lags=L, u=...)`", "docs/guide/forecasting.md; review M6-R10; D-0027"),
     ("PR-09, PR-10 (irregular)", "delay-coordinate (history) and context forecasting on "
      "irregular time grids", "unsupported combination", "delay windows need a regular grid",
-     "`ValueError`; state path with `sindy.fit(t=...)` and `forecast(t=...)`",
+     "`ValueError`; a continuous model `sindy.fit(x, t)` and `simulate(x0, t)`",
      "docs/guide/forecasting.md"),
-    ("PR-17 (M6 models)", "`sindy.save` of HistoryModel, DirectForecaster, baselines, and of "
+    ("PR-17 (M6 models)", "`sindy.save` of delay models (`lags=`), DirectForecaster, baselines, and of "
      "`model.selection`", "deferred", "not serialized yet", "refit from the recorded "
      "configuration (`model.selection.chosen_config`)", "docs/guide/forecasting.md"),
     # ---- M7 freeze (D-0031; review M7-R4): a former exclusion now provided by the compat layer

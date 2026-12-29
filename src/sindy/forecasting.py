@@ -788,7 +788,7 @@ def forecast(context, horizon: int, dt=None, t=None, *, u=None, u_future=None,
     """Context forecast (PR-10): identify a model on each context ONLY, then forecast `horizon`
     steps after its last sample.
 
-        pred = sindy.forecast(context, horizon=64, dt=0.01)      # context (T, D)
+        pred = sindy.forecasting.forecast(context, horizon=64, dt=0.01)   # context (T, D)
         pred.states, pred.t, pred.status, pred.latency, pred.model
 
     context: one context (T, D) -> ContextForecast; a list or (B, T, D) batch of independent

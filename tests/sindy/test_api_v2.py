@@ -295,3 +295,18 @@ def test_no_future_warning_from_the_v2_api():
         m.simulate(X[0], steps=3)
         m.forecast(steps=3)
         m(X)
+
+
+def test_v1_public_modules_stay_attributes():
+    # sindy.baselines / ensemble / weak were attributes of the v1 package (docs review finding).
+    assert sindy.baselines.Persistence and sindy.ensemble and sindy.weak
+
+
+def test_pde_simulate_refuses_before_shape_checks():
+    t = np.linspace(0, 1, 21)
+    x = np.linspace(0, 1, 32, endpoint=False)
+    u = (np.exp(-t[:, None]) * np.sin(2 * np.pi * x)[None])[..., None]
+    m = sindy.fit(u, t, grid=sindy.Grid(x, periodic=True))
+    for bad in (u[0], np.zeros(3)):
+        with pytest.raises(NotImplementedError, match="not supported for PDE models"):
+            m.simulate(bad, steps=3)

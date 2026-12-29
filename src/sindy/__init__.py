@@ -18,6 +18,7 @@ from .optimizers import SR3, STLSQ, ConstrainedSR3, ConvergenceWarning, Lasso
 from .ensemble import Ensemble
 from .weak import WeakPDELibrary
 from . import forecasting, pde, select  # documented submodules
+from . import baselines, ensemble, weak  # v1 public modules, kept importable as attributes
 
 __version__ = "0.3.0.dev0"
 

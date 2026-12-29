@@ -325,11 +325,9 @@ def _rows(data, segs, differentiation, library):
     return np.vstack(thetas), np.vstack(ys)
 
 
-_LAGS_MSG = ("history-length selection is for delay models (sindy.HistoryModel), not for the "
-             "state-space SINDy fitted by sindy.fit / sindy.select.tune: use "
-             "sindy.forecast(context, horizon, dt=..., kind='history', tune=True) (lags=None "
-             "tunes L over 1, 2, 4, 8) or sindy.select.tune_context(context, kind='history', "
-             "lags=None, ...)")
+_LAGS_MSG = ("history length belongs to delay models, not to the state-space SINDy tuned by "
+             "sindy.select.tune: use sindy.fit(x, t, lags=\"auto\") (or a list of lags) "
+             "or sindy.select.tune_context(context, kind='history', lags=None, ...)")
 
 
 def candidate_pool(data, train_segments, *, library, optimizer, differentiation,

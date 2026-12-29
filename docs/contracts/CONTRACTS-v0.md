@@ -1,4 +1,4 @@
-# Public contracts: CONTRACTS-v0.5 (frozen at M2; C9 frozen under D-0009; C5 clarified by D-0011, amended by D-0016; wording aligned and C8 frozen at M7 by D-0031)
+# Public contracts: CONTRACTS-v0.6 (frozen at M2; C9 frozen under D-0009; C5 clarified by D-0011, amended by D-0016; wording aligned and C8 frozen at M7 by D-0031; API v2 amendments by D-0039)
 
 Status: frozen at the M2 gate (plan §4 M2: "Freeze first public contracts and dependency policy").
 Changing a frozen item requires a new decision record (D-xxxx) and a version bump here. M3 implements
@@ -129,6 +129,26 @@ C1–C8 are unchanged by this version.
 - **C9 devices/extras:** no `device=` argument and no optional extras exist in v1; the clauses about
   them apply when such options are introduced.
 
+## v0.6 amendments (M8b, D-0039): API v2. These supersede the corresponding sentences above; the original text is kept
+- **Public API snapshot:** docs/contracts/API_v2.json replaces API_v1.json as the checked snapshot
+  (API_v1.json is kept unchanged as the M7 record). The top level is 20 names plus the submodules
+  `select`, `forecasting` and `pde`; the other v1 top-level names import with a FutureWarning for one
+  release (docs/MIGRATION_v2.md). `sindy.simulate` is the module (the v1 function is
+  `sindy.simulate.simulate`).
+- **C2 accessors:** `coefficients()` and `support()` are methods (Ξ shape P × D unchanged).
+- **C4 operations:** `model(x)` evaluates the right-hand side; `model.simulate(x0, t)` integrates
+  from initial states (row 0 is x0); `model.forecast(steps=N)` / `model.forecast(x, steps=N)`
+  continues observations from their last raw sample and returns only future rows. The v1
+  `model.forecast(x0, steps)` initial-condition meaning moves to `simulate`.
+- **C5 status:** `SolverStatus` gains a last field `duality_gap` (Lasso's per-output gap, which v1
+  stored in `objective`). It is written to saved files only when non-empty, so format version 2 is
+  unchanged and v1 files still load.
+- **C7 errors:** a tuning specification (`"auto"` or a list) used outside `sindy.fit` raises an
+  actionable error; the 3-D state error names `grid=` and keeps its FEATURE_MATRIX id.
+- **Benchmark identity:** the frozen M7 adapters keep the v1 call forms and are not edited; v2
+  copies (`sindy_candidate_v2.py`, `m6c_pilot_v2.py`) under protocols `m8b-identity-*-v2` must
+  reproduce the M7 baseline outputs bitwise.
+
 ## Changelog
 - **v0 → v0.1 (2026-12-26, D-0007).** These are edits after the M2 freeze, made from the M2 review (M-3, m-12, N-4):
   - C5 now requires rank-revealing solves and rank in the status.
@@ -149,3 +169,7 @@ C1–C8 are unchanged by this version.
   term order no longer provisional; C2 PDE term form; C6 float32 promotion) and C8 frozen at format
   version 2; C9 device/extra clauses scoped. No behaviour change. Clause → test map:
   docs/contracts/CONTRACT_TESTS.md; public API snapshot docs/contracts/API_v1.json.
+- **v0.5 → v0.6 (2026-12-29, D-0039, M8b).** API v2 (see the v0.6 amendments): new snapshot
+  API_v2.json, accessor methods, `simulate`/`forecast` semantics, `SolverStatus.duality_gap`,
+  tuning-specification errors. Numerical algorithms and defaults unchanged; C1, C3, C6, C8 (format
+  version) and C9 unchanged.

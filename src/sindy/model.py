@@ -1008,6 +1008,7 @@ class SINDy(_Model):
         if stop is not None:
             raise ValueError("stop= applies to discrete models; a continuous simulation ends at "
                              "the last time or on divergence (max_abs)")
+        self._refuse_field("simulate")
         x0s, single = self._initial(x0)
 
         def run(x0m, um, traj, idx):

@@ -1,125 +1,145 @@
-# Forecasting
+# Simulation and forecasting
 
-Four forecast paths (MASTER_PLAN §7.1; FEATURE_MATRIX PR-08..PR-12, PR-20). Every path returns
-**future samples only**: the first returned sample is one step after the last observation.
+A fitted model offers two ways to look ahead (FEATURE_MATRIX PR-08..PR-12, PR-20):
+
+- `model.simulate(x0, t)` or `model.simulate(x0, steps=N)` starts from an initial condition.
+  Row 0 of the result is `x0`; there are N + 1 rows.
+- `model.forecast(steps=N)` continues observed trajectories from their last raw observation
+  (nothing is refitted, smoothed or differentiated). It returns only the N future rows, at times
+  t[-1] + dt, ..., t[-1] + N·dt. With no data argument it continues the trajectories given to
+  `fit`; `model.forecast(X_new, steps=N, t=...)` continues new observations.
+
+The examples on this page share this setup:
 
 ```python
+import numpy as np
+from scipy.integrate import solve_ivp
 import sindy
 
-model = sindy.fit(X, dt=0.01)                              # state path
-pred = model.forecast(x0, steps=100)
-
-hist = sindy.HistoryModel(lags=4).fit(Y, dt=0.01)          # history path
-pred = hist.forecast(Y[-4:], steps=100)
-
-pred = sindy.forecast(context, horizon=64, dt=0.01)        # context path
-
-direct = sindy.DirectForecaster(horizons=range(1, 33), lags=2).fit(Y, dt=0.01)  # experimental
-pred = direct.forecast(Y[-2:])
-
-base = sindy.baselines.Persistence().fit(Y, dt=0.01)       # baselines (same interface)
-ar = sindy.baselines.LinearAR(order=4, alpha=0.0).fit(Y, dt=0.01)
+A = np.array([[-0.1, 2.0], [-2.0, -0.1]])               # damped oscillator x' = A x
+dt = 0.01
+t = np.arange(0, 10, dt)
+x = solve_ivp(lambda _, v: A @ v, (0, t[-1]), [2.0, 0.0], t_eval=t, rtol=1e-12, atol=1e-12).y.T
+y = x[:, :1]                                            # only the first coordinate observed
 ```
 
-## The paths
+## The model kinds
 
-| path | model | input to `forecast` | time |
+| fit | model | `simulate` starts from | time |
 |---|---|---|---|
-| state | `SINDy` (integrated) or `DiscreteSINDy` (iterated) | last full state `x0` (D,) or (M, D) | continuous (`steps` × dt or target times `t`) or step index |
-| history | `HistoryModel(lags=L)`: y_{k+1} = Θ([y_k, …, y_{k-L+1}, u_k]) Ξ | last L observations in time order, (L, D) or (M, L, D) | discrete time on a regular grid |
-| context | `sindy.forecast(context, horizon, ...)`: identify on the context, then forecast | the context (T, D), or a batch (B, T, D) / list | as the chosen `kind` |
-| direct (experimental) | `DirectForecaster(horizons, lags)`: y_{k+h} = Θ(z_k) Ξ_h, one regression per h | last L observations | discrete time on a regular grid |
+| `sindy.fit(x, t)` | continuous: x' = f(x), integrated | a state (D,) or (M, D) | `t`, or `steps` × the fitted dt |
+| `sindy.fit(x, discrete=True)` | map x[k+1] = f(x[k]), iterated | a state (D,) or (M, D) | step indices, or multiples of `t` if given to `fit` |
+| `sindy.fit(y, t, lags=L)` | delay model y[k+1] = f(y[k], ..., y[k-L+1]) | a window of the last L states (L, D) or (M, L, D) | as for maps; regular grid only |
 
-Return types: one member gives a `Forecast(t, states, status)`, M members a
-`BatchForecast(t, states (M, K, D), status tuple)`; the context path returns a
-`ContextForecast` (or `BatchContextForecast`) carrying the forecast, the identified model, the
-per-member status, latency and the tuning/fallback record.
+```python
+model = sindy.fit(x, dt, optimizer=sindy.STLSQ(threshold=0.05),
+                  differentiation=sindy.FiniteDifference(order=4))
+sim = model.simulate([0.5, -1.0], steps=200)   # times 0 ... 2.0, row 0 = [0.5, -1.0]
+fc = model.forecast(steps=100)                 # times 10.0 ... 10.99 (t[-1] = 9.99)
+batch = model.simulate([[0.5, -1.0], [1.0, 0.0]], steps=200)   # .x has shape (2, 201, 2)
 
-### State
-`SINDy.forecast` integrates the fitted right-hand side (only active terms are evaluated);
-`DiscreteSINDy.forecast` iterates the fitted map. Tests compare the forecast with an independent
-`solve_ivp` integration of the fitted coefficients (with and without controls) and with exact
-linear maps (`tests/sindy/test_m6a_forecasting.py`).
+delay = sindy.fit(y, dt, lags=2)               # partial observation: exact 2-term recursion
+print(delay)                                   # x0[k+1] =  1.998 x0[k] + -0.998 x0[k-1]
+pred = delay.forecast(steps=100)               # continue y
+pred2 = delay.simulate(y[:2], steps=100)       # from a window; row 0 is the newest row y[1]
 
-### History (delay coordinates)
-`HistoryModel(lags, library=None, optimizer=None)` regresses the next observation on the causal
-delay vector z_k = [y_k, y_{k-1}, …, y_{k-L+1}] (and u_k with controls). It reuses
-`DiscreteSINDy` for the sparse regression, so coefficients, `term_names`
-(`'y0[k]'`, `'y0[k-1]'`, …), `equations()`, `status` and `summary()` behave as for the other
-models. `summary()` reports L, D and the feature count P together with its growth in L (for
-`Polynomial(2)`, P = (LD+1)(LD+2)/2).
+ahead = model(x[-1])                           # the learned right-hand side at one state
+assert sim.ok and fc.ok and batch.x.shape == (2, 201, 2) and pred.ok
+```
 
-- **Windows within trajectories**: windows are built per trajectory (and per split) before
-  rows are stacked; a window never spans two trajectories. `sindy.forecasting.delay_windows`
-  is the single builder.
-- **Regular grid**: `dt` (scalar) or a uniform `t`; no sampling means discrete time (step
-  indices). Irregular `t` raises a `ValueError` naming the alternatives (resample, or the state
-  path with target times). All trajectories must share one step.
-- **Partial observation**: fit on the observed channels only. A linear system of dimension n
-  observed in one coordinate is an exact linear recursion in n delays (Cayley–Hamilton), e.g.
-  `lags=2` for a damped oscillator.
-- **Controls**: `fit(y, dt, u=U)`; `forecast(window, steps, u=U_future)` with `U_future` of
-  shape (steps, n_u) where row j is the control at the source of step j (row 0 belongs to the
-  newest window sample). Missing or wrongly shaped future controls raise.
-- Defaults are the package defaults (`Polynomial(2)`, `STLSQ()`); they are not tuned for
-  delay models.
+Results: one member gives a `Forecast` with `.t`, `.x` (alias `.states`), `.ok` and `.status`;
+several members give a `BatchForecast` (`.x` of shape (M, K, D), a status per member, `len()`
+and indexing). Options of `simulate`: `u=` and `u_interp=` (inputs, `docs/guide/controls.md`),
+`method=` (any `solve_ivp` method or `"rk4"`; default LSODA, rtol = atol = 1e-12), `stop=` (a
+predicate that ends a discrete member), `max_abs=`.
 
-### Context
-`sindy.forecast(context, horizon, dt=None, t=None, *, u=None, u_future=None, kind="state",
-lags=None, tune=False, library=None, optimizer=None, differentiation=None, **fit_kw)`
+### Continuous models
+`simulate` integrates the fitted right-hand side (only active terms are evaluated). Tests compare
+it with an independent `solve_ivp` integration of the fitted coefficients, with and without
+controls (`tests/sindy/test_m6a_forecasting.py`). A model fitted on irregular samples has no
+uniform step: `forecast` then needs new observations with a uniform `t`, or use
+`simulate(x0, t)` with explicit times.
 
-For each context independently: fit a model of the chosen `kind` (`"state"`: SINDy;
-`"discrete"`: DiscreteSINDy, no dt; `"history"`: HistoryModel, default `lags=4` with
-`tune=False`) on the context
-**only**, then forecast `horizon` steps after its last sample. Times are absolute
-(`t_last + j·dt`; step indices for `"discrete"`). With controls, `u` covers the context and
-`u_future` (horizon, n_u) gives the known controls at the forecast times.
+### Discrete and delay models
+A map iterates x[k+1] = f(x[k]). It is valid only at its fitted step: `t` with another step
+raises. With inputs, `u[j]` is used for the step from row j to row j + 1 (`steps` rows; for
+`forecast`, `steps + 1` rows are also accepted and the last one is unused).
 
-- `tune=False` (default) uses frozen settings: the components given, else the package defaults.
-  Nothing is selected on the data.
-- `tune=True` calls context-internal validation-based selection (`sindy.select.tune_context`, M6b). Selection sees only the context. When the context is too short
-  for a reliable split, the frozen defaults are used and `fallback=True` with a `message`.
-- History length with `kind="history"`: `tune=True, lags=None` selects L from (1, 2, 4, 8) on
-  the context (pairs too large for the training block are skipped); the chosen L is
-  `pred.model.lags` and `pred.selection.settings["lags_chosen"]` (the L values searched are in
-  `settings["lags"]`). An explicit `lags=L` fixes L; `tune=False, lags=None` uses
-  `DEFAULT_LAGS = 4`. `sindy.fit(tune=True)` does not select L (it fits state-space models)
-  and refuses `lags=`.
-- `latency` (`fit`, `tune`, `rollout`, `total`, seconds by `time.perf_counter`) is measured per
-  context and includes identification; with `tune=True` the refit is part of `tune`.
-- A batch of contexts returns a `BatchContextForecast` (one model per context; per-member
-  status, latency and fallback). It equals the loop over contexts.
+A delay model regresses the next observation on the causal delay vector
+z_k = [y_k, y_{k-1}, …, y_{k-L+1}] (and u_k with inputs). Its terms are named `x0[k]`,
+`x0[k-1]`, … (`state_names=` renames them), and `summary()` reports L, D and the feature count P
+(for `Polynomial(2)`, P = (LD+1)(LD+2)/2).
+
+- **Windows within trajectories**: windows are built per trajectory (and per split) before rows
+  are stacked; a window never spans two trajectories (`sindy.forecasting.delay_windows`).
+- **Regular grid**: `t` a scalar step or uniform times; no `t` means step indices. Irregular
+  times raise a `ValueError`. All trajectories share one step.
+- **Partial observation**: a linear system of dimension n observed in one coordinate is an
+  exact linear recursion in n delays (Cayley–Hamilton), so `lags=2` suffices for the oscillator.
+- **Tuning L**: `lags="auto"` chooses L from (1, 2, 4, 8) on validation data, `lags=[2, 4]` from
+  the given values (`docs/guide/selection.md`). Defaults are the package defaults
+  (`Polynomial(2)`, `STLSQ()`).
+- Delay models support `mode="shared"` only, and `all_pairs` and `stop` do not apply.
+
+### Context forecasting
+Identify a model on a short context and forecast after its end: fit on the context only, then
+continue it.
+
+```python
+context = x[:500]
+pred = sindy.fit(context, dt).forecast(steps=64)       # times 5.0 ... 5.63
+tuned = sindy.fit(context, dt, autotune=True, objective="forecasting").forecast(steps=64)
+assert pred.x.shape == tuned.x.shape == (64, 2)
+```
+
+The v1 function remains as `sindy.forecasting.forecast(context, horizon, dt=...,
+kind="state" | "discrete" | "history", tune=...)`. It returns a `ContextForecast` that also
+records the per-context latency (`fit`, `tune`, `rollout`, `total`) and, with `tune=True`, the
+context-internal selection (`sindy.select.tune_context`: chronological split, rollout
+criterion, refit on the whole context) and its short-context fallback. A batch of contexts
+returns a `BatchContextForecast`, one model per context.
 
 ### Direct multi-step (experimental)
-`DirectForecaster(horizons, lags=1, library=None, optimizer=None)` fits one sparse regression
-per horizon h on the history features. It warns (`ExperimentalWarning`) on first use. For h=1
-it equals `HistoryModel`. Every horizon needs at least 2·P training windows, otherwise `fit`
-raises. `forecast(window, steps=None)` returns the predictions at every fitted horizon h ≤
-steps. No controls. Its comparison with recursive rollout at equal information and tuning
-budget belongs to the M6 pilot and is not established here.
+`sindy.forecasting.DirectForecaster(horizons, lags=1, library=None, optimizer=None)` fits one
+sparse regression per horizon h on the delay features. It warns (`ExperimentalWarning`) on first
+use. For h = 1 it equals the delay model. Every horizon needs at least 2·P training windows,
+otherwise `fit` raises. `forecast(window, steps=None)` returns the predictions at every fitted
+horizon h ≤ steps. No inputs. Its comparison with recursive rollout at an equal information and
+tuning budget is not established.
+
+```python
+import warnings
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", sindy.forecasting.ExperimentalWarning)
+    direct = sindy.forecasting.DirectForecaster(horizons=range(1, 33), lags=2).fit(y, dt)
+d = direct.forecast(y[-2:])                    # 32 rows, horizons 1 ... 32
+```
 
 ### Baselines
-`sindy.baselines.Persistence()` (y_{k+j} = y_k) and `sindy.baselines.LinearAR(order, alpha=0.0,
-intercept=True)` (ridge least squares on the delay window, unpenalized intercept, windows within
-trajectories, solved by SVD least squares on the augmented system `[Z; √α I]`, never the normal
-equations). Both use the `fit / forecast(window, steps)` interface and return types of
-`HistoryModel`.
+`sindy.baselines.Persistence()` (y[k+j] = y[k]) and `sindy.baselines.LinearAR(order,
+alpha=0.0, intercept=True)` (ridge least squares on the delay window, unpenalized intercept,
+windows within trajectories, solved by SVD least squares on `[Z; √α I]`, never the normal
+equations). Both use `fit(y, dt)` and `forecast(window, steps)`, where `window` holds the last
+observations in time order; `LinearAR.coefficients()` is a method. `sindy.baselines` is a
+submodule that is not imported by `import sindy`:
+
+```python
+import sindy.baselines
+base = sindy.baselines.Persistence().fit(y, dt).forecast(y[-1:], steps=50)
+ar = sindy.baselines.LinearAR(order=2).fit(y, dt)
+p_ar = ar.forecast(y[-2:], steps=50)
+```
 
 ## Failure reporting
-A forecast is never silently truncated. A member whose state becomes non-finite or leaves
-`|x| <= max_abs` (default 1e10) is NaN from that sample on; its `RolloutStatus` has `ok=False`,
-a message, `n_valid` (valid future samples) and `t_last_valid` (time, or step index, of the
-last valid sample; for a context, absolute, and so are the times in a context's status
-message: "at t=…" is absolute and "at step k" adds "after the context end (t=…)"). Other
-members of a batch are unaffected. For the direct forecaster the status marks the first
-invalid horizon.
+A result is never silently truncated. A member whose state becomes non-finite, leaves
+`|x| <= max_abs` (default 1e10) or whose solver fails is NaN from that sample on; its status has
+`ok=False`, a message, `n_valid` (valid samples) and `t_last_valid` (time, or step index, of the
+last valid sample). Other members of a batch are unaffected. For the direct forecaster the
+status marks the first invalid horizon.
 
 ## Limitations
-- History and direct models are discrete-time maps on a regular grid; irregular sampling is
-  refused (use the state path with target times).
-- The direct forecaster is experimental and has no controls.
-- Horizons are in steps; irregular continuous forecasts need target times (`model.forecast(x0,
-  t=...)`).
-- `tune=True` depends on the selection module (M6b); without it the call raises
-  `NotImplementedError`.
-- History models are not saved by `sindy.save` yet.
+- Delay and direct models are discrete-time maps on a regular grid; irregular sampling is
+  refused (use a continuous model with `simulate(x0, t)`).
+- The direct forecaster is experimental and has no inputs.
+- PDE models (`grid=`) cannot be simulated or forecast.
+- Delay models, the direct forecaster and the baselines are not saved by `sindy.save`.

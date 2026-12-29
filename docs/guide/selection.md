@@ -1,16 +1,63 @@
-# Validation-based model selection (`tune=True`, `sindy.select`)
+# Tuning: validation-based selection (`"auto"`, `autotune=True`, `sindy.select`)
+
+A setting given as `"auto"` or as a list of candidates is chosen on validation data; everything
+else is fixed. `autotune=True` makes every component you did not pass `"auto"`.
 
 ```python
-model = sindy.fit(X, dt=dt, objective="discovery", tune=True)               # internal split
-model = sindy.fit(X_train, dt=dt, objective="forecasting", tune=True, validation=X_valid)
+import numpy as np
+from scipy.integrate import solve_ivp
+import sindy
+
+A = np.array([[-0.1, 2.0], [-2.0, -0.1]])
+dt = 0.01
+t = np.arange(0, 10, dt)
+sim = lambda x0: solve_ivp(lambda _, v: A @ v, (0, t[-1]), x0, t_eval=t,
+                           rtol=1e-12, atol=1e-12).y.T
+X, X_valid = sim([2.0, 0.0]), sim([0.0, 1.5])
+
+model = sindy.fit(X, dt, autotune=True)                  # threshold, degree, differentiation
+model = sindy.fit(X, dt, optimizer=sindy.STLSQ(threshold="auto"))       # one setting
+model = sindy.fit(X, dt, optimizer=sindy.STLSQ(threshold=[0.02, 0.05, 0.2]),
+                  library=sindy.Polynomial(degree=[1, 2]))              # candidate lists
+model = sindy.fit(X, dt, autotune=True, objective="forecasting", validation=X_valid,
+                  tuning=sindy.select.Options(n_bootstrap=0))
 print(model.summary())            # ends with a "selection:" block
-model.selection                   # SelectionReport; model.selection.as_dict() is JSON-ready
+report = model.selection          # SelectionReport; report.as_dict() is JSON-ready
+again = sindy.fit(X_valid, dt, **model.settings)          # refit the chosen settings
 ```
 
-`tune=False` (the default) is the plain fit, unchanged. `objective=`, `validation=`, `budget=`,
-`horizons=` and `refit=` only apply with `tune=True`. All other selection options are keyword
-arguments of `sindy.select.tune` and pass through `sindy.fit`. Plan: MASTER_PLAN §7.2;
-capability PR-15; tests `tests/sindy/test_m6b_selection.py`.
+| tunable setting | `"auto"` candidates (default first where it applies) |
+|---|---|
+| `STLSQ(threshold=)`, `SR3(lam=)`, `ConstrainedSR3(lam=)`, `Lasso(alpha=)` | the data-scaled sparsity grid (§2) |
+| `STLSQ(alpha=)` (ridge) | 0.05, 0, 1e-3, 1e-2, 0.1 |
+| `Polynomial(degree=)` | 1, 2, 3 (delay models: 1, 2) |
+| `SmoothedFiniteDifference(window_length=)` | 11, 7, 15 (windows above a quarter of the shortest trajectory are skipped) |
+| `differentiation=` | the default list of §2; a list of differentiators is used as given |
+| `library=[lib1, lib2, ...]` | the given libraries (continuous models only) |
+| `lags=` | 1, 2, 4, 8 (delay models; never set by `autotune`) |
+
+`autotune=True` sets `threshold`, `degree` and (continuous models) `differentiation` to `"auto"`
+for the components you did not pass; `lags` is tuned only if you write `lags="auto"` or a list.
+Explicit values are never changed. Without anything to tune, `sindy.fit` is the plain fit, and
+`objective=`, `validation=` and `tuning=` raise a `ValueError`. `objective` is `"discovery"`
+(default) or `"forecasting"`. Rarely changed settings go in `tuning=sindy.select.Options(...)`:
+
+| `Options` field (default) | meaning (`sindy.select.tune` name) |
+|---|---|
+| `max_fits` (200) | candidate-fit budget (`budget`) |
+| `validation_fraction` (0.25) | share of the data used for validation (`valid_fraction`) |
+| `split` ("block") | `"block"` or `"rolling"` for one trajectory (`scheme`) |
+| `n_folds` (3), `n_validation_blocks` (1) | rolling folds; validation units in a block split (`n_valid_blocks`) |
+| `criterion` (None: from the objective), `rule` ("auto"), `tolerance` (0.05) | §3, §4 |
+| `horizons` (None: 10, 25, 50 steps), `n_origins` (20) | rollout criterion |
+| `n_bootstrap` (8) | stability refits per candidate (0 skips them) |
+| `n_thresholds` (10), `seed` (0) | sparsity-grid size; bootstrap seed |
+| `refit` (True) | §5 |
+
+`sindy.select.tune(x, dt, ...)` is the underlying function; it also takes `test_fraction`
+(sealed tail), `reference=` (the reference differentiation) and an explicit `pool=`, which
+`sindy.fit` does not expose. Plan: MASTER_PLAN §7.2; capability PR-15; tests
+`tests/sindy/test_m6b_selection.py`.
 
 ## 1. Splits of the raw observations
 
@@ -21,23 +68,23 @@ across a boundary.
 | data | split (`kind`) | validation units |
 |---|---|---|
 | several trajectories | hold out complete trajectories (`"trajectories"`): the last `round(test_fraction·B)` are sealed test, the `max(1, round(valid_fraction·B))` before them validate, the rest train. The input order decides. | one per held-out trajectory |
-| one trajectory | chronological `train | gap | valid [| gap | test]` (`"block"`). `n_valid_blocks=k` cuts the validation range into k units separated by gaps. | 1, or k |
-| one trajectory, `scheme="rolling"` | `n_folds` rolling origins: fold j trains on `[0, a_j)` and validates on the j-th of `n_folds` equal blocks of the validation range | one per fold |
+| one trajectory | chronological `train | gap | valid [| gap | test]` (`"block"`). `Options(n_validation_blocks=k)` cuts the validation range into k units separated by gaps. | 1, or k |
+| one trajectory, `Options(split="rolling")` | `n_folds` rolling origins: fold j trains on `[0, a_j)` and validates on the j-th of `n_folds` equal blocks of the validation range | one per fold |
 | `validation=` given | `"explicit"`: all of X trains, every validation trajectory is one unit | one per trajectory |
 
-With `scheme="rolling"` the purge gap is applied **per fold**. The gap and the validation block of
+With `split="rolling"` the purge gap is applied **per fold**. The gap and the validation block of
 fold j lie inside the training prefix of fold j+1. Perturbing a "gap" sample can therefore change
 later folds' training fits, and so the selection. This is by design (review M6 n-1). The sealed
 test tail is never read by any fold.
 
-`validation=` takes an array or a list of arrays sampled with the training `dt`, or a dict
+`validation=` takes an array or a list of arrays sampled with the training step, or a dict
 `{"x": ..., "dt" | "t": ..., "u": ...}`. With controls the dict and its `"u"` are required.
 The internal-split options do not apply to explicit validation data: `validation=` together with
-a non-default `test_fraction`, `scheme` or `n_valid_blocks` raises a `ValueError` naming them,
+a non-default `test_fraction`, `split` (`scheme`) or `n_validation_blocks` raises a `ValueError` naming them,
 and the report's `settings` records the split options (`valid_fraction`, `test_fraction`,
 `scheme`, `n_folds`, `n_valid_blocks`) as `null` for an explicit split.
 
-**Sealed tail.** `test_fraction` (default 0) reserves the end of the data (or the last
+**Sealed tail.** `test_fraction` (default 0; `sindy.select.tune` only) reserves the end of the data (or the last
 trajectories). Fitting, selection and the refit never read it. It is preceded by a purge gap.
 
 **Purge.** The gap is `max over the pool and the reference of reach(differentiation) + 1`,
@@ -67,39 +114,35 @@ the report carries `fallback=True` and the warning "frozen-default fallback".
 base configuration (the given or default components, i.e. the *default* arm). Each axis
 combination then gets its own threshold grid:
 
-- **differentiation**: the base, `FiniteDifference(order=4)`, `SmoothedFiniteDifference`
-  with windows 7 and 15 (only windows ≤ a quarter of the training block). `differentiations=`
-  replaces this list. `SavitzkyGolay` can be added. It is not a default because it is slower.
-- **library**: a `Polynomial` base varies the degree (`degrees=`, default 1, 2, 3). Other
-  libraries stay fixed.
-- **ridge alpha** (STLSQ): `alphas=`, default the base alpha only.
-- **threshold** (data-scaled): `n_thresholds` (default 10) values, log-spaced between
+- **differentiation** (`differentiation="auto"`): the base `FiniteDifference()`,
+  `FiniteDifference(order=4)`, `SmoothedFiniteDifference` with windows 7 and 15 (only windows ≤ a
+  quarter of the training block). A list replaces this pool. `SavitzkyGolay` can be listed; it is
+  not a default because it is slower.
+- **library**: `Polynomial(degree="auto")` varies the degree (1, 2, 3), a list of degrees uses
+  those; `library=[...]` compares whole libraries. Other libraries stay fixed.
+- **ridge alpha** (STLSQ): `STLSQ(alpha="auto")` or a list; by default the given alpha only.
+- **threshold** (data-scaled): `n_thresholds` (default 10) values (`"auto"`; a list gives the values), log-spaced between
   `max(5th percentile, 1e-4·max)` and `max` of |ξ_LS|. ξ_LS is the unregularized least-squares
   solution of that (differentiation, library) on the training rows. STLSQ uses the values as
   thresholds. SR3 maps them to `lam = thr²/(2ν)` (l0) or `thr/ν` (l1). Lasso instead uses
   `alpha_max · geomspace(1e-4, 1, n)` with `alpha_max = max|Θᵀẏ|/N`.
-- **history length L**: an axis of delay models only, so it is not part of this pool.
-  `sindy.fit(..., tune=True, lags=...)` raises a `ValueError` that points to the two entry
-  points that select L: `sindy.forecast(context, horizon, dt=dt, kind="history", tune=True)`
-  (with `lags=None`, L is selected from 1, 2, 4, 8 on the context) and
-  `sindy.select.tune_context(context, kind="history", lags=None, ...)` (§6).
+- **history length L**: an axis of delay models only (`lags="auto"` or a list), selected by the
+  map path of §6, not part of this pool.
 
 A pool built for one objective serves every criterion: criteria are compared on equal pools
 (`select(report, criterion)`). `pool=` passes an explicit pool. Entries may hold component
 objects instead of params dicts when a component cannot be serialized.
 
-**Budget.** The budget counts candidate training fits (configs × folds), default 200. A larger
+**Budget.** The budget (`Options(max_fits=)`) counts candidate training fits (configs × folds), default 200. A larger
 pool is thinned deterministically: the base is kept and evenly spaced entries of the rest are
 taken. The report gives the truncation and the actual `n_fits`, which includes bootstrap refits
 and the final refit. The budget therefore does **not** bound the total cost: with the default
 `n_bootstrap=8` every candidate also gets 8 stability refits, so a 121-candidate pool costs
-about 1,090 fits, whatever the objective. Pass `n_bootstrap=0` to `sindy.fit(..., tune=True)`
-when the stability column is not needed; the context path (`sindy.forecast(..., tune=True)`)
-does not expose this yet (open item, M6 report).
+about 1,090 fits, whatever the objective. Pass `tuning=sindy.select.Options(n_bootstrap=0)` when the stability column is not needed.
 
 ## 3. Criteria (validation data only, unless stated)
 
-Every candidate is fitted on each fold's training block exactly as `SINDy.fit` would fit it.
+Every candidate is fitted on each fold's training block exactly as `sindy.fit` would fit it.
 Its scores are then means over the validation units. Denominators come from the training scale:
 s_x,j is the std of training state j, and s_d,j is the std of the reference derivative of
 output j on the training block. Both are floored at `1e-6·max + 1e-12`.
@@ -116,8 +159,8 @@ output j on the training block. Both are floored at `1e-6·max + 1e-12`.
 ## 4. Selection rules (predeclared, recorded)
 
 `objective="discovery"` → criterion `derivative`. `objective="forecasting"` → criterion
-`rollout`. `criterion=` overrides it, and `rule=` (`"auto"`, `"1se"`, `"tolerance"`, `"min"`)
-sets the rule.
+`rollout`. `Options(criterion=)` overrides it, and `Options(rule=)` (`"auto"`, `"1se"`, `"tolerance"`,
+`"min"`) sets the rule.
 
 Let L_i be the criterion loss (stability: 1 − stability) and best = argmin L over candidates
 that did not fail.
@@ -144,13 +187,13 @@ rule scales with the actual sampling variability instead.
 
 ## 5. Refit (predeclared)
 
-`refit=True` (default): the chosen configuration is refitted on train + validation. For one
+`Options(refit=True)` (default): the chosen configuration is refitted on train + validation. For one
 trajectory this means two segments, with the gap excluded. Otherwise it means the training
 plus validation trajectories (`validation=` data included). `refit=False` keeps the training
 block (last fold). The report's `refit` gives the data used.
 
 `refit="all"` refits on every non-test sample of each trajectory as one contiguous
-segment, gap included. The context hook uses this mode.
+segment, gap included. The v1 context hook uses this mode.
 
 The report records whether the refit changed the selected support
 (`model.selection.refit["support_changed"]`, with a warning). Selection compares the candidates'
@@ -158,32 +201,33 @@ training-block fits; the returned model is the refit, and a coefficient near the
 switch on or off when data are added. In the M6c pilot this happened in up to 80 % of the noisy
 Lorenz cases and never on clean data.
 
-## 6. Context forecasting (`sindy.forecast(..., tune=True)`)
+## 6. Discrete and delay models; context forecasting
 
-`sindy.select.tune_context(context, kind=, dt=, u=, lags=, library=, optimizer=,
-differentiation=, fit_kw=)` returns `(model, report, fallback_message)`. It uses only the
-context:
+`sindy.fit(x, discrete=True, ...)` and `sindy.fit(y, t, lags=..., ...)` tune on **one
+trajectory** with the map path (`sindy.select._tune_map`):
 
-- a chronological `train | gap | valid` split inside the context (valid fraction 0.25);
-- objective `"forecasting"` (rollout criterion; one validation unit, so the 5 % tolerance rule);
-- a refit on the whole context.
+- a chronological `train | gap | valid` split (valid fraction 0.25);
+- the simulation (rollout) criterion: the model's own iteration from validation windows, with the
+  known inputs; one validation unit, so the 5 % tolerance rule;
+- a refit on the whole trajectory.
 
-A `library`, `optimizer` or `differentiation` given by the user fixes that axis.
+| model | pool axes | purge |
+|---|---|---|
+| map (`discrete=True`) | degree 1–3 if `"auto"`, sparsity grid (LS on next-state targets) | 2 |
+| delay (`lags=`) | L ∈ (1, 2, 4, 8) for `lags="auto"` (or the given list, or the given L); degree 1–2 if `"auto"`; sparsity grid. A (L, library) pair needs ≥ 2P training windows. | max L + 1 |
 
-| kind | model | pool axes | purge |
-|---|---|---|---|
-| `"state"` | `SINDy` (via `tune`) | differentiation, degree 1–3, threshold grid | as §1 |
-| `"discrete"` | `DiscreteSINDy` | degree 1–3, threshold grid (LS on next-state targets) | 2 |
-| `"history"` | `HistoryModel` | L ∈ (1, 2, 4, 8) if `lags=None`, else the given L; degree 1–2; threshold grid. A (L, library) pair needs ≥ 2P training windows. | max L + 1 |
+Derivative, stability and AIC/BIC are not defined for maps and are reported as `NaN`. If the
+trajectory is too short (training block < max(20, 2P) or validation block < max(10, L + 11)),
+the defaults are fitted on the whole trajectory, with `fallback=True` and a message. The report
+records the L values in the pool (`settings["lags"]`) and the chosen one
+(`settings["lags_chosen"]`); `model.lags` is the chosen L. Of the `Options`, only `horizons`
+applies; `validation=`, `x_next` and library lists are not supported here.
 
-For maps the rollout is the model's own `forecast` from validation windows, with the known
-controls. Derivative, stability and AIC/BIC are not defined for maps and are reported as
-`NaN`. If the context is too short (training block < max(20, 2P) or validation block <
-max(10, L + 11)), the frozen defaults are fitted on the whole context. The report then has
-`fallback=True` and the message says why. `sindy.forecast(..., kind="history", tune=True)`
-passes `lags` through unchanged, so `lags=None` tunes L there too; `lags=L` fixes it. With
-`tune=False`, `lags=None` means `DEFAULT_LAGS = 4`. For `kind="history"` the report records
-the L values in the pool (`settings["lags"]`) and the chosen one (`settings["lags_chosen"]`).
+**Context forecasting.** `sindy.fit(context, t, autotune=True, objective="forecasting")`
+tunes on the context alone (with the internal split of §1), and `.forecast(steps=H)` continues
+it. The v1 function `sindy.forecasting.forecast(context, horizon, ..., tune=True)` keeps its v1
+selection: `sindy.select.tune_context` (chronological split inside the context, rollout
+criterion, refit on the whole context, `refit="all"`).
 
 ## 7. Report (`model.selection`)
 
@@ -194,23 +238,20 @@ tolerance, number of eligible candidates, pool truncation), `split` (kind, index
 every train / valid / gap / test segment, purge, description), `n_fits`, `wall_time`,
 `failures`, `warnings`, `settings`, `refit`, `fallback`. `as_dict()` is JSON-serializable
 (non-finite numbers become `null`). `coefficients[i][f]` holds candidate i's training
-coefficients in fold f. It is used by the leakage tests and is not serialized. A new `fit()`
-on the model drops a stale report. The report is not saved by `sindy.save`.
+coefficients in fold f. It is used by the leakage tests and is not serialized. A refit drops a stale report. The report is not saved by `sindy.save`.
 
 ## 8. What is not done
 
 - **No ground truth.** No argument accepts true equations or supports. The *oracle* pick from
   the saved pool (MASTER_PLAN §8.3) is a post hoc diagnostic in the benchmark
   (`sindy-bench/`), never in `src/`.
-- PDE fields (`grid=`) and weak libraries are refused with `tune=True` (`NotImplementedError`),
-  and so are `mode` other than `"shared"`, `sample_weight` and supplied `x_dot`.
-- History-length selection exists only for delay models, through the context path (§6):
-  `sindy.forecast(..., kind="history", tune=True)` or `sindy.select.tune_context(kind="history",
-  lags=None)`. `sindy.fit(tune=True)` fits state-space SINDy models and refuses `lags=`.
+- PDE fields (`grid=`) and weak libraries are refused when anything is tuned
+  (`NotImplementedError`), and so are `mode` other than `"shared"`, `sample_weight`,
+  `balance_trajectories=True` and supplied `x_dot`. For one model per trajectory, tune each
+  trajectory: `[sindy.fit(xi, t, autotune=True) for xi in trajectories]`.
+- Discrete and delay tuning uses one trajectory (§6).
 - Rollout scoring uses fixed-step RK4 on the sample grid. It is not the adaptive integrator
-  of `forecast()`, so it can differ for stiff candidates.
-- `DiscreteSINDy` has no `sindy.fit` tuning path; `sindy.select.tune_context(kind="discrete")`
-  (used by `sindy.forecast(..., kind="discrete", tune=True)`, §6) exists.
+  of `simulate()`, so it can differ for stiff candidates.
 
 ## 9. Measured limitations (M6c development pilot)
 
@@ -225,20 +266,17 @@ changing them needs a preregistered comparison on fresh data.
   only on the oscillator. In the pilot, the forecasting objective had the higher support F1 on
   average. With noisy data, compare both objectives, inspect `model.selection.table`, and prefer
   several validation units so that the 1-SE rule applies (several validation trajectories, or the
-  internal split with `n_valid_blocks=k`).
+  internal split with `Options(n_validation_blocks=k)`).
 - **Selection can be worse than the defaults.** Under 5 % noise, forecasting selection forecast
   worse than the default configuration on the oscillator (score 0.147 vs 0.108) and on Lorenz
   (1.19 vs 0.63); at 1 % it was better on every system. On Lorenz (dt = 0.002) the default rollout
   horizons (10/25/50 steps) are far shorter than the forecast horizon of interest. Set
-  `horizons=` to the horizon you care about.
+  `Options(horizons=...)` to the horizon you care about.
 - **History models.** Tuned delay models with long lags can be unstable. On clean Lorenz observed
   in x only, the tuned history model diverged in 67 % of the test forecasts. Check
   `forecast(...).status`.
 - **Cost.** The default pool is 121 candidates and 1,090 fits including the bootstrap stability
   refits. Single-threaded tuning took 3–5 s with 1,000–2,000 training samples and 9–16 s with
-  5,000. Use `n_bootstrap=0` when the stability column is not needed (122 fits).
-  The same applies to context forecasts: `sindy.forecast(context, ..., tune=True,
-  n_bootstrap=0)` (kind `"state"`) passes it to the selection, and the default stays 8. The
-  context criterion is the rollout error, so the chosen candidate does not change. Context
-  tuning of maps (`"discrete"`, `"history"`) runs no stability refits, so `n_bootstrap` is
-  refused there, and with `tune=False` (M6.5c).
+  5,000. Use `tuning=sindy.select.Options(n_bootstrap=0)` when the stability column is not
+  needed (122 fits). With the rollout criterion (forecasting) the chosen candidate does not
+  change. Tuning of maps runs no stability refits.
