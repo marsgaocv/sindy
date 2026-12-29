@@ -129,7 +129,7 @@ def main(argv=None) -> int:
     tools = {k: sha(r / "sindy-bench/tools/perf_baseline.py") for k, r in arms.items()}
     if len(set(tools.values())) != 1:
         raise SystemExit(f"perf_baseline.py differs across arms: {tools}")
-    out = Path(a.out)
+    out = Path(a.out).resolve()  # absolute: perf_baseline runs with cwd = the arm root (F-0024)
     out.mkdir(parents=True, exist_ok=True)
     meta = {"arms": {k: {"root": str(r),
                          "head": subprocess.run(["git", "-C", str(r), "rev-parse", "HEAD"],
