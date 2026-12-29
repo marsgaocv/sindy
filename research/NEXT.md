@@ -1,5 +1,9 @@
 # Next
 
+**M8b (D-0036/D-0037): API and naming review delivered, proposal only.** docs/reviews/M8b_API_NAMING_REVIEW.md
+(decisions K1–K13, open questions O-1..O-9, defects D1–D13 not fixed). STOPPED for discussion. Do not
+implement, rename, push or run controlled experiments until the user decides. F1 stays unmerged.
+
 State: M0–M7 verified. M7 pushed: github main = tag checkpoint/m7-frozen = a089e5cd
 (research/push/M7_PUSH_AUDIT.md, fresh clone verified). **M8a complete (D-0034), not pushed**:
 branch `rsi/continuous` = M7 + M8a tooling + accepted A5; rejected attempts on `m8a/A1..A4`,
