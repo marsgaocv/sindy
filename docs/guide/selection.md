@@ -195,6 +195,12 @@ block (last fold). The report's `refit` gives the data used.
 `refit="all"` refits on every non-test sample of each trajectory as one contiguous
 segment, gap included. The v1 context hook uses this mode.
 
+The two context-forecasting paths therefore differ by default:
+`sindy.fit(context, dt, autotune=True, objective="forecasting")` refits on train + validation
+(gap left out), while `sindy.forecasting.forecast(context, ..., tune=True)` refits on the whole
+context. Pass `tuning=sindy.select.Options(refit="all")` to the first to reproduce the second
+(tutorial 03 checks this to 1e-12).
+
 The report records whether the refit changed the selected support
 (`model.selection.refit["support_changed"]`, with a warning). Selection compares the candidates'
 training-block fits; the returned model is the refit, and a coefficient near the threshold can

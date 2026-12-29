@@ -37,11 +37,11 @@ opt = sindy.STLSQ(threshold=0.05, alpha=1e-5)
 noisy = u + 0.05 * u.std() * np.random.default_rng(0).standard_normal(u.shape)
 for name, lib in (("strong", strong), ("weak", weak)):
     for label, data in (("clean", u), ("5% noise", noisy)):
-        m = sindy.SINDy(lib, opt).fit(data, dt=0.1, grid=grid)
-        print(f"{name:6s} {label:8s} (u)' = {m.equations(precision=4)[0]}")
+        m = sindy.fit(data, 0.1, grid=grid, library=lib, optimizer=opt)
+        print(f"{name:6s} {label:8s} u' = {m.equations(precision=4)[0]}")
 
-model = sindy.SINDy(weak, opt).fit(noisy, dt=0.1, grid=grid)
-u_t = model.predict_derivative(u)                      # grid-shaped field derivative (T, X, 1)
+model = sindy.fit(noisy, 0.1, grid=grid, library=weak, optimizer=opt)
+u_t = model(u)                                         # grid-shaped field derivative (T, X, 1)
 c = dict(zip(model.term_names, model.coefficients()[:, 0]))
 assert u_t.shape == u.shape and model.complexity == 2
 assert abs(c["u u_x"] + 1) < 0.02 and abs(c["u_xx"] - nu) < 0.005

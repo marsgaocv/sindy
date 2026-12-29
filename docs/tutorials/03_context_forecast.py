@@ -2,10 +2,13 @@
 
 Run: PYTHONPATH=src python docs/tutorials/03_context_forecast.py
 
-`sindy.forecast(context, horizon, dt=...)` fits a model on each context ALONE (nothing is
-shared between contexts) and forecasts the `horizon` samples after the context's last sample.
-The result carries the identified model, the rollout status, the latency of fit, tuning and
-rollout, and with `tune=True` the selection report (context-internal validation only).
+`sindy.fit(context, dt).forecast(steps=horizon)` identifies a model on the context and
+forecasts the `horizon` samples after the context's last sample. With several contexts and
+mode="independent", each context gets its own model (nothing is shared). With
+`autotune=True, objective="forecasting"` the settings are selected on the context itself
+(context-internal validation only); the selection report is `model.selection`.
+`sindy.forecasting.forecast` is the same pipeline in one call that also reports per-stage
+latency.
 """
 import numpy as np
 
@@ -32,49 +35,64 @@ def nrmse(pred, truth):
     return float(np.sqrt(np.mean((pred - truth) ** 2)) / truth.std())
 
 
-# 1. One context, frozen defaults (tune=False: nothing is selected on the data). The default
-#    library Polynomial(2) cannot represent the cubic term x^2 v of Van der Pol, so the
-#    identified model is wrong and the forecast is poor.
-one = sindy.forecast(contexts[0], horizon=horizon, dt=dt)
+# 1. One context, frozen defaults (nothing is selected on the data). The default library
+#    Polynomial(2) cannot represent the cubic term x^2 v of Van der Pol, so the identified
+#    model is wrong and the forecast is poor.
+model = sindy.fit(contexts[0], dt)
+one = model.forecast(steps=horizon)
 print("identified on context 0:")
-one.model.print()
+print(model)
 print(f"forecast t = {one.t[0]:.2f} ... {one.t[-1]:.2f} (absolute: context ends at "
-      f"t = {(T - 1) * dt:.2f}); ok = {one.ok}; NRMSE = {nrmse(one.states, truths[0]):.2e}")
-print("latency [s]:", {k: round(v, 4) for k, v in one.latency.as_dict().items()})
+      f"t = {(T - 1) * dt:.2f}); ok = {one.ok}; NRMSE = {nrmse(one.x, truths[0]):.2e}")
 
-# 2. A batch of independent contexts: one model per context, per-member status and latency.
-#    Frozen settings are whatever components you pass; here a cubic library.
+# 2. A batch of independent contexts: one model per context (mode="independent"),
+#    per-member status. Frozen settings are whatever components you pass; here a cubic library.
 cubic = sindy.Polynomial(3)
-batch = sindy.forecast(contexts, horizon=horizon, dt=dt, library=cubic)
-errs = [nrmse(batch.states[i], truths[i]) for i in range(len(batch))]
-print(f"batch: states {batch.states.shape}, ok = {batch.ok}, "
+models = sindy.fit(contexts, dt, library=cubic, mode="independent")
+batch = models.forecast(steps=horizon)                  # continues every context
+errs = [nrmse(batch.x[i], truths[i]) for i in range(len(batch))]
+print(f"batch: {len(models)} models, states {batch.x.shape}, ok = {batch.ok}, "
       f"NRMSE per context = {[f'{e:.1e}' for e in errs]}")
 
-# 3. tune=True: context-internal selection (chronological train | gap | valid split of the
-#    context, rollout criterion, refit on the whole context).
-tuned = sindy.forecast(contexts[0], horizon=horizon, dt=dt, tune=True)
-print(f"tune=True: tuned = {tuned.tuned}, fallback = {tuned.fallback}, "
-      f"{tuned.selection.n_fits} fits (incl. stability bootstrap refits), "
-      f"NRMSE = {nrmse(tuned.states, truths[0]):.2e}")
-print("latency [s]:", {k: round(v, 4) for k, v in tuned.latency.as_dict().items()})
-print("\n".join(tuned.selection.summary_lines()))
-tuned.model.print()
+# 3. autotune=True, objective="forecasting": context-internal selection (chronological
+#    train | gap | valid split of the context, rollout criterion). refit="all" refits the
+#    chosen settings on the whole context, gap included.
+tuned_model = sindy.fit(contexts[0], dt, autotune=True, objective="forecasting",
+                        tuning=sindy.select.Options(refit="all"))
+tuned = tuned_model.forecast(steps=horizon)
+sel = tuned_model.selection
+print(f"autotune: fallback = {sel.fallback}, {sel.n_fits} fits (incl. stability bootstrap "
+      f"refits), NRMSE = {nrmse(tuned.x, truths[0]):.2e}")
+print("\n".join(sel.summary_lines()))
+print(tuned_model)
 
 # 4. A context too short for a reliable split falls back to the frozen defaults and says why.
-short = sindy.forecast(contexts[0][:25], horizon=8, dt=dt, tune=True)
-print(f"short context: fallback = {short.fallback}; message: {short.message}")
+short = sindy.fit(contexts[0][:25], dt, autotune=True, objective="forecasting")
+print(f"short context: fallback = {short.selection.fallback}; "
+      f"message: {short.selection.warnings[0]}")
 
-# 5. Checks.
-assert one.ok and np.isclose(one.t[0], T * dt) and one.states.shape == (horizon, 2)
-assert nrmse(one.states, truths[0]) > 0.1                  # degree 2 misses x^2 v
-assert batch.ok and batch.states.shape == (3, horizon, 2) and max(errs) < 1e-3
-loop0 = sindy.forecast(contexts[0], horizon=horizon, dt=dt, library=cubic)
-np.testing.assert_array_equal(batch.states[0], loop0.states)  # batch = loop over contexts
-lat = one.latency
+# 5. The one-call form reports the latency of fit, tuning and rollout. It returns the same
+#    forecasts as steps 1 and 3.
+timed = sindy.forecasting.forecast(contexts[0], horizon=horizon, dt=dt)
+timed_tuned = sindy.forecasting.forecast(contexts[0], horizon=horizon, dt=dt, tune=True)
+print("latency [s]:", {k: round(v, 4) for k, v in timed.latency.as_dict().items()})
+print("latency, tuned [s]:", {k: round(v, 4) for k, v in timed_tuned.latency.as_dict().items()})
+
+# 6. Checks.
+assert one.ok and np.isclose(one.t[0], T * dt) and one.x.shape == (horizon, 2)
+assert nrmse(one.x, truths[0]) > 0.1                       # degree 2 misses x^2 v
+assert batch.ok and batch.x.shape == (3, horizon, 2) and max(errs) < 1e-3
+loop0 = sindy.fit(contexts[0], dt, library=cubic).forecast(steps=horizon)
+np.testing.assert_array_equal(batch.x[0], loop0.x)          # batch = loop over contexts
+np.testing.assert_array_equal(models[0].coefficients(),
+                              sindy.fit(contexts[0], dt, library=cubic).coefficients())
+assert not sel.fallback and nrmse(tuned.x, truths[0]) < 1e-3   # selection found degree 3
+assert sel.chosen_config["library"]["degree"] == 3
+assert short.selection.fallback and short.selection.warnings
+np.testing.assert_allclose(timed.states, one.x, rtol=0, atol=1e-10)
+np.testing.assert_allclose(timed_tuned.states, tuned.x, rtol=0, atol=1e-10)
+lat = timed.latency
 assert lat.fit > 0 and lat.tune == 0 and lat.rollout > 0
 assert np.isclose(lat.total, lat.fit + lat.tune + lat.rollout)
-assert tuned.tuned and not tuned.fallback and tuned.latency.tune > 0 and tuned.latency.fit == 0
-assert nrmse(tuned.states, truths[0]) < 1e-3              # selection found degree 3
-assert tuned.selection.chosen_config["library"]["degree"] == 3
-assert short.fallback and not short.tuned and short.message
+assert timed_tuned.tuned and timed_tuned.latency.tune > 0 and timed_tuned.latency.fit == 0
 print("03_context_forecast: all checks passed")

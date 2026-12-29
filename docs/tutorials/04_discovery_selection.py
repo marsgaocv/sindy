@@ -3,7 +3,7 @@
 Run: PYTHONPATH=src python docs/tutorials/04_discovery_selection.py
 
 A lightly damped oscillator  x' = v,  v' = -x - 0.05 v  has a weak damping term (0.05) below
-the default STLSQ threshold (0.1), so the default fit misses it. `tune=True` builds a
+the default STLSQ threshold (0.1), so the default fit misses it. `autotune=True` builds a
 candidate pool from the training data (threshold grid scaled to the data, differentiation,
 library degree), scores every candidate on validation data only, and picks the simplest
 candidate within one standard error of the best validation derivative error (1-SE rule; with
@@ -34,19 +34,19 @@ names = ["x", "v"]
 
 
 def has_damping(model):
-    return model.coefficients[model.term_names.index("v"), names.index("v")] != 0
+    return model.coefficients()[model.term_names.index("v"), names.index("v")] != 0
 
 
 # 1. Default fit: the weak term is thresholded away.
-default = sindy.fit(train, dt=dt, feature_names=names)
+default = sindy.fit(train, dt, state_names=names)
 print("default fit (STLSQ threshold 0.1):")
-default.print()
+print(default)
 
 # 2. Discovery selection with explicit validation trajectories (3 independent units -> 1-SE).
-#    degrees=(1, 2) narrows the library-degree axis of the pool (default 1, 2, 3) to keep this
-#    tutorial fast; every other pool axis is the default.
-model = sindy.fit(train, dt=dt, feature_names=names, objective="discovery", tune=True,
-                  validation=valid, degrees=(1, 2))
+#    Polynomial(degree=[1, 2]) narrows the library-degree axis of the pool (autotune default
+#    1, 2, 3) to keep this tutorial fast; autotune=True makes every other setting "auto".
+model = sindy.fit(train, dt, state_names=names, objective="discovery", autotune=True,
+                  validation=valid, library=sindy.Polynomial(degree=[1, 2]))
 print("\nselected (objective='discovery'):")
 print(model.summary())
 
@@ -68,19 +68,20 @@ print(f"rule {rep.rule}: bound {rep.selection['bound']:.3g}, {rep.n_fits} fits, 
 rng = np.random.default_rng(0)
 x = traj([1.0, 0.0], 800)
 x_noisy = x + 0.01 * x.std(axis=0) * rng.standard_normal(x.shape)
-noisy = sindy.fit(x_noisy, dt=dt, feature_names=names, objective="discovery", tune=True,
-                  degrees=(1, 2))
+noisy = sindy.fit(x_noisy, dt, state_names=names, objective="discovery", autotune=True,
+                  library=sindy.Polynomial(degree=[1, 2]))
 print(f"\n1 % noise, rule {noisy.selection.rule}: {noisy.equations()}  "
       f"-> damping term kept: {has_damping(noisy)}")
 
 # 4. Checks.
-true = np.zeros_like(model.coefficients)
+coef = model.coefficients()
+true = np.zeros_like(coef)
 true[model.term_names.index("v"), 0] = 1.0
 true[model.term_names.index("x"), 1] = -1.0
 true[model.term_names.index("v"), 1] = -C
 assert not has_damping(default)                             # default misses the 0.05 term
-np.testing.assert_array_equal(model.coefficients != 0, true != 0)   # exact support
-assert np.abs(model.coefficients - true).max() < 1e-4
+np.testing.assert_array_equal(coef != 0, true != 0)         # exact support
+assert np.abs(coef - true).max() < 1e-4
 assert rep.rule == "1se" and rep.objective == "discovery" and not rep.fallback
 assert "selection: objective=discovery" in model.summary()
 assert not has_damping(noisy)                               # the documented limitation

@@ -28,27 +28,28 @@ opt = sindy.STLSQ(threshold=0.05, alpha=1e-5)
 
 # 1. Strong form, spectral spatial derivatives, clean data.
 strong_lib = sindy.PDELibrary(funcs, derivative_order=2, method="spectral")
-strong = sindy.SINDy(strong_lib, opt, sindy.FiniteDifference(order=4)).fit(u, dt=dt, grid=grid)
-print("strong, clean:   (u)' =", strong.equations(precision=4)[0])
+strong = sindy.fit(u, dt, grid=grid, library=strong_lib, optimizer=opt,
+                   differentiation=sindy.FiniteDifference(order=4))
+print("strong, clean:    u' =", strong.equations(precision=4)[0])
 
 # 2. Strong and weak form on 5 % noise.
 rng = np.random.default_rng(0)
 noisy = u + 0.05 * u.std() * rng.standard_normal(u.shape)
-strong_n = sindy.SINDy(strong_lib, opt).fit(noisy, dt=dt, grid=grid)
+strong_n = sindy.fit(noisy, dt, grid=grid, library=strong_lib, optimizer=opt)
 weak_lib = sindy.WeakPDELibrary(funcs, derivative_order=2, n_windows=100, window=(31, 41),
                                 p=4, seed=0)
-weak_n = sindy.SINDy(weak_lib, opt).fit(noisy, dt=dt, grid=grid)
-print("strong, 5% noise: (u)' =", strong_n.equations(precision=4)[0])
-print("weak,   5% noise: (u)' =", weak_n.equations(precision=4)[0])
+weak_n = sindy.fit(noisy, dt, grid=grid, library=weak_lib, optimizer=opt)
+print("strong, 5% noise: u' =", strong_n.equations(precision=4)[0])
+print("weak,   5% noise: u' =", weak_n.equations(precision=4)[0])
 
-# 3. Field-shaped derivative prediction of the weak model.
-u_t = weak_n.predict_derivative(u)
-print("predict_derivative shape:", u_t.shape)
+# 3. Field-shaped right-hand side of the weak model: model(u) evaluates u_t on the field.
+u_t = weak_n(u)
+print("weak_n(u) shape:", u_t.shape)
 
 
 # 4. Checks: exact support and accurate coefficients where claimed.
 def coefs(m):
-    return {n: v for n, v in zip(m.term_names, m.coefficients[:, 0]) if v != 0}
+    return {n: v for n, v in zip(m.term_names, m.coefficients()[:, 0]) if v != 0}
 
 
 cs, cw = coefs(strong), coefs(weak_n)

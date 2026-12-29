@@ -7,16 +7,16 @@ a few seconds.
 
 | script | workflow |
 |---|---|
-| [`01_state_forecast.py`](01_state_forecast.py) | state path: fit Lorenz with `sindy.fit`, `model.summary()`, forecast from a held-out initial state against the true trajectory |
-| [`02_history_forecast.py`](02_history_forecast.py) | history path: damped oscillator observed in x only, `HistoryModel(lags=2)` recovers the exact delay recursion; `lags=1` cannot |
-| [`03_context_forecast.py`](03_context_forecast.py) | context path: `sindy.forecast(context, horizon=64, dt=...)` for one context and a batch, latency fields, `tune=True` vs `tune=False`, short-context fallback |
-| [`04_discovery_selection.py`](04_discovery_selection.py) | `objective="discovery"`, `tune=True`, `validation=`: recovers a weak term the default threshold misses; the selection block and table; the noise limitation of the rule |
+| [`01_state_forecast.py`](01_state_forecast.py) | state path: fit Lorenz with `sindy.fit(X, dt)`, `print(model)`, `model.summary()`, `model.simulate(x0, steps=...)` from a held-out initial state against the true trajectory |
+| [`02_history_forecast.py`](02_history_forecast.py) | history path: damped oscillator observed in x only, `sindy.fit(y, dt, lags=2)` recovers the exact delay recursion and `model.forecast(steps=...)` continues it; a one-lag map (`discrete=True`) cannot |
+| [`03_context_forecast.py`](03_context_forecast.py) | context path: `sindy.fit(context, dt).forecast(steps=64)` for one context and a batch (`mode="independent"`), `autotune=True, objective="forecasting"`, short-context fallback, per-stage latency from `sindy.forecasting.forecast` |
+| [`04_discovery_selection.py`](04_discovery_selection.py) | `objective="discovery"`, `autotune=True`, `validation=`: recovers a weak term the default threshold misses; the selection block and table; the noise limitation of the rule |
 | [`05_forecasting_selection.py`](05_forecasting_selection.py) | `objective="forecasting"` (rollout criterion) on noisy Duffing: held-out forecast error of default, forecasting-selected and discovery-selected fits, `Persistence` and `LinearAR` baselines |
-| [`06_controls.py`](06_controls.py) | forced oscillator with input u: known future controls as linear, zero-order-hold and callable inputs; missing or out-of-range controls raise |
-| [`07_discrete.py`](07_discrete.py) | `DiscreteSINDy` on the Hénon map, forecast by iteration (single and batch), loss of accuracy under chaos |
-| [`08_pde.py`](08_pde.py) | 1-D advection-diffusion with an analytic solution: strong form (spectral) and weak form, term recovery on clean and 5 % noisy fields |
+| [`06_controls.py`](06_controls.py) | forced oscillator with input u: `model.simulate(x0, t, u=...)` with linear, zero-order-hold and callable inputs; missing or out-of-range controls raise |
+| [`07_discrete.py`](07_discrete.py) | `sindy.fit(X, discrete=True)` on the Hénon map, `model.simulate` by iteration (single and batch), loss of accuracy under chaos |
+| [`08_pde.py`](08_pde.py) | 1-D advection-diffusion with an analytic solution: strong form (spectral) and weak form via `sindy.fit(u, dt, grid=...)`, term recovery on clean and 5 % noisy fields, `model(u)` |
 | [`09_compat.py`](09_compat.py) | the PySINDy-shaped layer `sindy.compat.pysindy` running a classic PySINDy snippet without PySINDy or scikit-learn |
-| [`10_direct_experimental.py`](10_direct_experimental.py) | experimental `DirectForecaster`: its warning, and one comparison with recursive rollout of `HistoryModel` |
+| [`10_direct_experimental.py`](10_direct_experimental.py) | experimental `sindy.forecasting.DirectForecaster`: its warning, and one comparison with recursive rollout of the delay model `sindy.fit(y, dt, lags=2)` |
 
 ## Running them
 

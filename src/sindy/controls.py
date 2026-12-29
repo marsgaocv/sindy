@@ -118,7 +118,7 @@ def as_function(u, n_u: int, t=None, kind: str = "linear"):
     u: callable, or samples at the forecast times `t` (shape (len(t), n_u) or (len(t),))."""
     if u is None:
         raise ValueError(f"the model was fitted with {n_u} control input(s); pass u= (a "
-                         "callable u(t) or samples at the forecast times)")
+                         "callable u(t) or samples at the output times)")
     if callable(u):
         def f(tt):
             return _check_u(u(tt), n_u, f"t={tt:.6g}")

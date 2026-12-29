@@ -8,8 +8,9 @@ of dimension n observed in one coordinate obeys an exact linear recursion in n d
 
     x[k+1] = a x[k] + b x[k-1],  a = 2 exp(-zeta w dt) cos(w_d dt),  b = -exp(-2 zeta w dt)
 
-with w_d = w sqrt(1 - zeta^2). `HistoryModel(lags=2)` fits this map on causal delay
-coordinates [y_k, y_{k-1}] and forecasts from the last 2 observations.
+with w_d = w sqrt(1 - zeta^2). `sindy.fit(y, dt, lags=2)` fits this map on causal delay
+coordinates [x[k], x[k-1]]; `model.forecast(steps=N)` continues the training series from its
+last 2 observations.
 """
 import numpy as np
 
@@ -34,33 +35,33 @@ b_true = -np.exp(-2 * ZETA * W * dt)
 
 # 1. lags=2: exact delay recursion. Default library Polynomial(2) and STLSQ(threshold=0.1):
 #    on clean data the constant and quadratic delay terms are thresholded away.
-hist = sindy.HistoryModel(lags=2)
-hist.fit(train, dt=dt, feature_names=["x"])
+hist = sindy.fit(train, dt, lags=2, state_names=["x"])
+print(hist)
 print(hist.summary())
 print()
-window = train[-2:]                                    # last 2 observations, oldest first
-pred = hist.forecast(window, steps=len(future))     # times dt, 2 dt, ... after the window
-err2 = np.abs(pred.states - future).max()
-c = dict(zip(hist.term_names, hist.coefficients[:, 0]))
+pred = hist.forecast(steps=len(future))               # the N samples after the training series
+err2 = np.abs(pred.x - future).max()
+c = dict(zip(hist.term_names, hist.coefficients()[:, 0]))
 print(f"lags=2: a = {c['x[k]']:.6f} (true {a_true:.6f}), "
       f"b = {c['x[k-1]']:.6f} (true {b_true:.6f})")
 print(f"lags=2: max |forecast - truth| over {len(future)} steps = {err2:.2e}")
 
-# 2. lags=1: x[k+1] = c x[k] cannot oscillate; the forecast decays monotonically.
-hist1 = sindy.HistoryModel(lags=1)
-hist1.fit(train, dt=dt, feature_names=["x"])
-pred1 = hist1.forecast(train[-1:], steps=len(future))
-err1 = np.abs(pred1.states - future).max()
-print(f"lags=1: {hist1.equations()}; max |forecast - truth| = {err1:.2e}")
+# 2. One lag (a plain map, discrete=True): x[k+1] = c x[k] cannot oscillate; the forecast
+#    decays monotonically.
+hist1 = sindy.fit(train, dt, discrete=True, state_names=["x"])
+pred1 = hist1.forecast(steps=len(future))
+err1 = np.abs(pred1.x - future).max()
+print(f"lags=1: {hist1}; max |forecast - truth| = {err1:.2e}")
 
 # 3. Checks.
 names = hist.term_names
-active = [names[p] for p in np.flatnonzero(hist.coefficients[:, 0])]
+coef = hist.coefficients()
+active = [names[p] for p in np.flatnonzero(coef[:, 0])]
 print("active delay terms:", active)
 assert active == ["x[k]", "x[k-1]"], active
-assert abs(hist.coefficients[names.index("x[k]"), 0] - a_true) < 1e-8
-assert abs(hist.coefficients[names.index("x[k-1]"), 0] - b_true) < 1e-8
-assert pred.status.ok and np.isclose(pred.t[0], dt)    # future samples only
+assert abs(coef[names.index("x[k]"), 0] - a_true) < 1e-8
+assert abs(coef[names.index("x[k-1]"), 0] - b_true) < 1e-8
+assert pred.ok and np.isclose(pred.t[0], t[len(train)])    # future samples only
 assert err2 < 1e-6, err2
 assert err1 > 100 * err2 and err1 > 0.05, (err1, err2)
 print("02_history_forecast: all checks passed")

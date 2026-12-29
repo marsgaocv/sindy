@@ -35,20 +35,21 @@ def nrmse(pred):
     return float(np.sqrt(np.mean((pred - truth) ** 2)) / truth.std())
 
 
-# Pool axes: degrees=(2, 3) instead of the default (1, 2, 3) keeps the tutorial fast.
-default = sindy.fit(obs, dt=dt, feature_names=names)
-fore = sindy.fit(obs, dt=dt, feature_names=names, objective="forecasting", tune=True,
-                 degrees=(2, 3))
-disc = sindy.fit(obs, dt=dt, feature_names=names, objective="discovery", tune=True,
-                 degrees=(2, 3))
+# Pool axes: degree=[2, 3] instead of the autotune default (1, 2, 3) keeps the tutorial fast.
+default = sindy.fit(obs, dt, state_names=names)
+fore = sindy.fit(obs, dt, state_names=names, objective="forecasting", autotune=True,
+                 library=sindy.Polynomial(degree=[2, 3]))
+disc = sindy.fit(obs, dt, state_names=names, objective="discovery", autotune=True,
+                 library=sindy.Polynomial(degree=[2, 3]))
 print(fore.summary())
 print()
 
-# Forecasts from the last (noisy) observation; baselines from their last observation window.
+# model.forecast continues the fitted data from its last (noisy) observation; baselines start
+# from their last observation window.
 errors = {
-    "default fit": nrmse(default.forecast(obs[-1], steps=H).states),
-    "objective='forecasting'": nrmse(fore.forecast(obs[-1], steps=H).states),
-    "objective='discovery'": nrmse(disc.forecast(obs[-1], steps=H).states),
+    "default fit": nrmse(default.forecast(steps=H).x),
+    "objective='forecasting'": nrmse(fore.forecast(steps=H).x),
+    "objective='discovery'": nrmse(disc.forecast(steps=H).x),
     "Persistence": nrmse(sindy.baselines.Persistence().fit(obs, dt=dt)
                          .forecast(obs[-1:], steps=H).states),
     "LinearAR(order=4)": nrmse(sindy.baselines.LinearAR(order=4).fit(obs, dt=dt)
@@ -64,7 +65,7 @@ for k, v in errors.items():
 # Checks.
 rep = fore.selection
 assert rep.objective == "forecasting" and rep.criterion == "rollout" and rep.rule == "tolerance"
-damping = fore.coefficients[fore.term_names.index("v"), 1]
+damping = fore.coefficients()[fore.term_names.index("v"), 1]
 assert abs(damping + 0.1) < 0.02, damping            # forecasting selection keeps the damping
 assert errors["objective='forecasting'"] < 0.05
 assert errors["default fit"] > 0.5                   # degree 2 cannot represent x^3

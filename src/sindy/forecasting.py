@@ -439,12 +439,12 @@ class HistoryModel(_DelayForecaster):
         m = self._fitted()
         n_u, d = self._m("n_control"), self._m("n_obs")
         lines = self._base_summary(
-            "HistoryModel (discrete-time map on causal delay coordinates)",
+            "delay model (discrete-time map on causal delay coordinates)",
             lambda j: self.library.n_terms(j * d + n_u))
         lines += [ln for ln in m.summary(precision).splitlines()[1:]
                   if not ln.startswith(("controls:", "data:", "targets:"))]
         lines.append(f"windows: {m.status.n_samples} delay windows (built within trajectories), "
-                     "target y[k+1]")
+                     "target x[k+1]")
         return "\n".join(lines)
 
     def __str__(self) -> str:
