@@ -8,6 +8,10 @@ instruction); awaiting the user's analysis. Do not push M8a, start controlled RS
 or touch sealed data (no `purpose: test`, never read /home/mars/sindy_private).
 Push needs the per-command `GIT_SSH_COMMAND="ssh -F /dev/null -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes"`.
 On resume: `./h ci`; read D-0034 and results/reports/m8a_report.md.
+**M8a follow-up complete (D-0035)**: F1 (A4+A5) gates pass but not eligible (fit 1.070 vs A5, likely
+clock noise; not merged, branch m8a/F1-A4A5); A4 pde_grid flag = false positive; architecture proposal
+research/m8a/ARCHITECTURE_PROPOSAL.md (not implemented). Report results/reports/m8a_followup_report.md.
+STOPPED for joint analysis. Open: fit-focused re-measurement of F1, architecture open questions §7.
 
 ## Earlier state (M7)
 
