@@ -247,8 +247,9 @@ changes C2/C3/C8 and loses single-call batched simulation of the members; it is 
 | Utilities | | `sindy.metrics.r2_score`, `rmse` | `r2_score`, `rmse` |
 | Submodules | `select`, `pde` (named in docs; import as needed) | `baselines`, `forecasting`, `ensemble`, `compat` | the `weak` module, and the `forecasting`, `ensemble` and `baselines` modules from `__all__` |
 
-24 names: 5 workflow, 2 models, 5 libraries, 5 optimizers, 3 derivatives, `Grid` and 2 errors.
-The submodules `select` and `pde` are documented but do not count toward the 24. `sindy.select` keeps `tune` and `SelectionReport`; `select.select` becomes the
+24 names: 5 workflow, 2 models, 5 libraries, 5 optimizers, 3 derivatives, `Grid`, 2 errors and
+the `select` module. `sindy.pde` is documented and importable but not in `__all__`. [Corrected
+2026-12-28 while writing M8b_API_DESIGN.md; the earlier wording omitted `select` and summed to 23.] `sindy.select` keeps `tune` and `SelectionReport`; `select.select` becomes the
 method `SelectionReport.choose()`.
 
 ### 3.8 Tuning (K9)
