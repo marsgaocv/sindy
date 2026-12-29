@@ -1,5 +1,10 @@
 # Next
 
+**M8b final design (D-0038): delivered, design only.** docs/reviews/M8b_API_V2_FINAL.md (API v2,
+architecture, SLOC budget, gates, phases 0–6) and docs/reviews/M8b_EXECUTIVE_REPORT.md. Waiting for
+the user's decisions E1 (tuning defaults), E2 (v2 freeze) and E3 (authorization of phases 0–3).
+Do not implement, push or run controlled experiments before that. F1 stays unmerged.
+
 **M8b (D-0036/D-0037): API and naming review delivered, proposal only.** docs/reviews/M8b_API_NAMING_REVIEW.md
 (decisions K1–K13, open questions O-1..O-9, defects D1–D13 not fixed). Standalone design document for
 the joint review: docs/reviews/M8b_API_DESIGN.md (17 use cases, 24 names, 50→24 mapping, O-1..O-9).

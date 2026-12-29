@@ -14,6 +14,7 @@
 | M8a | **complete** 2026-12-28 (5 attempts; 1 accepted; D-0034; not pushed) | 0f09facb4 (merge A5) | A5 derivative 2.6× faster, fits 6–14 % faster, bitwise · A1–A4 rejected (anchors; A4 runtime flag) · results/reports/m8a_report.md | – |
 | M8a follow-up | **complete** 2026-12-28 (D-0035; not pushed) | m8a/F1-A4A5 884956df4 (not merged) | A4 pde_grid flag = false positive; F1 not eligible (fit 1.070 vs A5); architecture proposal ≈5.8–6.1k SLOC · results/reports/m8a_followup_report.md | – |
 | M8b | **review delivered** 2026-12-28 (D-0036/D-0037; proposal only, not pushed) | – | docs/reviews/M8b_API_NAMING_REVIEW.md: K1–K13, O-1..O-9, 13 defects (none fixed) | – |
+| M8b final | **design delivered** 2026-12-29 (D-0038; design only, not pushed) | – | docs/reviews/M8b_API_V2_FINAL.md, M8b_EXECUTIVE_REPORT.md; E1–E3 escalated | – |
 | M8 (controlled) – M10 | not authorized | – | – | – |
 
 Corrections recorded: F-0011..F-0013 (M3 failed attempts), F-0008 (M1 overclaim), F-0009 (gurobipy version record), F-0010 (comparator ignored array mismatches, so the earlier claim "12/12 agree" was restated: coefficients agree, forecasts differ by integrator).

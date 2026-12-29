@@ -1,5 +1,9 @@
 # sindy API v2: proposed design
 
+**Superseded (2026-12-29):** the consolidated v2 design is `docs/reviews/M8b_API_V2_FINAL.md`. This
+document is kept unchanged below as the record of the first proposal and for its executed "today"
+examples.
+
 **Status:** proposal for discussion. Nothing described as "v2" exists yet; the package still has
 the v1 API. This document is self-contained. It is derived from the M8b review
 (docs/reviews/M8b_API_NAMING_REVIEW.md), but you do not need to read that review or the source
