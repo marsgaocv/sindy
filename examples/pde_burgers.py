@@ -42,7 +42,7 @@ for name, lib in (("strong", strong), ("weak", weak)):
 
 model = sindy.SINDy(weak, opt).fit(noisy, dt=0.1, grid=grid)
 u_t = model.predict_derivative(u)                      # grid-shaped field derivative (T, X, 1)
-c = dict(zip(model.term_names, model.coefficients[:, 0]))
+c = dict(zip(model.term_names, model.coefficients()[:, 0]))
 assert u_t.shape == u.shape and model.complexity == 2
 assert abs(c["u u_x"] + 1) < 0.02 and abs(c["u_xx"] - nu) < 0.005
 print(model.summary())

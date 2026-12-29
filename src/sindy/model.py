@@ -15,6 +15,8 @@ Controls u: (T, n_u) per trajectory; the library acts on the columns [x, u].
 """
 from __future__ import annotations
 
+import copy
+import io as _io
 import sys
 import warnings
 from dataclasses import dataclass, field
@@ -188,10 +190,103 @@ def _is_member_list(u, m):
         (isinstance(u, np.ndarray) and u.ndim == 3)
 
 
+# ----------------------------------------------------------------------------- API v2 helpers
+def _pairs(n_models, m, single, all_pairs):
+    """Which model evaluates which input unit (§3.7 of the v2 design): [(input, model)] and the
+    leading shape of the result (None: one unbatched result). n_models is None for a shared
+    model, else the number of per-trajectory coefficient matrices B."""
+    if n_models is None:
+        if all_pairs:
+            raise ValueError('all_pairs=True applies to per-trajectory models (mode="independent" '
+                             'or "shared_support"); this model has one coefficient matrix')
+        return [(i, None) for i in range(m)], (None if single else (m,))
+    if all_pairs:
+        return ([(i, j) for j in range(n_models) for i in range(m)],
+                (n_models,) if single else (n_models, m))
+    if single or m == 1:
+        return [(0, j) for j in range(n_models)], (n_models,)
+    if m == n_models:
+        return [(i, i) for i in range(m)], (m,)
+    raise ValueError(f"got {m} inputs for a model with {n_models} per-trajectory coefficient "
+                     f"matrices: pass one input (evaluated by every member), {n_models} inputs "
+                     "(input i by member i), or all_pairs=True (every member on every input)")
+
+
+def _assemble(outs, lead, as_list):
+    """Arrays from _pairs back into the leading shape (a list when shapes differ)."""
+    if lead is None:
+        return outs[0]
+    if as_list or len({o.shape for o in outs}) > 1:
+        if len(lead) == 2:
+            return [outs[j * lead[1]:(j + 1) * lead[1]] for j in range(lead[0])]
+        return outs
+    return np.stack(outs).reshape(tuple(lead) + outs[0].shape)
+
+
+def _per_member(v, idx, m):
+    """Reindex a per-input argument (a list of m arrays/callables or an (m, ...) array) to the
+    members of _pairs; anything else is shared by every member and passed unchanged."""
+    if _is_member_list(v, m):
+        return [v[i] for i in idx] if isinstance(v, (list, tuple)) else np.asarray(v)[idx]
+    return v
+
+
+def _join(out, lead):
+    """Result of _rollout for the members of _pairs → the v2 result shape: a Forecast (lead None),
+    a BatchForecast with leading axes `lead`, or a list where members have different lengths.
+    A list of equally long Forecasts (members with their own times) becomes one BatchForecast
+    whose t is (M, K)."""
+    if lead is None:
+        return out
+    if isinstance(out, list):
+        if len({f.states.shape for f in out}) > 1:
+            return out if len(lead) == 1 else \
+                [out[j * lead[1]:(j + 1) * lead[1]] for j in range(lead[0])]
+        out = BatchForecast(np.stack([f.t for f in out]), np.stack([f.states for f in out]),
+                            tuple(f.status for f in out))
+    if len(lead) == 1:
+        return out
+    b, m = lead
+    st = tuple(out.status[j * m:(j + 1) * m] for j in range(b))
+    t = out.t if out.t.ndim == 1 else out.t.reshape((b, m) + out.t.shape[1:])
+    return BatchForecast(t, out.states.reshape((b, m) + out.states.shape[1:]), st)
+
+
+def _positive_steps(steps):
+    if isinstance(steps, bool) or not isinstance(steps, (int, np.integer)) or steps < 1:
+        raise ValueError(f"steps must be a positive integer, got {steps!r}")
+    return int(steps)
+
+
+def _uniform_step(h):
+    """The fitted uniform step: a float, None (irregular), or one per trajectory."""
+    if isinstance(h, list):
+        return h[0] if len(set(h)) == 1 else None
+    return h
+
+
+def _map_controls(u, steps):
+    """Discrete maps step from t[j] to t[j+1] with u[j]: samples at the steps + 1 output times
+    lose their last row (v1 also accepts exactly `steps` rows)."""
+    if isinstance(u, np.ndarray) and u.ndim >= 2 and u.shape[-2] == steps + 1:
+        return u[..., :steps, :]
+    if isinstance(u, (list, tuple)) and u and all(isinstance(v, np.ndarray) for v in u):
+        return [v[:steps] if v.ndim == 2 and v.shape[0] == steps + 1 else v for v in u]
+    return u
+
+
+def _ends(xs, times, lags):
+    """What forecast(steps=...) continues: the raw last `lags` rows and the last time of every
+    fitted trajectory."""
+    t_last = [float(h[-1]) if np.ndim(h) == 1 else (xi.shape[0] - 1) * (1.0 if h is None else h)
+              for xi, h in zip(xs, times)]
+    return {"x": [xi[-lags:].copy() for xi in xs], "t": t_last}
+
+
 class _Model:
     """Shared fitting, prediction and display; subclasses define the targets and forecasts."""
     kind = ""
-    _lhs = "({})'"
+    _lhs = "{}'"
 
     def __init__(self, library=None, optimizer=None, differentiation=None):
         self.library = _lib.Polynomial(2) if library is None else library
@@ -322,13 +417,11 @@ class _Model:
         self._get("coef")
         return self._fit.get("field")
 
-    @property
     def coefficients(self) -> np.ndarray:
-        """Ξ with shape (P, D) (mode="shared") or (B, P, D) (per-trajectory modes): rows follow
-        `terms`, columns follow `feature_names`."""
+        """A copy of Ξ, shape (P, D) (mode="shared") or (B, P, D) (per-trajectory modes): rows
+        follow `term_names`, columns follow `state_names`."""
         return self._get("coef").copy()
 
-    @property
     def support(self) -> np.ndarray:
         """Selected (term, equation) pairs, same shape as `coefficients`. In shared_support mode
         every trajectory has the common support (group membership), even where its own
@@ -556,6 +649,191 @@ class _Model:
         idx = np.broadcast_to(np.asarray(trajectory), (m,))
         return x0, np.stack([self._coef_for(int(i)) for i in idx]), single
 
+    # ------------------------------------------------------------------ API v2
+    @property
+    def state_names(self) -> list[str]:
+        return list(self._get("feature_names"))
+
+    @property
+    def discrete(self) -> bool:
+        return self.kind == "discrete"
+
+    @property
+    def lags(self) -> int:
+        return 1
+
+    @property
+    def settings(self) -> dict:
+        """The resolved fit arguments: sindy.fit(x, t, **model.settings) refits this model's
+        configuration (with the chosen values, without tuning) on new data."""
+        out = {"library": self.library, "optimizer": self.optimizer}
+        if self.kind == "continuous":
+            out["differentiation"] = self.differentiation
+        else:
+            out["discrete"] = True
+        out["mode"] = self._get("mode")
+        if self._get("status").weights == "trajectories":
+            out["balance_trajectories"] = True
+        return out
+
+    def _n_models(self):
+        c = self._get("coef")
+        return c.shape[0] if c.ndim == 3 else None
+
+    def __len__(self) -> int:
+        n = self._n_models()
+        if n is None:
+            raise TypeError('len() applies to per-trajectory models (mode="independent" or '
+                            '"shared_support"); this model has one coefficient matrix')
+        return n
+
+    def __getitem__(self, i):
+        """Trajectory i of a per-trajectory model, as an ordinary shared model."""
+        n = len(self)
+        if isinstance(i, bool) or not isinstance(i, (int, np.integer)) or not -n <= i < n:
+            raise IndexError(f"trajectory index {i!r} out of range ({n} trajectories)")
+        m = copy.copy(self)
+        f = dict(self._fit)
+        f.update(coef=f["coef"][i].copy(), support=f["support"][i].copy(), mode="shared")
+        if f.get("ensemble"):
+            f["ensemble"] = {k: v[i] for k, v in f["ensemble"].items()}
+        if f.get("ends"):
+            f["ends"] = {"x": [f["ends"]["x"][i]], "t": [f["ends"]["t"][i]], "multi": False}
+        m._fit, m._rhs_cache = f, {}
+        return m
+
+    def __call__(self, x, u=None, *, grid=None, all_pairs=False):
+        """The learned right-hand side evaluated on x: derivatives dx/dt (continuous models) or
+        next states x[k+1] (discrete models). x: one trajectory (T, D), one state (D,), a batch
+        (M, T, D) or a list of trajectories; PDE models take fields (on `grid`, default the
+        fitted grid). Per-trajectory models broadcast (see `_pairs`)."""
+        if self._grid() is not None or grid is not None:
+            if all_pairs:
+                raise ValueError("all_pairs applies to ODE models")
+            return self.predict_derivative(x, u, grid=grid)
+        multi = _is_multi(x)
+        xs, one = (list(x), False) if multi else ([x], False)
+        if not multi and np.ndim(x) == 1 and self._get("n_state") > 1:   # one state (D,)
+            xs, one = [np.asarray(x, dtype=np.float64)[None]], True
+            u = None if u is None else np.atleast_2d(np.asarray(u, dtype=np.float64))
+        us = _per_trajectory(u, len(xs), multi, "u")
+        pairs, lead = _pairs(self._n_models(), len(xs), not multi, all_pairs)
+        outs = [self._predict(xs[i], us[i], j) for i, j in pairs]
+        return _assemble([o[0] for o in outs] if one else outs, lead,
+                         isinstance(x, (list, tuple)))
+
+    def _initial(self, x0):
+        """Initial states (M, D) and whether a single unbatched state was given."""
+        d = self._get("n_state")
+        a = np.asarray(x0, dtype=np.float64)
+        if a.ndim == 0 and d == 1:
+            a = a.reshape(1)
+        if a.ndim == 1 and a.size == d:
+            return a[None], True
+        if a.ndim == 2 and a.shape[1] == d:
+            return a, False
+        raise ValueError(f"initial states must have shape ({d},) for one state or (M, {d}) for "
+                         f"M states, got {a.shape}"
+                         + ("; with one state variable pass a scalar or an (M, 1) array"
+                            if d == 1 else ""))
+
+    def _drive(self, starts, single, all_pairs, u, run):
+        """Run `run(x0, u, trajectory, idx)` for the members chosen by _pairs."""
+        pairs, lead = _pairs(self._n_models(), len(starts), single, all_pairs)
+        idx = [i for i, _ in pairs]
+        traj = None if self._n_models() is None else np.array([j for _, j in pairs])
+        x0 = starts[0] if lead is None else starts[idx]
+        return _join(run(x0, _per_member(u, idx, len(starts)), traj, idx), lead)
+
+    def _continuation(self, x, t):
+        """(last rows, last times, step, single) of the trajectories forecast() continues."""
+        lags, n = self.lags, self._get("n_state")
+        if x is None:
+            e = self._fit.get("ends")
+            if e is None:
+                raise ValueError("this model holds no fitted trajectory ends (it was loaded from "
+                                 "a file written before API v2): pass the observations to "
+                                 "continue, forecast(x, steps=...)")
+            if t is not None:
+                raise ValueError("t= gives the sample times of x; forecast(steps=...) continues "
+                                 "the fitted trajectories from their stored last times")
+            return e["x"], e["t"], self._forecast_step([]), not e["multi"]
+        xs, multi = _trajectories(x, "x")
+        for xi in xs:
+            if xi.shape[1] != n or xi.shape[0] < lags:
+                raise ValueError(f"observations must have {n} state variable(s) and at least "
+                                 f"{lags} row(s), got {xi.shape}")
+        if t is None:
+            last, steps = [None] * len(xs), []
+        elif np.ndim(t) == 0:
+            last, steps = [(xi.shape[0] - 1) * float(t) for xi in xs], [float(t)]
+        else:
+            hs = _times(xs, None, t, multi)
+            ts = list(t) if multi and isinstance(t, (list, tuple)) else [t] * len(xs)
+            last = [float(np.asarray(ti, dtype=np.float64)[-1]) for ti in ts]
+            steps = [h for h in hs if np.ndim(h) == 0]
+            if len(steps) < len(hs):
+                steps = []
+        h = self._forecast_step(steps)
+        last = [(xi.shape[0] - 1) * h if v is None else v for xi, v in zip(xs, last)]
+        return [xi[-lags:] for xi in xs], last, h, not multi
+
+    def _forecast_step(self, given):
+        """Spacing of forecast times: the fitted uniform step; for a continuous model fitted on
+        irregular samples, the uniform step of the t given with x. A discrete model is valid
+        only at its fitted step."""
+        h = _uniform_step(self._get("dt"))
+        same = len(set(given)) == 1
+        if self.kind == "continuous":
+            if h is not None:
+                return h
+            if given and same:
+                return given[0]
+            raise ValueError("no uniform time step: the model was fitted on irregular samples; "
+                             "pass uniformly sampled t with x, or use simulate(x0, t) with "
+                             "explicit times")
+        if h is not None:
+            if given and any(not np.isclose(g, h, rtol=1e-9, atol=0) for g in given):
+                raise ValueError(f"a discrete model is valid only at its fitted step dt={h}, "
+                                 f"got t with step {given[0]}")
+            return h
+        return given[0] if given and same else 1.0
+
+    def _store_ends(self, xs, dt, t, multi):
+        """Keep what forecast(steps=...) continues: the raw last rows and last times."""
+        if self._fit is None or self._fit.get("grid") is not None:
+            return
+        n = len(xs)
+        if t is not None:
+            ts = list(t) if multi and isinstance(t, (list, tuple)) else [t] * n
+            last = [float(np.asarray(ti, dtype=np.float64)[-1]) for ti in ts]
+        else:
+            hs = list(dt) if dt is not None and np.ndim(dt) == 1 else [dt] * n
+            last = [(xi.shape[0] - 1) * (1.0 if h is None else float(h)) for xi, h in zip(xs, hs)]
+        self._fit["ends"] = {"x": [xi[-self.lags:].copy() for xi in xs], "t": last,
+                             "multi": multi}
+
+    def simulation_error(self, x, t=None, *, u=None, **kw) -> dict:
+        """Simulate from x[0] over the times of x and compare with x: rmse over valid rows,
+        nrmse = rmse / std(x), ok, t_last_valid, n_valid (v1: rollout_error)."""
+        if self.kind == "discrete":
+            x = as_states(x, min_samples=2)
+            f = self.simulate(x[0], steps=x.shape[0] - 1, u=u, **kw)
+            n = f.status.n_valid
+            e = rmse(f.states[:n], x[:n])
+            return {"rmse": e, "nrmse": e / float(np.std(x)) if np.std(x) > 0 else float("nan"),
+                    "ok": f.status.ok, "t_last_valid": f.status.t_last_valid, "n_valid": n}
+        if t is not None and np.ndim(t) == 0:
+            return self.rollout_error(x, dt=t, u=u, **kw)
+        return self.rollout_error(x, t=t, u=u, **kw)
+
+    def __str__(self) -> str:
+        if self._fit is None:
+            return repr(self)
+        with _io.StringIO() as buf:
+            self.print(file=buf)
+            return buf.getvalue().rstrip("\n")
+
     # ------------------------------------------------------------------ display
     def equations(self, precision: int = 3, trajectory=None) -> list:
         """Right-hand sides as strings, e.g. '-10.000 x0 + 10.000 x1' (PySINDy format). Terms
@@ -717,7 +995,51 @@ class SINDy(_Model):
             raise ValueError("grid= applies to models fitted on PDE fields (fit(..., grid=))")
         return self._predict(x, u, trajectory)
 
-    def forecast(self, x0, steps: int | None = None, t=None, method: str = "LSODA",
+    def simulate(self, x0, t=None, *, steps=None, u=None, u_interp: str = "linear", stop=None,
+                 all_pairs: bool = False, method: str = "LSODA", rtol: float = 1e-12,
+                 atol: float = 1e-12, max_abs: float = 1e10, **solver_options):
+        """Integrate from initial state(s): x0 (D,) → one trajectory, (M, D) → a batch. Give
+        times `t` (t[0] is the time of x0; a list gives each member its own times) or `steps`
+        (times 0, dt, ..., steps·dt with the fitted dt). Row 0 of the result is x0. u: a
+        callable u(t) or samples at the output times (one per member allowed), interpolated by
+        u_interp ("linear", "zoh", "cubic"), never extrapolated. method: any solve_ivp method or
+        "rk4" (a batch on common times in one vectorized loop). Divergence past max_abs or a
+        solver failure ends that member (NaN after it; .status says when and why)."""
+        if stop is not None:
+            raise ValueError("stop= applies to discrete models; a continuous simulation ends at "
+                             "the last time or on divergence (max_abs)")
+        x0s, single = self._initial(x0)
+
+        def run(x0m, um, traj, idx):
+            tt = _per_member(t, idx, len(x0s)) if isinstance(t, (list, tuple)) else t
+            return self._rollout(x0m, steps, tt, method, rtol, atol, True, u=um,
+                                 control=u_interp, trajectory=traj, max_abs=max_abs,
+                                 **solver_options)
+        return self._drive(x0s, single, all_pairs, u, run)
+
+    def forecast(self, x=None, *, steps, t=None, u=None, u_interp: str = "linear",
+                 all_pairs: bool = False, method: str = "LSODA", rtol: float = 1e-12,
+                 atol: float = 1e-12, max_abs: float = 1e10, **solver_options):
+        """Continue observed trajectories `steps` samples into the future, from their last raw
+        observation (nothing is refitted, smoothed or differentiated). x=None continues the
+        trajectories given to fit; otherwise x holds new observations (T, D), (M, T, D) or a
+        list, sampled at `t` (a step or times; default the fitted step). Forecast times are
+        t[-1] + dt, ..., t[-1] + steps·dt. u: inputs at the last observation time and at each
+        forecast time (steps + 1 rows) or a callable. Returns only the future samples."""
+        self._refuse_field("forecast")
+        steps = _positive_steps(steps)
+        rows, last, h, single = self._continuation(x, t)
+        grids = [tl + h * np.arange(steps + 1) for tl in last]
+        same = all(g[0] == grids[0][0] for g in grids)
+
+        def run(x0m, um, traj, idx):
+            tt = grids[0] if same else [grids[i] for i in idx]
+            return self._rollout(x0m, None, tt, method, rtol, atol, False, u=um,
+                                 control=u_interp, trajectory=traj, max_abs=max_abs,
+                                 **solver_options)
+        return self._drive(np.stack([r[-1] for r in rows]), single, all_pairs, u, run)
+
+    def _rollout(self, x0, steps: int | None = None, t=None, method: str = "LSODA",
                  rtol: float = 1e-12, atol: float = 1e-12, include_initial: bool = False, *,
                  u=None, control: str = "linear", trajectory=None, max_abs: float = 1e10,
                  **solver_options):
@@ -736,7 +1058,7 @@ class SINDy(_Model):
         time (exact jumps); rk4 is exact only for jumps on the forecast grid and warns about
         jumps between forecast times (first-order error), see docs/guide/controls.md.
         By default only future states are returned (PR-08)."""
-        self._refuse_field("forecast")
+        self._refuse_field("simulate")
         x0m, coefs, single = self._members(x0, trajectory)
         m = x0m.shape[0]
         if (steps is None) == (t is None):
@@ -869,7 +1191,7 @@ class SINDy(_Model):
         if t is None:
             h, _ = sample_times(x.shape[0], dt=dt)
             t = h * np.arange(x.shape[0])
-        f = self.forecast(x[0], t=t, include_initial=True, u=u, trajectory=trajectory,
+        f = self._rollout(x[0], t=t, include_initial=True, u=u, trajectory=trajectory,
                           **forecast_kw)
         n = f.status.n_valid
         e = rmse(f.states[:n], x[:n])
@@ -903,9 +1225,9 @@ class DiscreteSINDy(_Model):
 
     Targets are next states formed within each trajectory: by default x[1:] from x[:-1] (and
     u[:-1]); or explicit `x_next` with the same shape as x (then every row is used). No time
-    step is involved. Equations print as "(x0)[k+1] = 0.500 x0[k]" (PRT-03)."""
+    step is involved. Equations print as "x0[k+1] = 0.500 x0[k]" (PRT-03)."""
     kind = "discrete"
-    _lhs = "({})[k+1]"
+    _lhs = "{}[k+1]"
 
     def __init__(self, library=None, optimizer=None):
         super().__init__(library, optimizer, None)
@@ -948,7 +1270,51 @@ class DiscreteSINDy(_Model):
         """x_{k+1} predicted from states x_k (T, D) (and controls u_k), or a list of them."""
         return self._predict(x, u, trajectory)
 
-    def forecast(self, x0, steps: int, *, u=None, trajectory=None, include_initial: bool = False,
+    def simulate(self, x0, t=None, *, steps=None, u=None, stop=None, all_pairs: bool = False,
+                 max_abs: float = 1e10):
+        """Iterate the map from initial state(s) x0 (D,) or (M, D): `steps` steps, or one step per
+        interval of `t` (uniform, at the fitted step). Row 0 is x0. u: inputs, u[j] used for the
+        step from row j to j + 1 (steps rows; samples at all steps + 1 output times lose the
+        last row), one array per member allowed, or a callable u(k). stop: a predicate on a new
+        state that ends that member. Times: t, or 0, dt, ... (step indices without a fitted dt)."""
+        x0s, single = self._initial(x0)
+        if (steps is None) == (t is None):
+            raise ValueError("pass exactly one of t or steps")
+        h = self._forecast_step([])
+        if t is not None:
+            tt = np.asarray(t, dtype=np.float64)
+            if tt.ndim != 1 or tt.size < 2:
+                raise ValueError("t must be a 1-D array of at least two times")
+            self._forecast_step([float(v) for v in np.diff(tt)])
+            steps, t0 = tt.size - 1, float(tt[0])
+        else:
+            steps, t0 = _positive_steps(steps), 0.0
+
+        def run(x0m, um, traj, idx):
+            out = self._rollout(x0m, steps, u=_map_controls(um, steps), trajectory=traj,
+                                include_initial=True, stop=stop, max_abs=max_abs)
+            return _retime(out, t0, h)
+        return self._drive(x0s, single, all_pairs, u, run)
+
+    def forecast(self, x=None, *, steps, t=None, u=None, all_pairs: bool = False,
+                 stop=None, max_abs: float = 1e10):
+        """Continue observed trajectories `steps` steps from their last raw observation. x=None
+        continues the trajectories given to fit; otherwise new observations (T, D), (M, T, D)
+        or a list, with optional times t. u: inputs at the last observation and at each future
+        step (steps + 1 rows, the last unused) or `steps` rows. Returns the future samples."""
+        steps = _positive_steps(steps)
+        rows, last, h, single = self._continuation(x, t)
+
+        def run(x0m, um, traj, idx):
+            out = self._rollout(x0m, steps, u=_map_controls(um, steps), trajectory=traj,
+                                stop=stop, max_abs=max_abs)
+            if len({last[i] for i in idx}) == 1:
+                return _retime(out, last[idx[0]], h)
+            members = [out] if isinstance(out, Forecast) else [out[k] for k in range(len(out))]
+            return [_retime(f, last[i], h) for f, i in zip(members, idx)]
+        return self._drive(np.stack([r[-1] for r in rows]), single, all_pairs, u, run)
+
+    def _rollout(self, x0, steps: int, *, u=None, trajectory=None, include_initial: bool = False,
                  stop=None, max_abs: float = 1e10):
         """Iterate the map `steps` times from x0 (D,) → Forecast, or from M states (M, D) →
         BatchForecast. u: controls (steps, n_u) where u[k] is used for x_{k+1} = f(x_k, u_k)
@@ -1031,32 +1397,141 @@ def _refuse_pde_library(lib):
                          "fit(u, dt=..., grid=sindy.Grid(...)) with u of shape (T, *space, D)")
 
 
+def _retime(out, t0, h):
+    """Discrete rollouts count steps from 0 at the start state; give them times t0 + k·h."""
+    if t0 == 0.0 and h == 1.0:
+        return out
+    if isinstance(out, Forecast):
+        s = out.status
+        return Forecast(t0 + h * out.t, out.states, RolloutStatus(
+            s.ok, s.message, t0 + h * s.t_last_valid, s.n_valid, s.nfev))
+    st = tuple(RolloutStatus(s.ok, s.message, t0 + h * s.t_last_valid, s.n_valid, s.nfev)
+               for s in out.status)
+    return BatchForecast(t0 + h * out.t, out.states, st)
+
+
 def _drop_first(out: BatchForecast) -> BatchForecast:
     st = tuple(RolloutStatus(s.ok, s.message, s.t_last_valid, max(s.n_valid - 1, 0), s.nfev)
                for s in out.status)
     return BatchForecast(out.t[1:], out.states[:, 1:], st)
 
 
-def fit(x, dt=None, t=None, *, library=None, optimizer=None, differentiation=None,
-        objective=None, tune: bool = False, validation=None, budget=None, horizons=None,
-        refit: bool = True, **fit_kw) -> SINDy:
-    """One-call fit with default components (PR-20): `sindy.fit(X, dt=0.01)`.
+def fit(x, t=None, *, u=None, x_dot=None, x_next=None, discrete=None, lags=None,
+        library=None, optimizer=None, differentiation=None, mode: str = "shared",
+        balance_trajectories: bool = False, sample_weight=None, grid=None, state_names=None,
+        control_names=None, time_unit=None, autotune: bool = False, objective=None,
+        validation=None, tuning=None, **v1):
+    """Fit a SINDy model: `model = sindy.fit(X, t)`.
 
-    tune=True selects the configuration on validation data (PR-15, sindy.select.tune):
-    objective="discovery" | "forecasting", validation= explicit validation data (otherwise an
-    internal split of the raw observations), budget= number of candidate fits, horizons=
-    rollout horizons in steps, refit= refit on train + validation. The result carries
-    `model.selection` (SelectionReport). Selection options of sindy.select.tune pass through."""
-    if tune:
-        from . import select as _sel
-        return _sel.tune(x, dt, t, objective=objective or "discovery", validation=validation,
-                         budget=budget, horizons=horizons, refit=refit, library=library,
-                         optimizer=optimizer, differentiation=differentiation, **fit_kw)
-    given = [k for k, v in (("objective", objective), ("validation", validation),
-                            ("budget", budget), ("horizons", horizons)) if v is not None]
-    if given or refit is not True:
-        raise ValueError(f"{given or ['refit']} only apply with tune=True")
-    return SINDy(library, optimizer, differentiation).fit(x, dt=dt, t=t, **fit_kw)
+    x: one trajectory (T, D), a list of trajectories, or a (B, T, D) array (PDE fields with
+    grid=). t: the time step (scalar) or the sample times (one array, or one per trajectory);
+    required for continuous models, optional for discrete ones. u: inputs sampled with x.
+    x_dot / x_next: measured derivatives (continuous) / next states (discrete) instead of
+    differentiating / shifting x.
+    discrete=True fits a map x[k+1] = f(x[k]); lags=L a delay model on the last L samples
+    (discrete implied). library, optimizer, differentiation: components (defaults
+    Polynomial(2), STLSQ(threshold=0.1, alpha=0.05), FiniteDifference(order=2); PDELibrary()
+    when grid is given). mode: "shared" (one Ξ), "independent" (one Ξ per trajectory) or
+    "shared_support" (common support, own values). balance_trajectories: equal total weight per
+    trajectory (mode="shared"). sample_weight: one weight array per trajectory.
+    Tuning: a setting given as "auto" or as a list of candidates (STLSQ(threshold=), STLSQ(alpha=),
+    SR3(lam=), Lasso(alpha=), Polynomial(degree=), SmoothedFiniteDifference(window_length=),
+    differentiation=, lags=, library=[...]) is chosen on validation data; autotune=True does
+    that for every component you did not pass. objective: "discovery" (default) or
+    "forecasting"; validation: explicit validation trajectories; tuning: sindy.select.Options.
+    Settings you give explicitly are never changed. See docs/guide/selection.md."""
+    if v1:
+        t, state_names, balance_trajectories, legacy = _v1_arguments(
+            v1, t, state_names, balance_trajectories)
+        if legacy is not None:
+            from . import select as _sel
+            return _sel.tune(x, legacy.pop("dt"), legacy.pop("t"), library=library,
+                             optimizer=optimizer, differentiation=differentiation, u=u,
+                             feature_names=state_names, control_names=control_names,
+                             time_unit=time_unit, objective=objective or "discovery",
+                             validation=validation, **legacy, **{k: v for k, v in (
+                                 ("lags", lags), ("grid", grid), ("x_dot", x_dot),
+                                 ("sample_weight", sample_weight),
+                                 ("mode", None if mode == "shared" else mode),
+                                 ("weights", "trajectories" if balance_trajectories else None))
+                                 if v is not None})
+    if lags is not None and discrete is False:
+        raise ValueError("lags applies to discrete models: continuous delay equations are not "
+                         "supported (omit discrete=False)")
+    is_map = bool(discrete) or lags is not None
+    dt, tt = (t, None) if t is not None and np.ndim(t) == 0 else (None, t)
+    weights = "trajectories" if balance_trajectories else "samples"
+    from . import _auto
+    if grid is not None:
+        if is_map:
+            raise ValueError("discrete and lags do not apply to PDE field data (grid=)")
+        if x_next is not None:
+            raise ValueError("x_next applies to discrete models")
+        _auto.refuse_tuning("PDE field data (grid=)", autotune, library, optimizer,
+                            differentiation, lags)
+        if library is None:
+            from .pde import PDELibrary
+            library = PDELibrary()          # D1: a pointwise Polynomial fits nothing useful
+        return SINDy(library, optimizer, differentiation).fit(
+            x, dt, tt, x_dot=x_dot, feature_names=state_names, time_unit=time_unit, u=u,
+            control_names=control_names, mode=mode, weights=weights,
+            sample_weight=sample_weight, grid=grid)
+    if is_map:
+        for k, v in (("differentiation", differentiation), ("x_dot", x_dot)):
+            if v is not None:
+                raise ValueError(f"{k} does not apply to discrete models (they regress x[k+1] "
+                                 "on x[k], nothing is differentiated)")
+    else:
+        if x_next is not None:
+            raise ValueError("x_next applies to discrete models (discrete=True)")
+        if t is None:
+            raise ValueError("continuous models need the sampling: sindy.fit(x, t) with t the "
+                             "time step or the sample times (for a map pass discrete=True)")
+    model = _auto.fit(x, dt=dt, t=tt, u=u, x_dot=x_dot, x_next=x_next, is_map=is_map, lags=lags,
+                      library=library, optimizer=optimizer, differentiation=differentiation,
+                      mode=mode, weights=weights, sample_weight=sample_weight,
+                      state_names=state_names, control_names=control_names,
+                      time_unit=time_unit, autotune=autotune, objective=objective,
+                      validation=validation, tuning=tuning)
+    xs, multi = _trajectories(x, "x")
+    model._store_ends(xs, dt, tt, multi)
+    return model
+
+
+_V1_FIT = {"dt": "t", "feature_names": "state_names",
+           "weights": 'balance_trajectories=True (for weights="trajectories")',
+           "tune": "autotune=True or a setting given as \"auto\"", "budget": "tuning=",
+           "horizons": "tuning=", "refit": "tuning="}
+
+
+def _v1_arguments(v1, t, state_names, balance):
+    """API v1 keyword arguments of fit, accepted for one release with a FutureWarning.
+    tune=True keeps its v1 meaning exactly (sindy.select.tune); returns its options."""
+    bad = sorted(set(v1) - set(_V1_FIT))
+    if bad and not v1.get("tune"):
+        raise TypeError(f"fit() got unexpected keyword argument(s) {bad}")
+    warnings.warn("sindy.fit: " + ", ".join(f"{k}= is the v1 name, use {_V1_FIT[k]}"
+                                            for k in v1 if k in _V1_FIT),
+                  FutureWarning, stacklevel=3)
+    dt = v1.pop("dt", None)
+    if dt is not None and t is not None:
+        raise ValueError("pass exactly one of dt or t (t is the step or the sample times)")
+    names = v1.pop("feature_names", None)
+    if names is not None:
+        if state_names is not None:
+            raise ValueError("pass state_names only (feature_names is its v1 name)")
+        state_names = names
+    w = v1.pop("weights", "samples")
+    if w not in WEIGHTS:
+        raise ValueError(f"weights must be one of {WEIGHTS}, got {w!r}")
+    balance = balance or w == "trajectories"
+    if v1.pop("tune", False):
+        return t, state_names, balance, {"dt": dt, "t": t, **v1}
+    if v1:
+        raise ValueError(f"{sorted(v1)} only apply with tune=True")
+    if dt is not None:
+        t = dt
+    return t, state_names, balance, None
 
 
 def _warn_off_grid(ufs, t):

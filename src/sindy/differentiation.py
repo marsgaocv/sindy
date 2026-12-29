@@ -21,6 +21,7 @@ from typing import Callable
 
 import numpy as np
 
+from . import _tunable
 from ._validate import as_states, positive_scalar, sample_times
 
 
@@ -178,10 +179,14 @@ class SmoothedFiniteDifference:
 
     def __post_init__(self):
         _check_fd(self.order, self.d, self.boundary)
-        if self.smoother is None and not 0 <= self.polyorder < self.window_length:
+        _tunable.check(self, "window_length", lambda w: _tunable.nonneg_int(w) and w > self.polyorder,
+                       f"an integer > polyorder={self.polyorder}")
+        if self.smoother is None and not _tunable.is_spec(self.window_length) and \
+                not 0 <= self.polyorder < self.window_length:
             raise ValueError("need 0 <= polyorder < window_length")
 
     def smooth(self, x) -> np.ndarray:
+        _tunable.refuse(self, "window_length")
         x = as_states(x)
         if self.smoother is not None:
             s = np.asarray(self.smoother(x), dtype=np.float64)

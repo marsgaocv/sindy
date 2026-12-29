@@ -23,6 +23,7 @@ from typing import Callable, Sequence
 
 import numpy as np
 
+from . import _tunable
 from ._validate import as_states
 
 
@@ -30,6 +31,8 @@ class Library:
     """Shared behaviour; concrete libraries implement terms, names and transform."""
 
     def __add__(self, other: "Library") -> "Concat":
+        if not isinstance(other, Library):
+            return NotImplemented
         left = self.libraries if isinstance(self, Concat) else (self,)
         right = other.libraries if isinstance(other, Concat) else (other,)
         return Concat(tuple(left) + tuple(right))
@@ -95,15 +98,14 @@ class Polynomial(Library):
     include_interaction: bool = True
 
     def __post_init__(self):
-        if isinstance(self.degree, bool) or not isinstance(self.degree, (int, np.integer)) \
-                or self.degree < 0:
-            raise ValueError(f"degree must be a non-negative integer, got {self.degree!r}")
+        _tunable.check(self, "degree", _tunable.nonneg_int, "a non-negative integer")
         if self.interaction_only and not self.include_interaction:
             raise ValueError("interaction_only=True requires include_interaction=True")
-        if self.degree == 0 and not self.include_bias:
+        if self.degree in (0, (0,)) and not self.include_bias:
             raise ValueError("degree=0 without include_bias gives an empty library")
 
     def exponents(self, d: int) -> np.ndarray:
+        _tunable.refuse(self, "degree")
         return poly_exponents(d, self.degree, self.include_bias, self.interaction_only,
                               self.include_interaction)
 
@@ -111,6 +113,7 @@ class Polynomial(Library):
         return [tuple(int(v) for v in r) for r in self.exponents(d)]
 
     def n_terms(self, d: int) -> int:
+        _tunable.refuse(self, "degree")
         return n_poly_terms(d, self.degree, self.include_bias, self.interaction_only,
                             self.include_interaction)
 

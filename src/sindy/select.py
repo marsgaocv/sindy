@@ -7,8 +7,8 @@
 Pipeline (docs/guide/selection.md):
   1. split the RAW observations (`split`): several trajectories → hold out complete trajectories;
      one trajectory → chronological blocks train | gap | valid (or rolling origins), with an
-     optional sealed tail (`test_fraction`) that is never read. The purge gap is at least the
-     largest reach over the candidate pool (`purge_for`). Differentiation and smoothing are then
+     optional sealed tail (`test_fraction`) that is never read. The purge gap is the largest
+     stencil reach over the pool's differentiations and the reference, plus one. Differentiation and smoothing are then
      applied to every block separately, so no filter reads across a boundary.
   2. build the candidate pool from the TRAINING block only (`candidate_pool`): data-scaled
      thresholds (or alpha/lam), ridge alpha, polynomial degree, differentiation settings.
@@ -36,8 +36,8 @@ from . import libraries as _lib
 from . import optimizers as _opt
 from ._validate import as_states
 
-__all__ = ["Segment", "Fold", "Split", "SelectionReport", "split", "reach", "purge_for",
-           "candidate_pool", "evaluate", "select", "tune", "CRITERIA", "TOLERANCE",
+__all__ = ["Segment", "Fold", "Split", "SelectionReport", "split", "reach",
+           "candidate_pool", "evaluate", "select", "tune", "Options", "CRITERIA", "TOLERANCE",
            "MAX_ERROR"]
 
 TOLERANCE = 0.05          # frozen relative tolerance when no independent validation units exist
@@ -243,17 +243,6 @@ def _fd_reach(order, d, boundary):
     return r
 
 
-def purge_for(pool, h_min: float | None = None) -> int:
-    """Purge gap in samples: max over the pool of (differentiation reach + history lag + target
-    reach), target reach = 1 (the one-step / next-state target)."""
-    best = 0
-    for c in pool:
-        r = reach(_build(c, "differentiation"), h_min)
-        lag = int(c.get("lags", 1)) - 1 if c.get("lags") is not None else 0
-        best = max(best, r + lag + 1)
-    return best
-
-
 # =========================================================================== data handling
 @dataclass
 class _Data:
@@ -345,7 +334,8 @@ _LAGS_MSG = ("history-length selection is for delay models (sindy.HistoryModel),
 
 def candidate_pool(data, train_segments, *, library, optimizer, differentiation,
                    n_thresholds: int = 10, thresholds=None, alphas=None, degrees=None,
-                   differentiations=None, lags=None, budget: int | None = None):
+                   differentiations=None, lags=None, budget: int | None = None,
+                   libraries=None, raw: bool = False):
     """Candidate configurations built from the training segments only.
 
     Entry 0 is the base configuration (the given library/optimizer/differentiation: the
@@ -360,7 +350,8 @@ def candidate_pool(data, train_segments, *, library, optimizer, differentiation,
     base only; default 1, 2, 3), alphas (STLSQ ridge; default the base alpha only). lags is
     refused (history length is a delay-model axis: tune_context(kind="history")). Budget:
     the pool is thinned deterministically (base kept, evenly spaced entries of the rest) to
-    `budget` entries.
+    `budget` entries. libraries: explicit library candidates (replaces the degree axis).
+    raw=True: `thresholds` are the optimizer's own sparsity values (SR3 lam), not thresholds.
     Returns (pool, info)."""
     base = {"differentiation": _params(differentiation), "library": _params(library),
             "optimizer": _params(optimizer), "sparsity": _sparsity_param(optimizer),
@@ -375,7 +366,7 @@ def candidate_pool(data, train_segments, *, library, optimizer, differentiation,
                 differentiations.append(d)
     if degrees is None:
         degrees = (1, 2, 3) if isinstance(library, _lib.Polynomial) else None
-    libs = [library] if not degrees else \
+    libs = list(libraries) if libraries is not None else [library] if not degrees else \
         [library.replace(degree=int(g)) if hasattr(library, "replace") else
          _lib.Polynomial(int(g), library.include_bias, library.interaction_only,
                          library.include_interaction) for g in degrees]
@@ -394,7 +385,7 @@ def candidate_pool(data, train_segments, *, library, optimizer, differentiation,
                 grid = _grid(theta, y, optimizer, n_thresholds)
             for a in alphas:
                 for thr in grid:
-                    opt = _with_sparsity(optimizer, None if thr is None else float(thr), a)
+                    opt = _with_sparsity(optimizer, None if thr is None else float(thr), a, raw)
                     c = {"differentiation": _params(dif), "library": _params(lib),
                          "optimizer": _params(opt), "sparsity": _sparsity_param(opt)}
                     k = repr(_key(c))
@@ -430,12 +421,14 @@ def _grid(theta, y, optimizer, n):
     return list(np.geomspace(lo, hi, n)) if hi > lo else [hi]
 
 
-def _with_sparsity(opt, thr, alpha):
+def _with_sparsity(opt, thr, alpha, raw=False):
     if thr is None:
         return opt if alpha is None or not isinstance(opt, _opt.STLSQ) else \
             opt.replace(alpha=float(alpha))
     if isinstance(opt, _opt.STLSQ):
         return opt.replace(threshold=thr, **({} if alpha is None else {"alpha": float(alpha)}))
+    if isinstance(opt, _opt.SR3) and raw:
+        return opt.replace(lam=thr)
     if isinstance(opt, _opt.SR3):
         lam = thr ** 2 / (2 * opt.nu) if opt.regularizer.lower().endswith("l0") else thr / opt.nu
         return opt.replace(lam=lam)
@@ -443,6 +436,36 @@ def _with_sparsity(opt, thr, alpha):
         return opt.replace(alpha=thr)
     raise NotImplementedError(f"no sparsity axis for {type(opt).__name__}; pass pool= "
                               "explicitly (STLSQ, SR3 and Lasso are supported)")
+
+
+@dataclass(frozen=True)
+class Options:
+    """Rarely changed tuning settings for sindy.fit(..., tuning=Options(...)); the defaults are
+    those of sindy.select.tune. refit: True (training + validation segments), "all" (all of x)
+    or False (the training fit). criterion: "derivative", "one_step", "rollout" (simulation
+    error), "stability", "aic", "bic"; None follows the objective."""
+    max_fits: int = DEFAULT_BUDGET
+    validation_fraction: float = 0.25
+    split: str = "block"
+    n_folds: int = 3
+    n_validation_blocks: int = 1
+    criterion: str | None = None
+    rule: str = "auto"
+    tolerance: float = TOLERANCE
+    horizons: tuple | None = None
+    n_origins: int = 20
+    n_bootstrap: int = 8
+    n_thresholds: int = 10
+    seed: int = 0
+    refit: object = True
+
+    def as_kwargs(self) -> dict:
+        """The non-default settings as sindy.select.tune keyword arguments."""
+        names = {"max_fits": "budget", "validation_fraction": "valid_fraction",
+                 "split": "scheme", "n_validation_blocks": "n_valid_blocks"}
+        default = Options()
+        return {names.get(k, k): getattr(self, k) for k in self.__dataclass_fields__
+                if getattr(self, k) != getattr(default, k)}
 
 
 # =========================================================================== report
@@ -569,7 +592,7 @@ def _rk4_paths(f, x0, times, u):
 
 def _rhs(model):
     """Vectorized right-hand side on the active terms only (the model's own PR-14 evaluator)."""
-    cols, c = model._active(model.coefficients)
+    cols, c = model._active(model.coefficients())
     if cols.size == 0:
         return lambda x, u: np.zeros_like(x)
     feats = model._features(cols)
@@ -611,7 +634,7 @@ def _unit_scores(model, data, unit, refs, scales, horizons, n_origins, bound, ic
         keep = np.all(np.isfinite(xd), axis=1)
         z = xu if u is None else np.hstack([xu, u])
         with np.errstate(all="ignore"):
-            pred = model.library.transform(z) @ model.coefficients
+            pred = model.library.transform(z) @ model.coefficients()
         r = (pred - xd)[keep] / s_d
         res.append(r)
         # one-step: one RK4 step from every sample to the next
@@ -687,7 +710,7 @@ def _stability(model, rows_of, n_boot, n_blocks, seed):
     nb = max(2, min(n_blocks, rows // 5))
     edges = np.linspace(0, rows, nb + 1).astype(int)
     rng = np.random.default_rng(seed)
-    ref = model.support
+    ref = model.support()
     same, jac = 0, []
     for _ in range(n_boot):
         pick = rng.integers(0, nb, nb)
@@ -755,7 +778,7 @@ def evaluate(pool, data, sp: Split, *, reference=None, horizons=DEFAULT_HORIZONS
                     warnings.simplefilter("ignore")
                     m.fit(x, u=u, **samp, **fit_options)
                 n_fits += 1
-                cf.append(m.coefficients.copy())
+                cf.append(m.coefficients())
                 bound = 1e3 * max(xmax, 1e-12)
                 for unit, rf in zip(f.valid, refs[fi]):
                     sc, ic = _unit_scores(m, data, unit, rf, (sx, sd), horizons, n_origins,
@@ -775,7 +798,7 @@ def evaluate(pool, data, sp: Split, *, reference=None, horizons=DEFAULT_HORIZONS
             coefs.append(cf)
             continue
         m, fi = last
-        row["n_terms"] = int(np.sum(m.coefficients != 0))
+        row["n_terms"] = int(np.sum(m.coefficients() != 0))
         row["solver_state"] = m.status.solver.state
         row["sparsity"] = c.get("sparsity")
         for k in ("derivative", "one_step", "rollout"):
@@ -789,7 +812,7 @@ def evaluate(pool, data, sp: Split, *, reference=None, horizons=DEFAULT_HORIZONS
         st, jc, nb = _stability(m, lambda: rows_of(c, fi), n_bootstrap, n_blocks, seed)
         n_fits += nb
         row["stability"], row["jaccard"] = st, jc
-        row.update(_information(ic_res, m.coefficients, data.n_state))
+        row.update(_information(ic_res, m.coefficients(), data.n_state))
         table.append(row)
         coefs.append(cf)
     _pareto(table)
@@ -915,7 +938,7 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
          criterion: str | None = None, rule: str = "auto", tolerance: float = TOLERANCE,
          reference=None, n_thresholds: int = 10, thresholds=None, alphas=None, degrees=None,
          differentiations=None, lags=None, n_origins: int = 20, n_bootstrap: int = 8,
-         seed: int = 0, **unsupported):
+         seed: int = 0, libraries=None, raw: bool = False, **unsupported):
     """Validation-based selection and refit; returns a fitted SINDy with `.selection`.
     See the module docstring and docs/guide/selection.md for every step and default."""
     from .model import SINDy
@@ -1028,7 +1051,7 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
                 differentiation=differentiation, n_thresholds=n_thresholds,
                 thresholds=thresholds, alphas=alphas, degrees=degrees,
                 differentiations=differentiations, lags=lags,
-                budget=max(1, budget // folds_used))
+                budget=max(1, budget // folds_used), libraries=libraries, raw=raw)
         else:
             pool_used, pinfo = list(pool), {"n_generated": len(pool), "truncated": 0}
             if len(pool_used) * folds_used > budget:
@@ -1076,7 +1099,7 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
     refit_changed = None
     if not fallback and coefs and coefs[chosen] and coefs[chosen][-1] is not None:
         before = np.abs(np.asarray(coefs[chosen][-1])) > 0
-        after = np.abs(np.asarray(model.coefficients)) > 0
+        after = np.abs(np.asarray(model.coefficients())) > 0
         if before.shape == after.shape:
             refit_changed = bool(np.any(before != after))
             if refit_changed and refit is not False:
@@ -1171,7 +1194,13 @@ def _map_rows(kind, x, u, lags, library):
     return library.transform(zu), y
 
 
-def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons=None):
+def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons=None, *,
+              lag_list=None, degrees=None, thresholds="v1", raw=False):
+    """Selection of a discrete map or delay map on one trajectory (chronological split,
+    simulation criterion). Without the keyword arguments: v1 context tuning (unchanged).
+    sindy.fit (API v2) passes the axes explicitly: lag_list (history lengths, the first is the
+    base), degrees (() keeps the library), thresholds (None: the data grid, []: fixed, a list:
+    the candidates; raw=True: SR3 lam values)."""
     t0 = time.perf_counter()
     x = as_states(context, "context")
     uu = None if u is None else as_states(u, "u")
@@ -1183,6 +1212,8 @@ def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons=N
         from .forecasting import DEFAULT_LAGS
         lag_axis = (1, 2, 4, 8) if lags is None else (int(lags),)
         base_l = DEFAULT_LAGS if lags is None else int(lags)
+        if lag_list is not None:
+            lag_axis, base_l = tuple(lag_list), int(lag_list[0])
     else:
         lag_axis, base_l = (1,), 1
     purge = max(lag_axis) + 1                      # window length - 1 + target reach (1) + 1
@@ -1227,20 +1258,25 @@ def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons=N
                      2 * len(lib0.terms(L * d + n_u)) <= tr.n - L)
     # delay libraries grow fast (P ~ (L·D)^degree): degree <= 2 for history maps, and a
     # (L, library) pair is skipped unless the training block has >= 2 P windows
-    degrees = () if library is not None else ((1, 2) if kind == "history" else (1, 2, 3))
-    libs = [lib0] if not degrees else [_lib.Polynomial(g) for g in degrees]
+    if degrees is None:
+        degrees = () if library is not None else ((1, 2) if kind == "history" else (1, 2, 3))
+        libs = [lib0] if not degrees else [_lib.Polynomial(g) for g in degrees]
+    else:
+        libs = [lib0] if not degrees else [lib0.replace(degree=int(g)) for g in degrees]
     pool, seen = [base], {repr((base["lags"], base["library"], base["optimizer"]))}
     for L in lag_axis:
         for lib in libs:
             if 2 * len(lib.terms(L * d + n_u if kind == "history" else d + n_u)) > tr.n - L:
                 continue
-            if optimizer is not None:
-                grid = [None]
+            if thresholds == "v1":
+                grid = [None] if optimizer is not None else None
             else:
+                grid = [None] if thresholds is not None and len(thresholds) == 0 else thresholds
+            if grid is None:
                 theta, y = _map_rows(kind, xt, ut, L, lib)
                 grid = _grid(theta, y, opt0, 10)
             for thr in grid:
-                opt = _with_sparsity(opt0, None if thr is None else float(thr), None)
+                opt = _with_sparsity(opt0, None if thr is None else float(thr), None, raw)
                 c = {"kind": kind, "lags": L if kind == "history" else None,
                      "library": _params(lib), "optimizer": _params(opt),
                      "sparsity": _sparsity_param(opt)}
@@ -1282,7 +1318,7 @@ def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons=N
             uf = None if uv is None else np.stack([uv[o:o + hmax] for o in org])
             with warnings.catch_warnings(), np.errstate(all="ignore"):
                 warnings.simplefilter("ignore")
-                out = m.forecast(win, steps=hmax, u=uf)
+                out = m._rollout(win, steps=hmax, u=uf)
             paths = out.states
             truth = np.stack([xv[o + 1:o + hmax + 1] for o in org])
             bad = _bad_rows(paths, bound)

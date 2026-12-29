@@ -92,7 +92,7 @@ def test_concat_and_column_subsets():
 
 @cap("MOD-11", "LIB-01", "C4")
 def test_function_library_duck_typed():
-    lib = sindy.FunctionLibrary(lambda x: np.column_stack([x[:, 0], x[:, 0] * x[:, 1]]), ("x", "xy"))
+    lib = sindy.libraries.FunctionLibrary(lambda x: np.column_stack([x[:, 0], x[:, 0] * x[:, 1]]), ("x", "xy"))
     x = np.ones((5, 2))
     assert lib.transform(x).shape == (5, 2) and lib.names(["a", "b"]) == ["x", "xy"]
     m = sindy.SINDy(library=lib).fit(np.random.default_rng(0).standard_normal((30, 2)), dt=0.1)

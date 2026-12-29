@@ -96,7 +96,8 @@ def _solver(s):
                              None if s["column_scale"] is None else tuple(s["column_scale"]),
                              tuple(float(v) for v in s.get("objective", [])),
                              tuple(s.get("solve_method", [])),
-                             s.get("constraint_residual"))
+                             s.get("constraint_residual"),
+                             tuple(float(v) for v in s.get("duality_gap", [])))
 
 
 def from_dict(doc: dict, library=None, differentiation=None):

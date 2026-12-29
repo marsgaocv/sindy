@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 TUTORIALS = sorted((ROOT / "docs" / "tutorials").glob("*.py"))
 
-# FEATURE_MATRIX capability IDs each tutorial exercises (PR-20: sindy.fit / sindy.forecast).
+# FEATURE_MATRIX capability IDs each tutorial exercises (PR-20: sindy.fit / sindy.forecasting.forecast).
 CAPS = {
     "01_state_forecast.py": ("PR-20", "PR-08", "PR-16"),
     "02_history_forecast.py": ("PR-09",),

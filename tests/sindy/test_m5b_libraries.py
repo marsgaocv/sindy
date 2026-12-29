@@ -26,7 +26,7 @@ def advdiff(nx=48, nt=41, c=0.7, nu=0.15, L=2 * np.pi, T=1.0, modes=((1, 1.0, 0.
 
 
 def coef_of(model, name, out=0, trajectory=None):
-    c = model.coefficients if trajectory is None else model.coefficients[trajectory]
+    c = model.coefficients() if trajectory is None else model.coefficients()[trajectory]
     return c[model.term_names.index(name), out]
 
 
@@ -89,7 +89,7 @@ def test_advection_diffusion_coefficients_and_signs(method):
     lib = sindy.PDELibrary(sindy.Polynomial(2, include_bias=False), 2, method=method, order=4)
     m = sindy.SINDy(lib, sindy.STLSQ(threshold=0.02, alpha=0.0)).fit(u, x_dot=ut, dt=t[1] - t[0],
                                                                      grid=g)
-    assert set(np.array(m.term_names)[m.support[:, 0]]) == {"u_x", "u_xx"}
+    assert set(np.array(m.term_names)[m.support()[:, 0]]) == {"u_x", "u_xx"}
     tol = 1e-9 if method == "spectral" else 1e-3
     assert abs(coef_of(m, "u_x") + 0.7) < tol and abs(coef_of(m, "u_xx") - 0.15) < tol
 
@@ -120,7 +120,7 @@ def test_2d_heat_equation_recovered_on_anisotropic_grid():
     lib = sindy.PDELibrary(sindy.Polynomial(2, include_bias=False), 2, method="spectral")
     m = sindy.SINDy(lib, sindy.STLSQ(threshold=0.02, alpha=0.0),
                     sindy.FiniteDifference(order=4)).fit(u, dt=t[1] - t[0], grid=g)
-    sel = set(np.array(m.term_names)[m.support[:, 0]])
+    sel = set(np.array(m.term_names)[m.support()[:, 0]])
     assert sel == {"u_xx", "u_yy"}, m.equations()
     assert np.allclose([coef_of(m, "u_xx"), coef_of(m, "u_yy")], nu, rtol=1e-3)
     pred = m.predict_derivative(u)
@@ -167,9 +167,9 @@ def test_pointwise_library_pools_grid_points_and_keeps_grid_shape():
     g = Grid(x)
     m = sindy.SINDy(sindy.Polynomial(1), sindy.STLSQ(threshold=0.05)).fit(u, dt=t[1] - t[0],
                                                                          grid=g)
-    assert np.allclose(m.coefficients[1:].T, A, atol=2e-3)
+    assert np.allclose(m.coefficients()[1:].T, A, atol=2e-3)
     assert m.field_info["form"] == "pointwise" and m.predict_derivative(u).shape == u.shape
     # identical to fitting the grid points as a list of trajectories in shared mode
     m2 = sindy.SINDy(sindy.Polynomial(1), sindy.STLSQ(threshold=0.05)).fit(
         [u[:, i] for i in range(x.size)], dt=t[1] - t[0])
-    assert np.allclose(m.coefficients, m2.coefficients, rtol=1e-10, atol=1e-12)
+    assert np.allclose(m.coefficients(), m2.coefficients(), rtol=1e-10, atol=1e-12)

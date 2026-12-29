@@ -223,11 +223,11 @@ def grid_metadata():
 def canonical_layout():
     a = np.arange(5 * 3 * 2, dtype=float).reshape(5, 3, 2)
     b = np.arange(2 * 4 * 3 * 5 * 2, dtype=float).reshape(2, 4, 3, 5, 2)
-    e1 = np.max(np.abs(sindy.to_canonical(a, "xtc") - np.transpose(a, (1, 0, 2))))
-    got = sindy.to_canonical(b, "btyxc")
+    e1 = np.max(np.abs(sindy.pde.to_canonical(a, "xtc") - np.transpose(a, (1, 0, 2))))
+    got = sindy.pde.to_canonical(b, "btyxc")
     e2 = np.max(np.abs(got - np.einsum("btyxc->btxyc", b))) if got.shape == (2, 4, 5, 3, 2) \
         else np.inf
-    e3 = np.max(np.abs(sindy.to_canonical(a[..., 0], "xt") - a[..., 0].T[..., None]))
+    e3 = np.max(np.abs(sindy.pde.to_canonical(a[..., 0], "xt") - a[..., 0].T[..., None]))
     return max(e1, e2, e3)
 
 
@@ -312,7 +312,7 @@ def pde_exact_advdiff_xdot():
     m = adv_fit(u[..., None], ut[..., None])
     if m.term_names != ["1", "u", "u_x", "u_xx"]:
         return np.inf
-    return float(np.max(np.abs(np.asarray(m.coefficients)[:, 0] - [0, 0, -C1, NU1])))
+    return float(np.max(np.abs(np.asarray(m.coefficients())[:, 0] - [0, 0, -C1, NU1])))
 
 
 @oracle(1e-8, "strong form, same field, time derivative by FD order 4 (exact on cubics in t): "
@@ -320,7 +320,7 @@ def pde_exact_advdiff_xdot():
 def pde_exact_advdiff_timefd():
     u, ut, _, _ = adv_poly(T_ADV, X_ADV, C1, NU1)
     m = adv_fit(u[..., None], diff=sindy.FiniteDifference(order=4))
-    e = float(np.max(np.abs(np.asarray(m.coefficients)[:, 0] - [0, 0, -C1, NU1])))
+    e = float(np.max(np.abs(np.asarray(m.coefficients())[:, 0] - [0, 0, -C1, NU1])))
     p = m.predict_derivative(u[..., None])
     return max(e, rel(p, ut[..., None]))
 
@@ -342,7 +342,7 @@ def pde_exact_advdiff_spectral():
                            include_bias=True, include_interaction=False, method="spectral")
     m = sindy.SINDy(library=lib, optimizer=sindy.STLSQ(threshold=1e-6, alpha=0.0)).fit(
         u[..., None], dt=0.1, x_dot=ut[..., None], grid=sindy.Grid(x, periodic=True))
-    return float(np.max(np.abs(np.asarray(m.coefficients)[:, 0] - [0, 0, -C1, NU1])))
+    return float(np.max(np.abs(np.asarray(m.coefficients())[:, 0] - [0, 0, -C1, NU1])))
 
 
 @oracle(1e-9, "coordinate scaling (docs/pde.md): x -> 2x scales the u_x coefficient by 2 and "
@@ -350,7 +350,7 @@ def pde_exact_advdiff_spectral():
 def pde_coordinate_scaling():
     u, ut, _, _ = adv_poly(T_ADV, X_ADV, C1, NU1)
     m = adv_fit(u[..., None], ut[..., None], x=2.0 * X_ADV)
-    return float(np.max(np.abs(np.asarray(m.coefficients)[:, 0] - [0, 0, -2 * C1, 4 * NU1])))
+    return float(np.max(np.abs(np.asarray(m.coefficients())[:, 0] - [0, 0, -2 * C1, 4 * NU1])))
 
 
 @oracle(1e-9, "mode='shared', two different exact fields of the same PDE: coefficients exact")
@@ -358,7 +358,7 @@ def pde_shared_two_fields():
     u1, ut1, _, _ = adv_poly(T_ADV, X_ADV, C1, NU1)
     u2, ut2, _, _ = adv_poly(T_ADV, X_ADV, C1, NU1, amp=(2.0, 0.5, 1.5))
     m = adv_fit([u1[..., None], u2[..., None]], [ut1[..., None], ut2[..., None]])
-    return float(np.max(np.abs(np.asarray(m.coefficients)[:, 0] - [0, 0, -C1, NU1])))
+    return float(np.max(np.abs(np.asarray(m.coefficients())[:, 0] - [0, 0, -C1, NU1])))
 
 
 def _noisy_pair():
@@ -378,7 +378,7 @@ def pde_independent_lstsq():
     pairs = _noisy_pair()
     m = adv_fit([p[0][..., None] for p in pairs], [p[1][..., None] for p in pairs],
                 mode="independent", threshold=0.0)
-    c = np.asarray(m.coefficients)
+    c = np.asarray(m.coefficients())
     want = [np.linalg.lstsq(th, y.reshape(-1, 1), rcond=None)[0] for _, y, th in pairs]
     return max(rel(c[i], want[i]) for i in range(2))
 
@@ -389,8 +389,8 @@ def pde_shared_support_lstsq():
     pairs = _noisy_pair()
     m = adv_fit([p[0][..., None] for p in pairs], [p[1][..., None] for p in pairs],
                 mode="shared_support", threshold=0.05)
-    c = np.asarray(m.coefficients)
-    sup = np.asarray(m.support)
+    c = np.asarray(m.coefficients())
+    sup = np.asarray(m.support())
     if not np.array_equal(sup[:, :, 0], np.array([[False, False, True, True]] * 2)):
         return np.inf
     err = 0.0
@@ -477,7 +477,7 @@ def weak_exact_advdiff():
     m = sindy.SINDy(library=weak_lib(include_interaction=False, n_windows=40),
                     optimizer=sindy.STLSQ(threshold=1e-4, alpha=0.0)).fit(
         u[..., None], dt=T_W[1] - T_W[0], grid=sindy.Grid(X_W))
-    return float(np.max(np.abs(np.asarray(m.coefficients)[:, 0] - [0, 0, -C1, NU1])))
+    return float(np.max(np.abs(np.asarray(m.coefficients())[:, 0] - [0, 0, -C1, NU1])))
 
 
 @oracle(1e-6, "weak form, two trajectories of different lengths (81 and 51 samples): every "
@@ -498,7 +498,7 @@ def weak_windows_within_trajectory():
         for (lt, ht), (lx, hx) in info["windows"]:
             if not (0 <= lt < ht <= n_t and 0 <= lx < hx <= X_W.size):
                 return np.inf
-    return float(np.max(np.abs(np.asarray(m.coefficients)[:, 0] - [0, 0, -C1, NU1])))
+    return float(np.max(np.abs(np.asarray(m.coefficients())[:, 0] - [0, 0, -C1, NU1])))
 
 
 # --------------------------------------------------------------------------- optimizers
@@ -554,7 +554,7 @@ def csr3_constraint_satisfied():
                                                    max_iter=200, constraint_lhs=c,
                                                    constraint_rhs=rhs)).fit(
         x, t=t, x_dot=x @ a.T)
-    xi = np.asarray(m.coefficients)
+    xi = np.asarray(m.coefficients())
     return float(np.max(np.abs(c @ xi.ravel() - rhs)))
 
 
@@ -610,13 +610,13 @@ def stlsq_sparse_ind():
     th, y = _sparse_problem()
     sup = np.array([True, True, False, True, False])
     r = sindy.STLSQ(threshold=0.5, alpha=0.0, sparse_ind=(2, 3, 4)).fit(th, y)
-    if not np.array_equal(r.support[:, 0], sup):
+    if not np.array_equal(r.support()[:, 0], sup):
         return np.inf
     want = np.zeros((5, 1))
     want[sup] = np.linalg.lstsq(th[:, sup], y, rcond=None)[0]
     err = rel(r.coef, want)
     r = sindy.STLSQ(threshold=0.5, alpha=0.1, unbias=False, sparse_ind=(2, 3, 4)).fit(th, y)
-    if not np.array_equal(r.support[:, 0], sup):
+    if not np.array_equal(r.support()[:, 0], sup):
         return np.inf
     ts = th[:, sup]
     want = np.zeros((5, 1))
@@ -658,7 +658,7 @@ def ensemble_independent_no_mixing():
 @oracle(1e-14, "parameterized(Polynomial(2), Polynomial(1), 2 states, 2 parameters): 18 "
                "columns = exact products (parameter term outer) and names '<param> <feature>'")
 def parameterized_product():
-    lib = sindy.parameterized(sindy.Polynomial(2), sindy.Polynomial(1), n_states=2,
+    lib = sindy.libraries.parameterized(sindy.Polynomial(2), sindy.Polynomial(1), n_states=2,
                               n_parameters=2)
     rng = np.random.default_rng(6)
     z = rng.standard_normal((7, 4))
@@ -677,7 +677,7 @@ def parameterized_product():
 @oracle(1e-9, "parameterized model, x' = μ1·x0 - μ2·x1 (and x1' = -x0) on three parameter "
               "values with exact x_dot: coefficients exact")
 def parameterized_fit():
-    lib = sindy.parameterized(sindy.Polynomial(2), sindy.Polynomial(1), n_states=2,
+    lib = sindy.libraries.parameterized(sindy.Polynomial(2), sindy.Polynomial(1), n_states=2,
                               n_parameters=2)
     t = np.linspace(0, 2, 81)
     xs, us, xds = [], [], []
@@ -692,7 +692,7 @@ def parameterized_fit():
     want = np.zeros((len(names), 2))
     want[names.index("mu1 x0"), 0], want[names.index("mu2 x1"), 0] = 1.0, -1.0
     want[names.index("1 x0"), 1] = -1.0
-    return float(np.max(np.abs(np.asarray(m.coefficients) - want)))
+    return float(np.max(np.abs(np.asarray(m.coefficients()) - want)))
 
 
 def main():

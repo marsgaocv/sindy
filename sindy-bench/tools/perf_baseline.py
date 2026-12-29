@@ -288,7 +288,7 @@ def _ours(case, d, info):
             return sindy.SINDy(sindy.PDELibrary(sindy.Polynomial(2, include_bias=False), 2,
                                                 include_bias=True), opt(),
                                sindy.FiniteDifference(order=2)).fit(U, dt=h, grid=grid)
-        return fit, (lambda r: {"coef_err": _pde_coef_error(r.coefficients, float(d["nu"]))})
+        return fit, (lambda r: {"coef_err": _pde_coef_error(r.coefficients(), float(d["nu"]))})
     raise ValueError(f"unknown op {op}")
 
 

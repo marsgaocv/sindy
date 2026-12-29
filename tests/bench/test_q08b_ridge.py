@@ -91,4 +91,4 @@ def test_duck_typed_optimizer_in_sindy_pipeline():
         np.linalg.norm(theta, axis=0) ** 2)))), 20, "original")
     m = sindy.SINDy(sindy.Polynomial(2), opt, sindy.FiniteDifference(order=2))
     m.fit(data["obs_train"][0], dt=dt)
-    np.testing.assert_array_equal(np.asarray(m.coefficients), opt.fit(theta, ydot).coef)
+    np.testing.assert_array_equal(np.asarray(m.coefficients()), opt.fit(theta, ydot).coef)

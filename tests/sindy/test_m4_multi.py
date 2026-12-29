@@ -47,11 +47,11 @@ TRUE[1:3] = A.T
 def test_independent_equals_scalar_loop(opt):
     xs, ts = data(noise=1e-3)
     m = model(opt).fit(xs, t=ts, mode="independent")
-    assert m.coefficients.shape == (3, 6, 2)
+    assert m.coefficients().shape == (3, 6, 2)
     for i, (x, t) in enumerate(zip(xs, ts)):
         one = model(opt).fit(x, t=t)
-        np.testing.assert_array_equal(m.coefficients[i], one.coefficients)
-        np.testing.assert_array_equal(m.support[i], one.support)
+        np.testing.assert_array_equal(m.coefficients()[i], one.coefficients())
+        np.testing.assert_array_equal(m.support()[i], one.support())
         assert m.status.solvers[i] == one.status.solver
 
 
@@ -61,13 +61,13 @@ def test_independent_permutation_and_isolation():
     m = model().fit(xs, t=ts, mode="independent")
     perm = [2, 0, 1]
     mp = model().fit([xs[i] for i in perm], t=[ts[i] for i in perm], mode="independent")
-    np.testing.assert_array_equal(mp.coefficients, m.coefficients[perm])
+    np.testing.assert_array_equal(mp.coefficients(), m.coefficients()[perm])
     # altering every sample of trajectory 1 cannot change the fits of 0 and 2
     xs2 = list(xs)
     xs2[1] = xs[1] * 3 + 1
     m2 = model().fit(xs2, t=ts, mode="independent")
-    np.testing.assert_array_equal(m2.coefficients[[0, 2]], m.coefficients[[0, 2]])
-    assert not np.array_equal(m2.coefficients[1], m.coefficients[1])
+    np.testing.assert_array_equal(m2.coefficients()[[0, 2]], m.coefficients()[[0, 2]])
+    assert not np.array_equal(m2.coefficients()[1], m.coefficients()[1])
 
 
 # ------------------------------------------------------------------ shared mode
@@ -79,8 +79,8 @@ def test_shared_equals_correctly_stacked_regression():
     theta = np.vstack([lib.transform(x) for x in xs])
     y = np.vstack([fd(x, t) for x, t in zip(xs, ts)])          # derivatives per trajectory
     ref = STLSQ(threshold=0.05).fit(theta, y)
-    np.testing.assert_array_equal(m.coefficients, ref.coef)
-    np.testing.assert_allclose(m.coefficients, TRUE, atol=5e-3)
+    np.testing.assert_array_equal(m.coefficients(), ref.coef)
+    np.testing.assert_allclose(m.coefficients(), TRUE, atol=5e-3)
 
 
 @cap("PR-06", "DAT-05", "C3")
@@ -95,9 +95,9 @@ def test_no_leakage_across_trajectory_boundaries():
     lib = sindy.Polynomial(1)
     ref = STLSQ(threshold=0).fit(np.vstack([lib.transform(a), lib.transform(b)]),
                                  np.vstack([fd(a, 0.01), fd(b, 0.01)]))
-    np.testing.assert_array_equal(m.coefficients, ref.coef)
+    np.testing.assert_array_equal(m.coefficients(), ref.coef)
     glued = sindy.SINDy(sindy.Polynomial(1), STLSQ(threshold=0)).fit(np.vstack([a, b]), dt=0.01)
-    assert np.max(np.abs(glued.coefficients - m.coefficients)) > 1e-2
+    assert np.max(np.abs(glued.coefficients() - m.coefficients())) > 1e-2
     # changing trajectory b leaves every derivative row of a untouched
     fd_a = fd(a, 0.01)
     np.testing.assert_array_equal(fd_a, fd(a.copy(), 0.01))
@@ -108,8 +108,8 @@ def test_shared_permutation_invariance():
     xs, ts = data(noise=1e-3)
     m = model().fit(xs, t=ts)
     mp = model().fit(xs[::-1], t=ts[::-1])
-    np.testing.assert_array_equal(mp.support, m.support)
-    np.testing.assert_allclose(mp.coefficients, m.coefficients, rtol=1e-12, atol=1e-14)
+    np.testing.assert_array_equal(mp.support(), m.support())
+    np.testing.assert_allclose(mp.coefficients(), m.coefficients(), rtol=1e-12, atol=1e-14)
 
 
 @cap("PR-03", "OPT-07", "DAT-M1")
@@ -121,8 +121,8 @@ def test_duplicating_a_trajectory_equals_weight_two(opt):
     dup = model(opt).fit([xs[0], xs[1], xs[1], xs[2]], t=[ts[0], ts[1], ts[1], ts[2]])
     w = [np.ones(len(xs[0])), 2 * np.ones(len(xs[1])), np.ones(len(xs[2]))]
     wt = model(opt).fit(xs, t=ts, sample_weight=w)
-    np.testing.assert_array_equal(dup.support, wt.support)
-    np.testing.assert_allclose(dup.coefficients, wt.coefficients, rtol=1e-9, atol=1e-11)
+    np.testing.assert_array_equal(dup.support(), wt.support())
+    np.testing.assert_allclose(dup.coefficients(), wt.coefficients(), rtol=1e-9, atol=1e-11)
 
 
 @cap("PR-03", "C3")
@@ -132,7 +132,7 @@ def test_equal_trajectory_weights():
     n = np.array([len(x) for x in xs])
     w = [np.full(k, n.sum() / 3 / k) for k in n]
     ref = model().fit(xs, t=ts, sample_weight=w)
-    np.testing.assert_array_equal(m.coefficients, ref.coefficients)
+    np.testing.assert_array_equal(m.coefficients(), ref.coefficients())
     assert m.status.weights == "trajectories" and "equal trajectory weights" in m.summary()
     with pytest.raises(ValueError, match="shared"):
         model().fit(xs, t=ts, weights="trajectories", mode="independent")
@@ -141,8 +141,8 @@ def test_equal_trajectory_weights():
     t = np.arange(100) * 0.01
     same = [lin(A, np.array([1.0, 0]), t), lin(A, np.array([0, 2.0]), t)]
     o = STLSQ(threshold=0.05, alpha=0)
-    np.testing.assert_allclose(model(o).fit(same, dt=0.01, weights="trajectories").coefficients,
-                               model(o).fit(same, dt=0.01).coefficients, rtol=1e-12)
+    np.testing.assert_allclose(model(o).fit(same, dt=0.01, weights="trajectories").coefficients(),
+                               model(o).fit(same, dt=0.01).coefficients(), rtol=1e-12)
 
 
 # ------------------------------------------------------------------ shared support
@@ -171,10 +171,10 @@ def test_shared_support_recovers_common_terms_with_different_amplitudes():
     ind = sindy.SINDy(lib, STLSQ(threshold=0.05)).fit(xs, dt=0.01, mode="independent")
     grp = sindy.SINDy(lib, STLSQ(threshold=0.05)).fit(xs, dt=0.01, mode="shared_support")
     true_support = np.array([[False, False], [True, True], [True, True]])
-    assert not ind.support[2, 1, 0]                     # dropped individually
+    assert not ind.support()[2, 1, 0]                     # dropped individually
     for b in range(len(amps)):
-        np.testing.assert_array_equal(grp.support[b], true_support)
-        np.testing.assert_allclose(grp.coefficients[b][1:], mats[b].T, atol=2e-3)
+        np.testing.assert_array_equal(grp.support()[b], true_support)
+        np.testing.assert_allclose(grp.coefficients()[b][1:], mats[b].T, atol=2e-3)
     np.testing.assert_array_equal(grp.status.group["support"], true_support)
     # the weak member is reported: trajectory 2's own coefficient is below the threshold
     weak = {(p, d): f for p, d, f in grp.status.group["weak_members"]}
@@ -188,8 +188,8 @@ def test_shared_support_with_identical_trajectories_equals_stlsq():
     grp = sindy.SINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(
         [xs[0]] * 3, dt=0.01, mode="shared_support")
     for b in range(3):
-        np.testing.assert_array_equal(grp.coefficients[b], one.coefficients)
-        np.testing.assert_array_equal(grp.support[b], one.support)
+        np.testing.assert_array_equal(grp.coefficients()[b], one.coefficients())
+        np.testing.assert_array_equal(grp.support()[b], one.support())
     assert grp.status.group["weak_members"] == ()
 
 
@@ -205,7 +205,7 @@ def test_shared_support_violated_assumption_is_reported():
     assert grp.status.group["support"][1, 1]            # x0 term of equation 1 kept
     weak = {(p, d): f for p, d, f in grp.status.group["weak_members"]}
     assert weak.get((1, 1)) == pytest.approx(0.4)        # 2 of 5 trajectories violate it
-    np.testing.assert_allclose(grp.coefficients[3:, 1, 1], 0, atol=2e-3)
+    np.testing.assert_allclose(grp.coefficients()[3:, 1, 1], 0, atol=2e-3)
 
 
 @cap("PR-02", "C3")
@@ -216,8 +216,8 @@ def test_shared_support_permutation_and_errors():
     perm = [3, 1, 0, 2]
     mp = sindy.SINDy(sindy.Polynomial(1), STLSQ(threshold=0.05)).fit(
         [xs[i] for i in perm], dt=0.01, mode="shared_support")
-    np.testing.assert_array_equal(mp.support, m.support[perm])
-    np.testing.assert_allclose(mp.coefficients, m.coefficients[perm], rtol=1e-12, atol=1e-15)
+    np.testing.assert_array_equal(mp.support(), m.support()[perm])
+    np.testing.assert_allclose(mp.coefficients(), m.coefficients()[perm], rtol=1e-12, atol=1e-15)
     with pytest.raises(NotImplementedError, match="PR-02"):
         sindy.SINDy(optimizer=sindy.Lasso()).fit(xs, dt=0.01, mode="shared_support")
     with pytest.raises(ValueError, match="mode"):
@@ -232,9 +232,9 @@ def test_batched_array_equals_list():
     for mode in ("shared", "independent", "shared_support"):
         a = model().fit(xb, dt=0.01, mode=mode)
         b = model().fit(list(xb), dt=0.01, mode=mode)
-        np.testing.assert_array_equal(a.coefficients, b.coefficients)
+        np.testing.assert_array_equal(a.coefficients(), b.coefficients())
     shared_t = model().fit(xb, t=t)                      # one grid shared by equal lengths
-    np.testing.assert_allclose(shared_t.coefficients, model().fit(xb, dt=0.01).coefficients,
+    np.testing.assert_allclose(shared_t.coefficients(), model().fit(xb, dt=0.01).coefficients(),
                                atol=1e-12)
 
 
@@ -243,13 +243,13 @@ def test_batched_array_equals_list():
 def test_all_modes_unequal_lengths_and_sampling(mode):
     xs, ts = data(noise=0)
     m = model(STLSQ(threshold=0.05)).fit(xs, t=ts, mode=mode)
-    coefs = m.coefficients if m.coefficients.ndim == 3 else m.coefficients[None]
+    coefs = m.coefficients() if m.coefficients().ndim == 3 else m.coefficients()[None]
     for c in coefs:
         np.testing.assert_allclose(c, TRUE, atol=2e-3)
     assert m.status.irregular == (2,)
     assert m.dt == [0.01, 0.02, None]
     with pytest.raises(ValueError, match="pass t="):
-        m.forecast(np.zeros((len(coefs), 2)) + 1, steps=3)
+        m._rollout(np.zeros((len(coefs), 2)) + 1, steps=3)
 
 
 @cap("DAT-04", "C1")
@@ -274,10 +274,10 @@ def test_batch_forecast_equals_member_forecasts(method):
     x0 = np.array([[1.0, 0.0], [0.0, 2.0], [-1.0, 1.0]])
     for mode in ("shared", "independent"):
         m = model().fit(xs, t=ts, mode=mode)
-        batch = m.forecast(x0, t=t, method=method)
-        assert isinstance(batch, sindy.BatchForecast) and batch.states.shape == (3, 40, 2)
+        batch = m._rollout(x0, t=t, method=method)
+        assert isinstance(batch, sindy.simulate.BatchForecast) and batch.states.shape == (3, 40, 2)
         for i in range(3):
-            one = m.forecast(x0[i], t=t, method=method,
+            one = m._rollout(x0[i], t=t, method=method,
                              trajectory=i if mode == "independent" else None)
             np.testing.assert_allclose(batch.states[i], one.states, rtol=1e-12, atol=1e-13)
             assert batch.status[i].ok and one.status.ok
@@ -290,7 +290,7 @@ def test_batch_rk4_member_failure_is_isolated():
     x = (1 / (2 - t))[:, None]                           # x' = x² with x(0) = 1/2
     m = sindy.SINDy(sindy.Polynomial(2), STLSQ(threshold=0.1)).fit(x, t=t, x_dot=x ** 2)
     tf = np.linspace(0, 1.5, 151)
-    out = m.forecast(np.array([[0.5], [4.0], [-1.0]]), t=tf, method="rk4")
+    out = m._rollout(np.array([[0.5], [4.0], [-1.0]]), t=tf, method="rk4")
     assert out.status[0].ok and out.status[2].ok and not out.status[1].ok
     assert out.status[1].n_valid < 150 and np.all(np.isnan(out.states[1, -1]))
     np.testing.assert_allclose(out.states[0, :, 0], 1 / (2 - tf[1:]), rtol=1e-6)
@@ -302,12 +302,12 @@ def test_forecast_member_rules():
     xs, ts = data()
     mi = model().fit(xs, t=ts, mode="independent")
     with pytest.raises(ValueError, match="trajectory=i"):
-        mi.forecast(np.ones(2), t=[0, 1.0])
+        mi._rollout(np.ones(2), t=[0, 1.0])
     with pytest.raises(ValueError, match="one coefficient matrix per trajectory"):
-        mi.forecast(np.ones((2, 2)), t=[0, 1.0])
-    f = mi.forecast(np.ones((2, 2)), t=[0, 1.0], trajectory=[2, 0])
-    np.testing.assert_allclose(f.states[0], mi.forecast(np.ones(2), t=[0, 1.0], trajectory=2).states)
-    grids = mi.forecast(np.ones((3, 2)), t=[np.linspace(0, 1, 5), np.linspace(0, 2, 3),
+        mi._rollout(np.ones((2, 2)), t=[0, 1.0])
+    f = mi._rollout(np.ones((2, 2)), t=[0, 1.0], trajectory=[2, 0])
+    np.testing.assert_allclose(f.states[0], mi._rollout(np.ones(2), t=[0, 1.0], trajectory=2).states)
+    grids = mi._rollout(np.ones((3, 2)), t=[np.linspace(0, 1, 5), np.linspace(0, 2, 3),
                                              np.linspace(0, 3, 7)])
     assert [g.states.shape[0] for g in grids] == [4, 2, 6]
     assert mi.predict_derivative(xs)[1].shape == xs[1].shape

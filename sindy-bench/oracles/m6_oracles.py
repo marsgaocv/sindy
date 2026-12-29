@@ -114,11 +114,11 @@ def noisy_ar(n, seed, d=1):
 def history_cayley_hamilton():
     y = oscillator(400)
     lib, opt = lin(1e-6)
-    m = sindy.HistoryModel(2, lib, opt).fit(y[:300, None], dt=DT_OSC)
+    m = sindy.forecasting.HistoryModel(2, lib, opt).fit(y[:300, None], dt=DT_OSC)
     if m.term_names != ["1", "y0[k]", "y0[k-1]"]:
         return np.inf
     c1, c2 = ch_coefficients()
-    err = float(np.max(np.abs(m.coefficients[:, 0] - [0.0, c1, c2])))
+    err = float(np.max(np.abs(m.coefficients()[:, 0] - [0.0, c1, c2])))
     k0 = 299
     f = m.forecast(y[k0 - 1:k0 + 1, None], steps=80)
     return max(err, rel(f.states[:, 0], y[k0 + 1:k0 + 81]))
@@ -130,14 +130,14 @@ def history_cayley_hamilton():
 def history_windows_per_trajectory():
     y1, y2 = noisy_ar(60, 1), 3.0 + noisy_ar(80, 2)
     lib, opt = lin(0.0)
-    m = sindy.HistoryModel(3, lib, opt).fit([y1, y2], dt=0.1)
+    m = sindy.forecasting.HistoryModel(3, lib, opt).fit([y1, y2], dt=0.1)
     if m.term_names != ["1", "y0[k]", "y0[k-1]", "y0[k-2]"]:
         return np.inf
     z1, t1 = own_windows(y1, 3)
     z2, t2 = own_windows(y2, 3)
     z, tg = np.vstack([z1, z2]), np.vstack([t1, t2])
     want = np.linalg.lstsq(np.hstack([np.ones((z.shape[0], 1)), z]), tg, rcond=None)[0]
-    return rel(m.coefficients, want)
+    return rel(m.coefficients(), want)
 
 
 @oracle(1e-10, "history forecast returns future samples only: first predicted sample is "
@@ -145,7 +145,7 @@ def history_windows_per_trajectory():
 def history_future_only():
     y = oscillator(400)
     lib, opt = lin(1e-6)
-    m = sindy.HistoryModel(2, lib, opt).fit(y[:300, None], dt=DT_OSC)
+    m = sindy.forecasting.HistoryModel(2, lib, opt).fit(y[:300, None], dt=DT_OSC)
     err = 0.0
     for k0 in (150, 299):
         f = m.forecast(y[k0 - 1:k0 + 1, None], steps=5)
@@ -179,7 +179,7 @@ def linear_map_trajs():
 def direct_matrix_powers():
     xs = linear_map_trajs()
     lib, opt = lin(0.0)
-    m = sindy.DirectForecaster(horizons=range(1, 7), lags=1, library=lib,
+    m = sindy.forecasting.DirectForecaster(horizons=range(1, 7), lags=1, library=lib,
                                optimizer=opt).fit(xs, dt=0.5)
     if m.term_names != ["1", "y0[k]", "y1[k]"]:
         return np.inf
@@ -189,7 +189,7 @@ def direct_matrix_powers():
     for h in range(1, 7):
         ph = np.linalg.matrix_power(PHI, h)
         want = np.vstack([np.zeros((1, 2)), ph.T])
-        err = max(err, float(np.max(np.abs(m.coefficients[h] - want))))
+        err = max(err, float(np.max(np.abs(m.coefficients()[h] - want))))
         err = max(err, rel(f.states[h - 1], ph @ x0))
     return max(err, float(np.max(np.abs(f.t - 0.5 * np.arange(1, 7)))))
 
@@ -215,7 +215,7 @@ def baseline_linear_ar_ridge():
     a = np.hstack([np.ones((z.shape[0], 1)), z])
     pen = 0.7 * np.diag([0.0] + [1.0] * z.shape[1])
     w = np.linalg.solve(a.T @ a + pen, a.T @ tg)
-    err = rel(m.coefficients, w)
+    err = rel(m.coefficients(), w)
     hist = [y2[-3], y2[-2], y2[-1]]
     want = []
     for _ in range(10):
@@ -248,7 +248,7 @@ def own_fd(x, h):
     return d
 
 
-@oracle(1e-8, "sindy.forecast(context, H, t=t0+dt·k, Polynomial(1), threshold 0): equals "
+@oracle(1e-8, "sindy.forecasting.forecast(context, H, t=t0+dt·k, Polynomial(1), threshold 0): equals "
               "'own FD + own lstsq on the context, then expm from its last state', at absolute "
               "times t_last + dt·(1..H)")
 def context_state_forecast():
@@ -256,24 +256,24 @@ def context_state_forecast():
     tt = t0 + h * np.arange(160)
     x = affine_traj(tt)
     lib, opt = lin(0.0)
-    out = sindy.forecast(x, 30, t=tt, library=lib, optimizer=opt)
+    out = sindy.forecasting.forecast(x, 30, t=tt, library=lib, optimizer=opt)
     th = np.hstack([np.ones((160, 1)), x])
     xi = np.linalg.lstsq(th, own_fd(x, h), rcond=None)[0]        # (3, 2): [b; Aᵀ]
     m = np.zeros((3, 3))
     m[:2, :2], m[:2, 2] = xi[1:].T, xi[0]
     want = np.stack([(expm(m * h * j) @ np.r_[x[-1], 1.0])[:2] for j in range(1, 31)])
     err = rel(out.states, want)
-    err = max(err, rel(out.model.coefficients, xi))
+    err = max(err, rel(out.model.coefficients(), xi))
     return max(err, float(np.max(np.abs(out.t - (tt[-1] + h * np.arange(1, 31))))))
 
 
-@oracle(1e-9, "sindy.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): "
+@oracle(1e-9, "sindy.forecasting.forecast(context, H, kind='history', lags=2, Polynomial(1), threshold 0): "
               "equals own windows + own lstsq + own recursion from the last 2 samples, at "
               "times t_last + dt·(1..H)")
 def context_history_forecast():
     y = oscillator(200)[:, None] + 0.01 * np.random.default_rng(7).standard_normal((200, 1))
     lib, opt = lin(0.0)
-    out = sindy.forecast(y, 25, dt=DT_OSC, kind="history", lags=2, library=lib, optimizer=opt)
+    out = sindy.forecasting.forecast(y, 25, dt=DT_OSC, kind="history", lags=2, library=lib, optimizer=opt)
     z, tg = own_windows(y, 2)
     w = np.linalg.lstsq(np.hstack([np.ones((z.shape[0], 1)), z]), tg, rcond=None)[0]
     hist = [y[-2], y[-1]]
@@ -296,9 +296,9 @@ def context_invariance():
     x2[200:] += 0.5                                   # a different future after the context
     err = 0.0
     for tune in (False, True):
-        a = sindy.forecast(x[:200], 20, dt=h, tune=tune)
-        b = sindy.forecast(x2[:200], 20, dt=h, tune=tune)
-        c = sindy.forecast([x2[:200], x[50:250]], 20, dt=h, tune=tune)
+        a = sindy.forecasting.forecast(x[:200], 20, dt=h, tune=tune)
+        b = sindy.forecasting.forecast(x2[:200], 20, dt=h, tune=tune)
+        c = sindy.forecasting.forecast([x2[:200], x[50:250]], 20, dt=h, tune=tune)
         err = max(err, float(np.max(np.abs(a.states - b.states))),
                   float(np.max(np.abs(a.states - c[0].states))),
                   float(np.max(np.abs(a.t - c[0].t))))
@@ -380,10 +380,10 @@ def coef_diff(ra, rb):
     if json.dumps(ra.as_dict()["pool"], sort_keys=True) != \
             json.dumps(rb.as_dict()["pool"], sort_keys=True):
         return np.inf
-    if len(ra.coefficients) != len(rb.coefficients):
+    if len(ra.coefficients()) != len(rb.coefficients()):
         return np.inf
     err = 0.0
-    for ca, cb in zip(ra.coefficients, rb.coefficients):
+    for ca, cb in zip(ra.coefficients(), rb.coefficients()):
         if len(ca) != len(cb):
             return np.inf
         for fa, fb in zip(ca, cb):
@@ -434,7 +434,7 @@ def sel_leak_internal_gap():
     x = bump(bump(X_WEAK, *e["gap1"], 1.0), *e["gap2"], 1.0)
     b = tune_weak(x)
     return float(report_dict(a.selection) != report_dict(b.selection)) + \
-        float(np.max(np.abs(a.coefficients - b.coefficients)))
+        float(np.max(np.abs(a.coefficients() - b.coefficients())))
 
 
 @oracle(0.0, "leakage, sealed tail (test_fraction=0.1): perturbing the test samples (own "
@@ -444,7 +444,7 @@ def sel_leak_internal_test():
     a = base_run()
     b = tune_weak(bump(X_WEAK, *e["test"], 1.0))
     return float(report_dict(a.selection) != report_dict(b.selection)) + \
-        float(np.max(np.abs(a.coefficients - b.coefficients)))
+        float(np.max(np.abs(a.coefficients() - b.coefficients())))
 
 
 def build(cfg):
@@ -460,7 +460,7 @@ def sel_refit_internal():
     e = expected_block(N_SEL)
     cfg = m.selection.pool[m.selection.chosen]
     o = build(cfg).fit([X_WEAK[slice(*e["train"])], X_WEAK[slice(*e["valid"])]], dt=DT)
-    return rel(m.coefficients, o.coefficients)
+    return rel(m.coefficients(), o.coefficients())
 
 
 def explicit_data():
@@ -490,7 +490,7 @@ def sel_refit_explicit():
     m = tune_explicit(tr, va)
     cfg = m.selection.pool[m.selection.chosen]
     o = build(cfg).fit(tr + va, dt=DT)
-    return rel(m.coefficients, o.coefficients)
+    return rel(m.coefficients(), o.coefficients())
 
 
 def own_rule(table, col, rule, tol=0.05):
@@ -636,7 +636,7 @@ def sel_rollout_score():
     names = sindy.Polynomial(3).names(["x0", "x1"])
     err, failed = 0.0, 0
     for i, row in enumerate(rep.table):
-        want = own_rollout_score(names, np.asarray(rep.coefficients[i][0]), train, valid, DT, hz)
+        want = own_rollout_score(names, np.asarray(rep.coefficients()[i][0]), train, valid, DT, hz)
         failed += want >= 10.0 - 1e-12
         err = max(err, abs(row["rollout"] - want) / max(abs(want), 1e-12))
     return err if failed >= 1 else np.inf
@@ -651,7 +651,7 @@ def discovery_small_terms():
     true = np.zeros((len(names), 2), dtype=bool)
     true[[names.index("x0"), names.index("x1")], 0] = True
     true[[names.index("x0"), names.index("x1"), names.index("x0^3")], 1] = True
-    return float(np.sum(m.support != true))
+    return float(np.sum(m.support() != true))
 
 
 def main():

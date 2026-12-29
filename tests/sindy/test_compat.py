@@ -36,7 +36,7 @@ def test_coefficients_are_targets_by_terms_and_match_native(lorenz):
     m = ps.SINDy().fit(x, t=dt)
     n = sindy.fit(x, dt=dt)
     assert m.coefficients().shape == (3, 10)
-    np.testing.assert_array_equal(m.coefficients(), n.coefficients.T)
+    np.testing.assert_array_equal(m.coefficients(), n.coefficients().T)
     assert m.get_feature_names()[:4] == ["1", "x0", "x1", "x2"]
     assert m.optimizer.coef_.shape == (3, 10)
 
@@ -75,11 +75,11 @@ def test_raw_lasso_is_not_unbiased_but_wrapped_is(lorenz):
     """Upstream fits a raw sklearn Lasso as-is; WrappedOptimizer defaults to unbias=True."""
     x, dt = lorenz
     raw = ps.SINDy(optimizer=Lasso(alpha=2, fit_intercept=False)).fit(x, t=dt).coefficients()
-    native = sindy.SINDy(optimizer=sindy.Lasso(alpha=2)).fit(x, dt=dt).coefficients.T
+    native = sindy.SINDy(optimizer=sindy.Lasso(alpha=2)).fit(x, dt=dt).coefficients().T
     np.testing.assert_array_equal(raw, native)
     wrapped = ps.SINDy(optimizer=ps.WrappedOptimizer(Lasso(alpha=2, fit_intercept=False)))
     native_u = sindy.SINDy(optimizer=sindy.Lasso(alpha=2, unbias=True)).fit(x, dt=dt)
-    np.testing.assert_array_equal(wrapped.fit(x, t=dt).coefficients(), native_u.coefficients.T)
+    np.testing.assert_array_equal(wrapped.fit(x, t=dt).coefficients(), native_u.coefficients().T)
     with pytest.raises(ValueError, match="fit_intercept"):
         ps.WrappedOptimizer(Lasso())
 
@@ -213,7 +213,7 @@ def test_compat_controls_fit_predict_simulate():
     assert "x0 u0" in m.get_feature_names()
     native = sindy.SINDy(sindy.Polynomial(2), sindy.STLSQ(), sindy.FiniteDifference(order=4)).fit(
         x, dt=0.002, u=uf(t))
-    np.testing.assert_array_equal(m.coefficients(), native.coefficients.T)
+    np.testing.assert_array_equal(m.coefficients(), native.coefficients().T)
     np.testing.assert_allclose(m.predict(x, u=uf(t)), native.predict_derivative(x, u=uf(t)[:, None]))
     with pytest.raises(TypeError, match="u is required"):
         m.simulate(x[0], t[:50])

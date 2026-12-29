@@ -23,7 +23,7 @@ class Persistence(_DelayForecaster):
 
     def forecast(self, window, steps: int, *, max_abs: float = 1e10):
         d = self._m("n_obs")
-        return self._rollout(window, steps, None, lambda z: z[:, :d], max_abs)
+        return self._iterate_windows(window, steps, None, lambda z: z[:, :d], max_abs)
 
     def summary(self, precision: int = 3) -> str:
         return "\n".join(self._base_summary("Persistence baseline (y[k+j] = y[k])", None))
@@ -83,7 +83,6 @@ class LinearAR(_DelayForecaster):
             raise NotFittedError("this LinearAR is not fitted yet; call fit() first")
         return self._coef
 
-    @property
     def coefficients(self) -> np.ndarray:
         """W (P, D): rows follow term_names ('1' first if intercept, then y0[k], ..., lags)."""
         return self._fitted().copy()
@@ -95,7 +94,7 @@ class LinearAR(_DelayForecaster):
 
     def forecast(self, window, steps: int, *, max_abs: float = 1e10):
         w = self._fitted()
-        return self._rollout(window, steps, None, lambda z: self._design(z) @ w, max_abs)
+        return self._iterate_windows(window, steps, None, lambda z: self._design(z) @ w, max_abs)
 
     def summary(self, precision: int = 3) -> str:
         lines = self._base_summary(f"LinearAR baseline (order {self.lags}, ridge alpha="

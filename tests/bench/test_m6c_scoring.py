@@ -218,17 +218,20 @@ def test_m6r15_delay_truth_names_match_history_model_term_names():
     for _ in range(400):
         x.append(expm(A * 0.01) @ x[-1])
     y = np.array(x)[:, :1]
-    m = sindy.HistoryModel(lags=2, library=sindy.Polynomial(1),
-                           optimizer=sindy.STLSQ(threshold=1e-3)).fit(y, dt=0.01)
+    m = sindy.forecasting.HistoryModel(lags=2, library=sindy.Polynomial(1),
+                           optimizer=sindy.STLSQ(threshold=1e-3)).fit(y, dt=0.01,
+                                                                      feature_names=["y0"])
+    # the frozen scorer uses the v1 HistoryModel names y0, y1, ...; API v2 names delay states
+    # x0[k], ... by default, so the m6c_pilot_v2 adapter passes the v1 names explicitly
     tr = evaluate.m6c_delay_truth("oscillator", [0], p)
     names = list(m.term_names)
     assert {name for _, name in tr} <= set(names)
     assert {name for _, name in tr} == {n for n in names if n in ("y0[k]", "y0[k-1]")}
     # the fitted recursion recovers the delay truth exactly under these names
-    r = evaluate._m6c_support(np.asarray(m.coefficients), names, tr, 1)
+    r = evaluate._m6c_support(np.asarray(m.coefficients()), names, tr, 1)
     assert r["exact_recovery"] == 1.0 and r["coef_rel_error"] < 1e-8
     # and the default library (Polynomial(2)) uses the same names for the linear terms
-    m2 = sindy.HistoryModel(lags=2).fit(y, dt=0.01)
+    m2 = sindy.forecasting.HistoryModel(lags=2).fit(y, dt=0.01, feature_names=["y0"])
     assert {name for _, name in tr} <= set(m2.term_names)
 
 

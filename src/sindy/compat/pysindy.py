@@ -1381,9 +1381,9 @@ class _Base(_Params):
     def _after_fit(self, xs, n_u):
         m = self._model
         ens = m.ensemble if m.mode == "shared" else None
-        self.optimizer._set_fit(m.coefficients, m.support, m.status.solver,
+        self.optimizer._set_fit(m.coefficients(), m.support(), m.status.solver,
                                 None if ens is None else ens["coef_list"])
-        if isinstance(self.optimizer, STLSQ) and not np.all(np.any(m.support, axis=0)):
+        if isinstance(self.optimizer, STLSQ) and not np.all(np.any(m.support(), axis=0)):
             warnings.warn(f"Sparsity parameter is too big ({self.optimizer.threshold}) and "
                           "eliminated all coefficients")
         d = xs[0].shape[-1]
@@ -1413,7 +1413,7 @@ class _Base(_Params):
         return u
 
     def coefficients(self):
-        return self._m().coefficients.T
+        return self._m().coefficients().T
 
     def get_feature_names(self):
         if getattr(self, "_field", None) is not None and isinstance(self.feature_library,
@@ -1709,7 +1709,7 @@ class DiscreteSINDy(_Base):
         uu = None if u is None else np.asarray(u, dtype=np.float64).reshape(len(u), -1)[:t - 1]
         # upstream iterates without a divergence bound (review M4 M-4): no max_abs here; a
         # non-finite state still ends the rollout (NaN rows after it) and is reported.
-        f = m.forecast(np.asarray(x0, dtype=np.float64).ravel(), int(t) - 1, u=uu,
+        f = m._rollout(np.asarray(x0, dtype=np.float64).ravel(), int(t) - 1, u=uu,
                        include_initial=True, stop=stop_condition, max_abs=np.inf)
         stopped = stop_condition is not None and "stop" in f.status.message
         if not f.status.ok and not stopped:

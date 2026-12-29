@@ -67,7 +67,7 @@ def exact_single():
     t = np.linspace(0, 3, 301)
     x = linear_traj(A1, np.array([1.0, 0.5]), t)
     m = lin_model().fit(x, t=t, x_dot=x @ A1.T)
-    return coef_err(m.coefficients, A1)
+    return coef_err(m.coefficients(), A1)
 
 
 @oracle(1e-10, "exact x_dot, two trajectories, shared mode: coefficients equal A")
@@ -75,7 +75,7 @@ def exact_shared():
     t = np.linspace(0, 2, 201)
     xs = [linear_traj(A1, np.array(c), t) for c in ([1.0, 0.0], [0.0, -2.0])]
     m = lin_model().fit(xs, t=[t, t], x_dot=[x @ A1.T for x in xs])
-    return coef_err(m.coefficients, A1)
+    return coef_err(m.coefficients(), A1)
 
 
 @oracle(1e-10, "independent mode, trajectories from A1 and A2: coefficient i equals A_i")
@@ -84,7 +84,7 @@ def exact_independent_order():
     xs = [linear_traj(A, np.array([1.0, 0.3]), t) for A in (A1, A2)]
     m = lin_model().fit(xs, t=[t, t], x_dot=[x @ A.T for x, A in zip(xs, (A1, A2))],
                         mode="independent")
-    c = m.coefficients
+    c = m.coefficients()
     return max(coef_err(c[0], A1), coef_err(c[1], A2))
 
 
@@ -93,7 +93,7 @@ def fd_uniform_dt():
     t = np.arange(2001) * 1e-3
     x = linear_traj(A1, np.array([1.0, 0.5]), t)
     m = lin_model(differentiation=sindy.FiniteDifference(order=4)).fit(x, dt=1e-3)
-    return coef_err(m.coefficients, A1)
+    return coef_err(m.coefficients(), A1)
 
 
 @oracle(1e-4, "FD order 4 on an irregular grid: coefficients within 1e-4 of A")
@@ -102,7 +102,7 @@ def fd_irregular():
     t = np.cumsum(np.r_[0.0, 1e-3 * (0.5 + rng.random(2000))])
     x = linear_traj(A1, np.array([1.0, 0.5]), t)
     m = lin_model(differentiation=sindy.FiniteDifference(order=4)).fit(x, t=t)
-    return coef_err(m.coefficients, A1)
+    return coef_err(m.coefficients(), A1)
 
 
 @oracle(1e-4, "two far-apart trajectories, FD: coefficients within 1e-4 (no boundary leakage)")
@@ -110,7 +110,7 @@ def fd_no_leakage():
     t = np.arange(1001) * 1e-3
     xs = [linear_traj(A1, np.array([1.0, 0.0]), t), linear_traj(A1, np.array([-5.0, 7.0]), t)]
     m = lin_model(differentiation=sindy.FiniteDifference(order=4)).fit(xs, dt=1e-3)
-    return coef_err(m.coefficients, A1)
+    return coef_err(m.coefficients(), A1)
 
 
 @oracle(1e-10, "x' = A x + B u, u = sin(3t), exact x_dot: coefficients equal [A B]")
@@ -120,7 +120,7 @@ def control_exact():
     x = np.c_[np.cos(1.7 * t), np.sin(0.9 * t)]   # any states work: x_dot is exact for them
     xd = x @ A1.T + u @ B.T
     m = lin_model().fit(x, t=t, x_dot=xd, u=u)
-    return np.max(np.abs(np.asarray(m.coefficients).T - np.hstack([A1, B])))
+    return np.max(np.abs(np.asarray(m.coefficients()).T - np.hstack([A1, B])))
 
 
 @oracle(1e-8, "controlled forecast with known u(t) matches a fine reference solution")
@@ -145,9 +145,9 @@ def discrete_exact():
     x = np.empty((60, 2)); x[0] = [1.0, 0.5]
     for k in range(59):
         x[k + 1] = M @ x[k]
-    m = sindy.DiscreteSINDy(library=sindy.Polynomial(1, include_bias=False),
+    m = sindy.model.DiscreteSINDy(library=sindy.Polynomial(1, include_bias=False),
                             optimizer=sindy.STLSQ(threshold=0.01, alpha=0.0)).fit(x)
-    return coef_err(m.coefficients, M)
+    return coef_err(m.coefficients(), M)
 
 
 @oracle(1e-8, "batched rk4 forecast of an independent model: member i follows exp(A_i t)")
@@ -177,7 +177,7 @@ def duplicate_weight():
                                                      x_dot=[xds[0], xds[0], xds[1]])
     b = sindy.SINDy(library=lib, optimizer=opt).fit(xs, t=[t, t], x_dot=xds,
                                                      sample_weight=[2 * np.ones(101), np.ones(101)])
-    return np.max(np.abs(np.asarray(a.coefficients) - np.asarray(b.coefficients)))
+    return np.max(np.abs(np.asarray(a.coefficients()) - np.asarray(b.coefficients())))
 
 
 @oracle(1e-10, "zero-order-hold forecast of x' = u (rk4): exact cumulative sum of held samples")
@@ -209,7 +209,7 @@ def group_rule_rms():
                     optimizer=sindy.STLSQ(threshold=0.18, alpha=0.0)).fit(
         xs, t=[t] * 4, x_dot=xds, mode="shared_support")
     want = np.array([[True, False], [False, True]])
-    return float(np.sum(np.asarray(m.support)[0] != want))
+    return float(np.sum(np.asarray(m.support())[0] != want))
 
 
 @oracle(1e-12, "batched rk4, Polynomial+Fourier model, one member diverges: the other member "

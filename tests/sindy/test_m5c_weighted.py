@@ -140,7 +140,7 @@ def test_weighted_sr3_in_model_with_normalization():
     o = sindy.SR3(lam=0.05, regularizer="weighted_l0", weights=w, normalize_columns=True,
                   max_iter=200)
     m = sindy.SINDy(sindy.Polynomial(2), o).fit(x, dt=0.01)
-    assert m.coefficients.shape == (6, 2)
-    assert m.coefficients[2, 0] == pytest.approx(2.0, rel=1e-2)       # x' = -0.1 x + 2 y
+    assert m.coefficients().shape == (6, 2)
+    assert m.coefficients()[2, 0] == pytest.approx(2.0, rel=1e-2)       # x' = -0.1 x + 2 y
     with pytest.raises(ValueError, match="coefficient shape"):
         sindy.SINDy(sindy.Polynomial(3), o).fit(x, dt=0.01)

@@ -48,7 +48,7 @@ def test_bug0001_no_silent_truncation():
     t = np.linspace(0, 0.5, 201)
     x = (1 / (1 - t))[:, None]
     m = sindy.SINDy(sindy.Polynomial(2), sindy.STLSQ(threshold=0.1)).fit(x, t=t, x_dot=x ** 2)
-    f = m.forecast([1.0], t=np.linspace(0, 2, 21))
+    f = m._rollout([1.0], t=np.linspace(0, 2, 21))
     assert f.states.shape == (20, 1) and not f.status.ok and np.isnan(f.states[-1, 0])
 
 
@@ -87,7 +87,7 @@ def test_bug0007_non_uniform_t_never_assumed_uniform():
     # treating the grid as uniform would not.
     t = np.linspace(0, 1, 50) ** 2
     m = sindy.SINDy(sindy.Polynomial(1), sindy.STLSQ(threshold=0.1)).fit(np.stack([t, t * t], 1), t=t)
-    np.testing.assert_allclose(m.coefficients, [[1, 0], [0, 2], [0, 0]], atol=1e-9)
+    np.testing.assert_allclose(m.coefficients(), [[1, 0], [0, 2], [0, 0]], atol=1e-9)
     assert m.dt is None and m.status.irregular == (0,)
 
 
@@ -121,7 +121,7 @@ def test_bug0011_numpy_scalar_dt(dt):
 def test_bug0012_complexity_threshold_zero():
     x = np.random.default_rng(0).standard_normal((40, 2))
     m = sindy.SINDy(sindy.Polynomial(1), sindy.STLSQ(threshold=0.0)).fit(x, dt=0.1, x_dot=x)
-    assert m.complexity == int(np.count_nonzero(m.coefficients)) == 6
+    assert m.complexity == int(np.count_nonzero(m.coefficients())) == 6
 
 
 @_tested("BUG-0013")
@@ -142,7 +142,7 @@ def test_bug0014_score_uses_regression_state():
     m = sindy.SINDy(sindy.Polynomial(1), sindy.STLSQ(threshold=0.1),
                     sindy.SmoothedFiniteDifference()).fit(x, dt=0.01)
     dx, used = m.differentiation.apply(x, 0.01)
-    assert m.score(x, dt=0.01) == pytest.approx(sindy.r2_score(dx, m.predict_derivative(used)))
+    assert m.score(x, dt=0.01) == pytest.approx(sindy.model.r2_score(dx, m.predict_derivative(used)))
 
 
 @_tested("BUG-0015")
@@ -208,18 +208,18 @@ def test_bug0026_configs_copy_and_round_trip():
 @_tested("BUG-0028")
 def test_bug0028_integer_input():
     x = np.arange(20).reshape(10, 2)
-    assert sindy.finite_difference(x, 1).dtype == np.float64
+    assert sindy.differentiation.finite_difference(x, 1).dtype == np.float64
     out = sindy.Custom([lambda a: a / 2]).transform(x)
     np.testing.assert_allclose(out[:, 0], x[:, 0] / 2)
 
 
 @_tested("BUG-0029")
 def test_bug0029_drop_semantics_match_docs():
-    assert "NaN" in sindy.finite_difference.__doc__
-    dx = sindy.finite_difference(np.arange(10.0)[:, None], 1.0, boundary="drop")
+    assert "NaN" in sindy.differentiation.finite_difference.__doc__
+    dx = sindy.differentiation.finite_difference(np.arange(10.0)[:, None], 1.0, boundary="drop")
     assert np.isnan(dx[0, 0]) and np.isnan(dx[-1, 0]) and np.all(dx[1:-1] == 1.0)
     with pytest.raises(ValueError, match="at least 3 samples"):
-        sindy.finite_difference(np.ones((2, 1)), 1.0)
+        sindy.differentiation.finite_difference(np.ones((2, 1)), 1.0)
 
 
 @_tested("BUG-0030")
@@ -234,7 +234,7 @@ def test_bug0030_weights_accurate_to_a_few_eps():
 @_tested("BUG-0031")
 def test_bug0031_coefficient_shape_documented_correctly():
     m = sindy.fit(np.random.rand(20, 3), dt=0.1)
-    assert m.coefficients.shape == (len(m.terms), 3)
+    assert m.coefficients().shape == (len(m.terms), 3)
     assert "(P, D)" in type(m).coefficients.__doc__
 
 

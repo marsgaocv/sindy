@@ -117,8 +117,8 @@ def test_weak_rows_satisfy_the_pde_for_an_exact_solution():
     xi[names.index("u_x")], xi[names.index("u_xx")] = -0.7, 0.15
     assert np.max(np.abs(th @ xi - y[:, 0])) < 1e-6 * np.max(np.abs(y))   # quadrature only
     m = sindy.SINDy(lib, sindy.STLSQ(threshold=0.02, alpha=0.0)).fit(u, dt=t[1] - t[0], grid=g)
-    assert set(np.array(m.term_names)[m.support[:, 0]]) == {"u_x", "u_xx"}
-    assert np.allclose(m.coefficients[[names.index("u_x"), names.index("u_xx")], 0],
+    assert set(np.array(m.term_names)[m.support()[:, 0]]) == {"u_x", "u_xx"}
+    assert np.allclose(m.coefficients()[[names.index("u_x"), names.index("u_xx")], 0],
                        [-0.7, 0.15], rtol=1e-4)
     # pointwise predictions of a weak model use the strong form of the same terms
     assert m.predict_derivative(u).shape == u.shape and m.field_info["form"] == "weak"
@@ -156,9 +156,9 @@ def test_windows_never_cross_trajectory_boundaries():
     g, t, u, _ = manufactured(nx=32, nt=41)
     lib = WeakPDELibrary(sindy.Polynomial(2, include_bias=False), 1, n_windows=30, window=(15, 9))
     m = sindy.SINDy(lib, sindy.STLSQ(threshold=0.0, alpha=0.0))
-    a = m.fit([u, 2 * u + 1], dt=t[1] - t[0], grid=g, mode="independent").coefficients[0]
-    b = m.fit([u, np.cos(u) * 5], dt=t[1] - t[0], grid=g, mode="independent").coefficients[0]
-    solo = m.fit(u, dt=t[1] - t[0], grid=g).coefficients
+    a = m.fit([u, 2 * u + 1], dt=t[1] - t[0], grid=g, mode="independent").coefficients()[0]
+    b = m.fit([u, np.cos(u) * 5], dt=t[1] - t[0], grid=g, mode="independent").coefficients()[0]
+    solo = m.fit(u, dt=t[1] - t[0], grid=g).coefficients()
     assert np.array_equal(a, b) and np.array_equal(a, solo)
     for win in m.field_info["weak"][0]["windows"]:
         assert 0 <= win[0][0] < win[0][1] <= u.shape[0]
@@ -176,7 +176,7 @@ def test_weak_custom_multiindices_and_spatial_method():
     assert lib.names(["u"], "x") == ["u", "u_x", "u_xx", "u u_x", "u u_xx"]
     assert lib.terms(1, 1) == lib.strong.terms(1, 1) and lib.strong.method == "spectral"
     m = sindy.SINDy(lib, sindy.STLSQ(threshold=0.02, alpha=0.0)).fit(u, dt=t[1] - t[0], grid=g)
-    assert np.allclose(m.coefficients[[1, 2], 0], [-0.7, 0.15], rtol=5e-4)   # p=4 quadrature
+    assert np.allclose(m.coefficients()[[1, 2], 0], [-0.7, 0.15], rtol=5e-4)   # p=4 quadrature
     assert m.field_info["weak"][0]["term_forms"] == ["weak", "weak", "weak", "conservative",
                                                      "semi-weak"]
 

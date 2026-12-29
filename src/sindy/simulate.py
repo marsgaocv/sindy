@@ -33,6 +33,15 @@ class Forecast:
     states: np.ndarray      # (K, D); NaN after a failure
     status: RolloutStatus
 
+    @property
+    def x(self) -> np.ndarray:
+        """The states (alias of `states`, API v2)."""
+        return self.states
+
+    @property
+    def ok(self) -> bool:
+        return self.status.ok
+
 
 def _times(t) -> np.ndarray:
     t = np.asarray(t, dtype=np.float64)
@@ -172,14 +181,23 @@ class BatchForecast:
     status: tuple                   # M RolloutStatus
 
     @property
+    def x(self) -> np.ndarray:
+        """The states (alias of `states`, API v2): (M, K, D), or (B, M, K, D) with all_pairs."""
+        return self.states
+
+    @property
     def ok(self) -> bool:
-        return all(s.ok for s in self.status)
+        flat = [s for g in self.status for s in (g if isinstance(g, tuple) else (g,))]
+        return all(s.ok for s in flat)
 
     def __len__(self) -> int:
         return self.states.shape[0]
 
-    def __getitem__(self, m: int) -> Forecast:
-        return Forecast(self.t, self.states[m], self.status[m])
+    def __getitem__(self, m: int):
+        t = self.t if self.t.ndim == 1 else self.t[m]
+        if self.states.ndim > 3:                     # all_pairs: member m's batch
+            return BatchForecast(t, self.states[m], self.status[m])
+        return Forecast(t, self.states[m], self.status[m])
 
 
 def _finish(states, t, nfev, msgs):

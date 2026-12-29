@@ -35,8 +35,9 @@ def as_states(x, name: str = "x", min_samples: int = 1) -> np.ndarray:
     if a.ndim == 1:
         a = a[:, None]
     if a.ndim != 2:
-        raise unsupported("DAT-09/PR-04", f"{name} with shape {a.shape} (expected (T, D), a "
-                          "list of them or (B, T, D); spatial PDE layouts)", "M5")
+        raise unsupported("DAT-09/PR-04", f"{name} with shape {a.shape} (expected one trajectory "
+                          "(T, D), a list of them or a (B, T, D) batch; for PDE field data pass "
+                          "grid=sindy.Grid(...))")
     a = a.astype(np.float64, copy=False)
     if a.shape[1] == 0:
         raise ValueError(f"{name}: has zero state variables")
@@ -84,37 +85,6 @@ def sample_times(n: int, dt=None, t=None):
         raise ValueError("t must be strictly increasing")
     h = (tt[-1] - tt[0]) / (n - 1)
     return (float(h) if np.max(np.abs(d - h)) <= UNIFORM_RTOL * h else None), tt
-
-
-def time_step(n: int, dt=None, t=None) -> float:
-    """Resolve the sampling interval of one uniformly sampled trajectory of n samples.
-
-    Exactly one of `dt` (positive scalar) or `t` (strictly increasing array of length n) is
-    required. A time array is accepted only if it is uniform to UNIFORM_RTOL; irregular grids
-    raise (DAT-03 / DIF-04, planned M4)."""
-    if (dt is None) == (t is None):
-        raise ValueError("pass exactly one of dt (sampling interval) or t (sample times)")
-    if dt is not None:
-        if np.ndim(dt) != 0:
-            raise TypeError("dt must be a scalar; pass sample times as t=")
-        return positive_scalar(dt, "dt")
-    tt = np.asarray(t, dtype=np.float64)
-    if tt.ndim == 0:
-        raise TypeError("t must be an array of sample times; pass a scalar interval as dt=")
-    if tt.ndim != 1 or tt.shape[0] != n:
-        raise ValueError(f"t must be 1-D with one time per sample ({n}), got shape {tt.shape}")
-    if n < 2:
-        raise ValueError("at least two samples are needed to infer the sampling interval")
-    if not np.all(np.isfinite(tt)):
-        raise ValueError("t contains non-finite values")
-    d = np.diff(tt)
-    if np.any(d <= 0):
-        raise ValueError("t must be strictly increasing")
-    h = (tt[-1] - tt[0]) / (n - 1)
-    if np.max(np.abs(d - h)) > UNIFORM_RTOL * h:
-        raise unsupported("DAT-03/DIF-04", "irregularly sampled t (max deviation "
-                          f"{np.max(np.abs(d - h)) / h:.2e} of the mean step)", "M4")
-    return float(h)
 
 
 def names(feature_names, d: int, default: str = "x") -> list[str]:

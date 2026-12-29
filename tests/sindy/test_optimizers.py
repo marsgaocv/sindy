@@ -38,7 +38,7 @@ def test_stlsq_ridge_without_unbias_matches_closed_form():
 def test_complexity_threshold_zero_not_off_by_one():
     """STLSQ.complexity at threshold 0 counts the zero intercept upstream (OP-B-20)."""
     theta, y, _ = _problem()
-    m = sindy.SINDy(sindy.FunctionLibrary(lambda x: theta, tuple(f"c{i}" for i in range(8))),
+    m = sindy.SINDy(sindy.libraries.FunctionLibrary(lambda x: theta, tuple(f"c{i}" for i in range(8))),
                     sindy.STLSQ(threshold=0.0))
     m.fit(np.zeros((200, 3)), dt=1.0, x_dot=y)
     assert m.complexity == 24

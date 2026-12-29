@@ -68,8 +68,8 @@ def test_r1_default_windows_recover_clean_2d_heat():
     m = sindy.SINDy(lib, sindy.STLSQ(threshold=1e-3, alpha=0.0),
                     sindy.FiniteDifference(order=4)).fit(u, t=t, grid=g)
     names = np.array(m.term_names)
-    assert set(names[m.support[:, 0]]) == {"u_xx", "u_yy"}
-    c = dict(zip(names, m.coefficients[:, 0]))
+    assert set(names[m.support()[:, 0]]) == {"u_xx", "u_yy"}
+    c = dict(zip(names, m.coefficients()[:, 0]))
     assert abs(c["u_xx"] - 0.3) < 1e-4 and abs(c["u_yy"] - 0.05) < 1e-4
 
 

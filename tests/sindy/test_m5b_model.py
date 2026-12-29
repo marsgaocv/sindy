@@ -38,7 +38,7 @@ DIFF = sindy.FiniteDifference(order=4)
 
 
 def selected(m, trajectory=None):
-    s = m.support if trajectory is None else m.support[trajectory]
+    s = m.support() if trajectory is None else m.support()[trajectory]
     return set(np.array(m.term_names)[s[:, 0]])
 
 
@@ -47,7 +47,7 @@ def test_burgers_recovered_and_summary():
     g, t, u = burgers(0.2)
     m = sindy.SINDy(LIB, OPT, DIFF).fit(u, dt=t[1] - t[0], grid=g)
     assert selected(m) == {"u u_x", "u_xx"}
-    c = dict(zip(m.term_names, m.coefficients[:, 0]))
+    c = dict(zip(m.term_names, m.coefficients()[:, 0]))
     assert abs(c["u u_x"] + 1) < 2e-3 and abs(c["u_xx"] - 0.2) < 2e-3
     assert m.grid == g and m.field_info["form"] == "strong" and m.field_info["n_rows"] == [41 * 64]
     assert "u u_x" in m.summary() and m.score(u, dt=t[1] - t[0]) > 0.999
@@ -65,13 +65,13 @@ def test_shared_support_with_varying_viscosity(weak):
     lib = sindy.WeakPDELibrary(sindy.Polynomial(2, include_bias=False), 2, n_windows=80,
                                window=(21, 21), method="spectral") if weak else LIB
     m = sindy.SINDy(lib, OPT, DIFF).fit(us, dt=t[1] - t[0], grid=g, mode="shared_support")
-    assert m.coefficients.shape == (3, len(m.term_names), 1)
+    assert m.coefficients().shape == (3, len(m.term_names), 1)
     for i, nu in enumerate(nus):
         assert selected(m, i) == {"u u_x", "u_xx"}
-        c = dict(zip(m.term_names, m.coefficients[i, :, 0]))
+        c = dict(zip(m.term_names, m.coefficients()[i, :, 0]))
         assert abs(c["u_xx"] - nu) < 5e-3 and abs(c["u u_x"] + 1) < 1e-2, (i, c)
     sh = sindy.SINDy(lib, OPT, DIFF).fit(us, dt=t[1] - t[0], grid=g)
-    c = dict(zip(sh.term_names, sh.coefficients[:, 0]))
+    c = dict(zip(sh.term_names, sh.coefficients()[:, 0]))
     # no single viscosity fits all: the pooled model is not any of the true equations
     assert selected(sh) != {"u u_x", "u_xx"} or all(abs(c["u_xx"] - nu) > 0.02 for nu in nus)
     pred = m.predict_derivative(np.stack(us))
@@ -87,13 +87,13 @@ def test_independent_equals_separate_fits_and_permutes(weak):
     lib = sindy.WeakPDELibrary(sindy.Polynomial(2, include_bias=False), 2, n_windows=40,
                                window=(15, 17)) if weak else LIB
     m = sindy.SINDy(lib, sindy.STLSQ(threshold=0.02, alpha=0.0), DIFF)
-    ind = m.fit(fields, dt=t[1] - t[0], grid=g, mode="independent").coefficients
+    ind = m.fit(fields, dt=t[1] - t[0], grid=g, mode="independent").coefficients()
     for i, f in enumerate(fields):
-        solo = m.fit(f, dt=t[1] - t[0], grid=g).coefficients
+        solo = m.fit(f, dt=t[1] - t[0], grid=g).coefficients()
         assert np.array_equal(ind[i], solo)
     perm = [2, 0, 1]
     ind_p = m.fit([fields[i] for i in perm], dt=t[1] - t[0], grid=g,
-                  mode="independent").coefficients
+                  mode="independent").coefficients()
     assert np.array_equal(ind_p, ind[perm])
 
 
@@ -114,7 +114,7 @@ def test_space_time_swap_is_detected_or_visibly_wrong():
     assert selected(bad) != {"u u_x", "u_xx"} or bad.score(np.swapaxes(u2, 0, 1),
                                                            dt=g2.spacing[0]) < 0.9
     # and the canonical reorder restores the right model
-    fixed = sindy.SINDy(LIB, OPT, DIFF).fit(sindy.to_canonical(swapped, "xtc"), dt=dt, grid=g)
+    fixed = sindy.SINDy(LIB, OPT, DIFF).fit(sindy.pde.to_canonical(swapped, "xtc"), dt=dt, grid=g)
     assert selected(fixed) == {"u u_x", "u_xx"}
 
 
@@ -123,12 +123,12 @@ def test_time_sampling_options():
     g, t, u, ut = advdiff(nx=32, nt=61)
     lib = sindy.PDELibrary(sindy.Polynomial(1, include_bias=False), 2, method="spectral")
     opt = sindy.STLSQ(threshold=0.02, alpha=0.0)
-    a = sindy.SINDy(lib, opt, DIFF).fit(u, t=t, grid=g).coefficients
-    b = sindy.SINDy(lib, opt, DIFF).fit(u, dt=t[1] - t[0], grid=g).coefficients
+    a = sindy.SINDy(lib, opt, DIFF).fit(u, t=t, grid=g).coefficients()
+    b = sindy.SINDy(lib, opt, DIFF).fit(u, dt=t[1] - t[0], grid=g).coefficients()
     assert np.allclose(a, b, rtol=1e-12)
     keep = np.sort(np.r_[0, 60, 1 + np.random.default_rng(0).choice(59, 40, replace=False)])
     irr = sindy.SINDy(lib, opt, sindy.FiniteDifference(order=4)).fit(u[keep], t=t[keep], grid=g)
-    assert irr.status.irregular == (0,) and np.allclose(irr.coefficients[[1, 2], 0],
+    assert irr.status.irregular == (0,) and np.allclose(irr.coefficients()[[1, 2], 0],
                                                         [-0.7, 0.15], atol=5e-3)
     sm = sindy.SINDy(lib, opt, sindy.SmoothedFiniteDifference(window_length=9)).fit(
         u, dt=t[1] - t[0], grid=g)
@@ -145,7 +145,7 @@ def test_unsupported_combinations_raise_actionable_errors():
                                      method="spectral"), sindy.STLSQ(threshold=0.01))
     m.fit(u, dt=0.1, grid=g)
     with pytest.raises(NotImplementedError, match="method-of-lines"):
-        m.forecast(u[0], steps=3)
+        m._rollout(u[0], steps=3)
     with pytest.raises(NotImplementedError, match="method-of-lines"):
         m.rhs()
     with pytest.raises(NotImplementedError, match="PDE"):
@@ -158,7 +158,7 @@ def test_unsupported_combinations_raise_actionable_errors():
         sindy.SINDy(sindy.WeakPDELibrary(window=5, p=2, derivative_order=1)).fit(
             u, dt=0.1, grid=g, x_dot=ut)
     with pytest.raises(ValueError, match="needs PDE field data"):
-        sindy.DiscreteSINDy(sindy.PDELibrary()).fit(np.zeros((5, 2)))
+        sindy.model.DiscreteSINDy(sindy.PDELibrary()).fit(np.zeros((5, 2)))
     with pytest.raises(ValueError, match="spectral derivatives need a periodic axis"):
         sindy.SINDy(sindy.PDELibrary(method="spectral")).fit(u, dt=0.1, grid=Grid(g.coords[0]))
     with pytest.raises(ValueError, match="fitted on a 1-D grid"):

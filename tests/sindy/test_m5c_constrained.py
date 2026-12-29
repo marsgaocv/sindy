@@ -56,21 +56,21 @@ def test_matches_closed_form_constrained_least_squares():
 @cap("OPT-17", "UTL-11")
 def test_target_order_and_reorder_constraints():
     th, y, c, d = problem()
-    ct = sindy.reorder_constraints(c, 6, output_order="target")
-    np.testing.assert_array_equal(sindy.reorder_constraints(ct, 6, output_order="feature"), c)
+    ct = sindy.optimizers.reorder_constraints(c, 6, output_order="target")
+    np.testing.assert_array_equal(sindy.optimizers.reorder_constraints(ct, 6, output_order="feature"), c)
     r = exact(ct, d, constraint_order="target").fit(th, y)
     np.testing.assert_allclose(r.coef, constrained_lstsq(th, y, c, d), atol=1e-12)
     # PySINDy 2.1.0 utils.reorder_constraints(np.arange(12.)[None], 4, output_order=...)
     a = np.arange(12.0)[None]
-    assert sindy.reorder_constraints(a, 4, "feature").tolist() == \
+    assert sindy.optimizers.reorder_constraints(a, 4, "feature").tolist() == \
         [[0.0, 4.0, 8.0, 1.0, 5.0, 9.0, 2.0, 6.0, 10.0, 3.0, 7.0, 11.0]]
-    assert sindy.reorder_constraints(a, 4, "target").tolist() == \
+    assert sindy.optimizers.reorder_constraints(a, 4, "target").tolist() == \
         [[0.0, 3.0, 6.0, 9.0, 1.0, 4.0, 7.0, 10.0, 2.0, 5.0, 8.0, 11.0]]
-    assert sindy.reorder_constraints(a[0], 4, "feature").shape == (12,)
+    assert sindy.optimizers.reorder_constraints(a[0], 4, "feature").shape == (12,)
     with pytest.raises(ValueError):
-        sindy.reorder_constraints(a, 5)
+        sindy.optimizers.reorder_constraints(a, 5)
     with pytest.raises(ValueError):
-        sindy.reorder_constraints(a, 4, "rows")
+        sindy.optimizers.reorder_constraints(a, 4, "rows")
 
 
 @cap("OPT-17")
@@ -172,12 +172,12 @@ def test_in_sindy_model_and_save_load(tmp_path):
     o = sindy.ConstrainedSR3(lam=sindy.SR3.l0_weight(0.5), constraint_lhs=c,
                              constraint_rhs=np.zeros(2), max_iter=200)
     m = sindy.SINDy(lib, o).fit(x, dt=0.002)
-    xi = m.coefficients
+    xi = m.coefficients()
     assert violation(xi, c, np.zeros(2)) < 1e-10
     assert xi[names.index("x"), 0] == pytest.approx(-10, rel=1e-2)
     path = sindy.save(m, tmp_path / "m.json")
     m2 = sindy.load(path)
-    np.testing.assert_array_equal(m2.coefficients, xi)
+    np.testing.assert_array_equal(m2.coefficients(), xi)
     assert m2.status.solver.constraint_residual == m.status.solver.constraint_residual
     assert isinstance(m2.optimizer, sindy.ConstrainedSR3)
     np.testing.assert_array_equal(m2.optimizer.constraint_lhs, c)

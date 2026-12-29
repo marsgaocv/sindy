@@ -40,7 +40,7 @@ import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SNAPSHOT = ROOT / "docs" / "contracts" / "API_v1.json"
+SNAPSHOT = ROOT / "docs" / "contracts" / "API_v2.json"     # API_v1.json: frozen M7 snapshot (kept)
 FORMAT = "sindy-api-snapshot/v1"
 MODULES = ["sindy", "sindy.pde", "sindy.weak", "sindy.ensemble", "sindy.select",
            "sindy.baselines", "sindy.forecasting", "sindy.compat", "sindy.compat.pysindy"]

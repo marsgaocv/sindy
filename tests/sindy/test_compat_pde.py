@@ -21,7 +21,7 @@ def test_fd_along_any_axis_equals_per_slice_time_fd(axis):
     t = np.cumsum(RNG.uniform(0.5, 1.5, x.shape[axis]))          # irregular times too
     got = ps.FiniteDifference(order=2, d=2, axis=axis)(x, t)
     xm = np.moveaxis(x, axis, 0)
-    ref = sindy.finite_difference(xm.reshape(xm.shape[0], -1), t=t, order=2, d=2)
+    ref = sindy.differentiation.finite_difference(xm.reshape(xm.shape[0], -1), t=t, order=2, d=2)
     np.testing.assert_array_equal(got, np.moveaxis(ref.reshape(xm.shape), 0, axis))
     fd = ps.FiniteDifference(axis=-2)
     fd(x, 1.0)
@@ -89,7 +89,7 @@ def test_pde_library_fit_predict_score_equal_native_on_canonical_data(spectral):
     ref = sindy.SINDy(nlib, sindy.STLSQ(threshold=0.05, alpha=1e-6),
                       sindy.FiniteDifference(order=4)).fit(
         np.moveaxis(u, -2, 0), t=t, grid=ngrid, feature_names=["x0"])
-    np.testing.assert_array_equal(m.coefficients(), ref.coefficients.T)
+    np.testing.assert_array_equal(m.coefficients(), ref.coefficients().T)
     assert m.get_feature_names() == ["1", "x0", "x0^2", "x0_1", "x0_11", "x0x0_1", "x0^2x0_1",
                                      "x0x0_11", "x0^2x0_11"]
     assert lib.get_feature_names() == m.get_feature_names()
@@ -169,7 +169,7 @@ def test_weak_library_equals_native_weak_fit_with_mapped_windows():
     m = ps.SINDy(optimizer=ps.STLSQ(threshold=0.05, alpha=1e-6), feature_library=lib).fit(u, t=99)
     ref = sindy.SINDy(lib.native, sindy.STLSQ(threshold=0.05, alpha=1e-6)).fit(
         np.moveaxis(u, -2, 0), t=t, grid=lib._grid, feature_names=["x0"])
-    np.testing.assert_array_equal(m.coefficients(), ref.coefficients.T)
+    np.testing.assert_array_equal(m.coefficients(), ref.coefficients().T)
     th, y, _ = lib.native.weak_rows(np.moveaxis(u, -2, 0), t, lib._grid)
     np.testing.assert_array_equal(lib.fit(u).transform(u), th)
     np.testing.assert_array_equal(lib.convert_u_dot_integral(u), y)
@@ -191,7 +191,7 @@ def test_plain_library_on_gridded_data_is_pooled_pointwise_and_keeps_layout():
     u = RNG.standard_normal((4, 30, 2))                          # (X, T, D)
     m = ps.SINDy(optimizer=ps.STLSQ(threshold=0.0, alpha=1e-6)).fit(u, t=0.1)
     uc = np.moveaxis(u, -2, 0)
-    xd = sindy.finite_difference(uc.reshape(30, -1), 0.1).reshape(uc.shape)
+    xd = sindy.differentiation.finite_difference(uc.reshape(30, -1), 0.1).reshape(uc.shape)
     th = sindy.Polynomial(2).transform(uc.reshape(-1, 2))
     ref = sindy.STLSQ(threshold=0.0, alpha=1e-6).fit(th, xd.reshape(-1, 2)).coef
     np.testing.assert_allclose(m.coefficients(), ref.T, rtol=1e-10, atol=1e-12)

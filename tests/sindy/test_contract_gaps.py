@@ -26,13 +26,13 @@ def test_c2_intercept_is_the_constant_library_column():
     t, x = _t_and_t2()
     m = sindy.SINDy(sindy.Polynomial(2), sindy.STLSQ(threshold=0.1)).fit(x, dt=t[1] - t[0])
     assert m.term_names[0] == "1" and m.terms[0] == (0, 0)
-    assert m.coefficients.shape == (len(m.terms), 2)                     # P x D
-    np.testing.assert_allclose(m.coefficients[0], [1.0, 0.0], atol=1e-8)
-    np.testing.assert_allclose(m.coefficients[1], [0.0, 2.0], atol=1e-8)
+    assert m.coefficients().shape == (len(m.terms), 2)                     # P x D
+    np.testing.assert_allclose(m.coefficients()[0], [1.0, 0.0], atol=1e-8)
+    np.testing.assert_allclose(m.coefficients()[1], [0.0, 2.0], atol=1e-8)
     assert not [a for a in dir(m) if "intercept" in a.lower()]
     m0 = sindy.SINDy(sindy.Polynomial(2, include_bias=False),
                      sindy.STLSQ(threshold=0.1)).fit(x, dt=t[1] - t[0])
-    assert "1" not in m0.term_names and m0.coefficients.shape == (5, 2)
+    assert "1" not in m0.term_names and m0.coefficients().shape == (5, 2)
 
 
 @cap("C2", "LIB-07")

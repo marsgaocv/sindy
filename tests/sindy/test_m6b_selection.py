@@ -79,7 +79,7 @@ def same_training(a, b):
 def test_tune_false_is_the_plain_fit():
     a = sindy.fit(VDP, dt=DT)
     b = sindy.SINDy().fit(VDP, dt=DT)
-    np.testing.assert_array_equal(a.coefficients, b.coefficients)
+    np.testing.assert_array_equal(a.coefficients(), b.coefficients())
     assert a.selection is None and "selection:" not in a.summary()
     for kw in ({"objective": "discovery"}, {"validation": VDP}, {"budget": 5},
                {"horizons": (5,)}, {"refit": False}):
@@ -126,9 +126,6 @@ def test_reach_and_purge_cover_every_candidate():
     assert sel.reach(sindy.SmoothedFiniteDifference(window_length=15)) == 14 + 2
     assert sel.reach(sindy.SavitzkyGolay(left=4, right=4, iwindow=True)) == 4
     assert sel.reach(sindy.SavitzkyGolay(left=0.05, right=0.05), h_min=0.01) == 6
-    pool = [{"differentiation": sindy.FiniteDifference().params()},
-            {"differentiation": sindy.SmoothedFiniteDifference(window_length=11).params()}]
-    assert sel.purge_for(pool) == 10 + 2 + 1
     m = tune(VDP)
     assert m.selection.split["purge"] >= max(
         sel.reach(sel._build(c, "differentiation"), DT) for c in m.selection.pool) + 1
@@ -162,7 +159,7 @@ def test_leak_ii_sealed_future_never_changes_selection_or_model():
     fut = bump(VDP, slice(te["start"] - 3, None), 1.0)    # the test tail and the gap before it
     b = tune(fut, test_fraction=0.2)
     same_report(a.selection, b.selection)
-    np.testing.assert_array_equal(a.coefficients, b.coefficients)
+    np.testing.assert_array_equal(a.coefficients(), b.coefficients())
     # several trajectories: the sealed test trajectory
     xs = [traj(x0=x0, n=500) for x0 in ((2, 0), (1, 1), (-1, 0.5), (0.5, -2), (1.5, 1.5))]
     c = tune(xs, test_fraction=0.2, objective="forecasting")
@@ -170,7 +167,7 @@ def test_leak_ii_sealed_future_never_changes_selection_or_model():
     d = tune(ys, test_fraction=0.2, objective="forecasting")
     assert c.selection.split["test"][0]["traj"] == 4
     same_report(c.selection, d.selection)
-    np.testing.assert_array_equal(c.coefficients, d.coefficients)
+    np.testing.assert_array_equal(c.coefficients(), d.coefficients())
 
 
 @cap("PR-15", "PR-06")
@@ -193,7 +190,7 @@ def test_leak_iv_purge_gap_changes_nothing():
         x = bump(x, slice(g["start"], g["stop"]), 1.0)
     b = tune(x, test_fraction=0.1)
     same_report(a.selection, b.selection)
-    np.testing.assert_array_equal(a.coefficients, b.coefficients)
+    np.testing.assert_array_equal(a.coefficients(), b.coefficients())
 
 
 class Spy:
@@ -260,17 +257,17 @@ def test_discovery_recovers_small_terms_the_default_misses():
     true[[1, 2], 0] = True                                  # x0, x1
     true[[1, 2, 6], 1] = True                               # x0, x1, x0^3
     default = sindy.fit(x, dt=DT, library=sindy.Polynomial(3))
-    assert not np.array_equal(default.support, true)
+    assert not np.array_equal(default.support(), true)
     m = tune(x, degrees=(3,))
-    assert np.array_equal(m.support, true)
-    np.testing.assert_allclose(m.coefficients[[1, 2, 6], 1], [-2, -0.05, 0.08], atol=2e-3)
+    assert np.array_equal(m.support(), true)
+    np.testing.assert_allclose(m.coefficients()[[1, 2, 6], 1], [-2, -0.05, 0.08], atol=2e-3)
 
 
 @cap("PR-15")
 def test_discovery_under_noise_is_sparse_and_keeps_the_vdp_terms():
     m = tune(noisy(VDP, 0.01))
     assert m.selection.chosen != 0
-    sup = m.support
+    sup = m.support()
     names = m.term_names
     assert sup[names.index("x1"), 0] and sup[names.index("x0"), 1]
     assert sup[names.index("x1"), 1] and sup[names.index("x0^2 x1"), 1]
@@ -292,7 +289,7 @@ def test_determinism_serialization_and_summary():
     a = tune(noisy(VDP, 0.01), objective="forecasting")
     b = tune(noisy(VDP, 0.01), objective="forecasting")
     same_report(a.selection, b.selection)
-    np.testing.assert_array_equal(a.coefficients, b.coefficients)
+    np.testing.assert_array_equal(a.coefficients(), b.coefficients())
     d = json.loads(json.dumps(a.selection.as_dict()))
     assert d["chosen"] == a.selection.chosen and len(d["table"]) == len(d["pool"])
     assert d["n_fits"] > len(d["pool"]) and d["wall_time"] > 0
@@ -321,7 +318,7 @@ def test_short_series_falls_back_to_frozen_defaults():
     r = m.selection
     assert r.fallback and r.rule == "fallback" and r.chosen == 0
     assert any("frozen-default fallback" in w for w in r.warnings)
-    np.testing.assert_array_equal(m.coefficients, sindy.fit(VDP[:40], dt=DT).coefficients)
+    np.testing.assert_array_equal(m.coefficients(), sindy.fit(VDP[:40], dt=DT).coefficients())
     assert "warning: frozen-default fallback" in m.summary()
 
 
@@ -337,7 +334,7 @@ def test_explicit_validation_controls_and_refit_flag():
     assert r.split["kind"] == "explicit" and r.refit["data"].startswith("train + validation")
     assert m.n_controls == 1
     names = m.term_names
-    assert m.support[names.index("u0"), 1] and m.complexity == 4
+    assert m.support()[names.index("u0"), 1] and m.complexity == 4
     n = tune(x[:1000], u=u[:1000], validation={"x": x[1000:], "u": u[1000:]},
              objective="forecasting", degrees=(1, 2), refit=False)
     assert n.selection.refit["data"].startswith("training block only")
@@ -426,11 +423,11 @@ def test_context_hook_selects_inside_the_context_and_refits_on_all_of_it(kind):
         ref = sindy.SINDy(sel._build(cfg, "library"), sel._build(cfg, "optimizer"),
                           sel._build(cfg, "differentiation")).fit(c, dt=DT)
     elif kind == "history":
-        ref = sindy.HistoryModel(cfg["lags"], sel._build(cfg, "library"),
+        ref = sindy.forecasting.HistoryModel(cfg["lags"], sel._build(cfg, "library"),
                                  sel._build(cfg, "optimizer")).fit(c, dt=DT)
     else:
-        ref = sindy.DiscreteSINDy(sel._build(cfg, "library"), sel._build(cfg, "optimizer")).fit(c)
-    np.testing.assert_array_equal(m.coefficients, ref.coefficients)
+        ref = sindy.model.DiscreteSINDy(sel._build(cfg, "library"), sel._build(cfg, "optimizer")).fit(c)
+    np.testing.assert_array_equal(m.coefficients(), ref.coefficients())
 
 
 @cap("PR-10", "PR-15")
@@ -442,10 +439,10 @@ def test_context_hook_short_context_falls_back_to_frozen_defaults(kind):
     if kind == "state":
         ref = sindy.SINDy().fit(c, dt=DT)
     elif kind == "history":
-        ref = sindy.HistoryModel(4).fit(c, dt=DT)
+        ref = sindy.forecasting.HistoryModel(4).fit(c, dt=DT)
     else:
-        ref = sindy.DiscreteSINDy().fit(c)
-    np.testing.assert_array_equal(m.coefficients, ref.coefficients)
+        ref = sindy.model.DiscreteSINDy().fit(c)
+    np.testing.assert_array_equal(m.coefficients(), ref.coefficients())
 
 
 @cap("PR-10", "PR-15")
@@ -468,7 +465,7 @@ def test_context_hook_with_controls_end_to_end():
     for kind in ("state", "history"):
         m, rep, msg = ctx(kind, x, u=u)
         assert msg == "" and m.n_controls == 1
-    p = sindy.forecast(x, horizon=16, dt=DT, u=u, u_future=np.sin(2 * (t[-1] + DT * np.arange(
+    p = sindy.forecasting.forecast(x, horizon=16, dt=DT, u=u, u_future=np.sin(2 * (t[-1] + DT * np.arange(
         1, 17)))[:, None], tune=True, kind="history")
     assert p.tuned and not p.fallback and p.selection.chosen is not None and p.status.ok
 
@@ -485,7 +482,7 @@ def test_refit_support_change_is_reported():
                   thresholds=[0.1], degrees=[1], differentiations=[sindy.FiniteDifference()])
     r = m.selection
     before = np.asarray(r.coefficients[r.chosen][-1]) != 0
-    after = np.asarray(m.coefficients) != 0
+    after = np.asarray(m.coefficients()) != 0
     assert r.refit["support_changed"] == bool(np.any(before != after))
     assert r.refit["support_changed"] is True, (before, after)
     assert any("changed the selected support" in w for w in r.warnings)

@@ -119,8 +119,8 @@ def s7_losses(pool, T1, C1, xtr, xva, dt, sx, sd, xmax, hz, n_origins):
             warnings.simplefilter("ignore")
             m.fit(xtr, dt=dt)
         n_fits += 1
-        if not (m.coefficients.shape == np.shape(C1[i][0]) and
-                np.array_equal(m.coefficients, C1[i][0])):
+        if not (m.coefficients().shape == np.shape(C1[i][0]) and
+                np.array_equal(m.coefficients(), C1[i][0])):
             coef_bad.append(i)
         lk, em = m65a.per_unit_losses(m, xva, dt, sx, sd, hz, n_origins, bound)
         der.append(lk)
@@ -221,7 +221,7 @@ def run_case(inp):
     gi = _eval_idx(H, horizons, int(c["pool_grid"]))
 
     def forecast(mod):
-        f = mod.forecast(x0s, steps=H, **integ)
+        f = mod._rollout(x0s, steps=H, **integ)
         return np.asarray(f.states, dtype=np.float64)[:, gi - 1], [bool(s.ok) for s in f.status]
 
     # ------------------------------------------------------------ refit + forecast every candidate
@@ -234,7 +234,7 @@ def run_case(inp):
                 mod = sindy.SINDy(sel._build(cfg, "library"), sel._build(cfg, "optimizer"),
                                   sel._build(cfg, "differentiation")).fit([xtr, xva], dt=dt)
                 p_, ok = forecast(mod)
-            coefs.append(np.asarray(mod.coefficients).tolist())
+            coefs.append(np.asarray(mod.coefficients()).tolist())
             terms.append([_canon(tm) for tm in mod.terms])
             preds.append(p_)
             oks.append(ok)
@@ -249,7 +249,7 @@ def run_case(inp):
     for name, r, m in (("S1", rd, m_d), ("S2", rf, m_f)):
         ci = r.chosen
         a = None if coefs[ci] is None else np.asarray(coefs[ci])
-        b = np.asarray(m.coefficients)
+        b = np.asarray(m.coefficients())
         identity[f"{name}_refit_equals_tuned"] = bool(a is not None and a.shape == b.shape and
                                                       np.array_equal(a, b))
 
@@ -260,10 +260,10 @@ def run_case(inp):
         m0 = sindy.fit([xtr, xva], dt=dt)
         p0, ok0 = forecast(m0)
         out["pred_S6"] = p0
-        s6 = {"coef": np.asarray(m0.coefficients).tolist(),
+        s6 = {"coef": np.asarray(m0.coefficients()).tolist(),
               "terms": [_canon(tm) for tm in m0.terms], "ok": ok0}
         identity["S6_equals_base_refit"] = bool(
-            coefs[0] is not None and np.array_equal(np.asarray(coefs[0]), m0.coefficients))
+            coefs[0] is not None and np.array_equal(np.asarray(coefs[0]), m0.coefficients()))
     except Exception as exc:                                          # noqa: BLE001
         s6 = {"error": f"{type(exc).__name__}: {exc}"}
         errors["S6"] = s6["error"]

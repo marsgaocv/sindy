@@ -72,7 +72,7 @@ def test_savitzky_golay_local_polynomial_derivative():
     np.testing.assert_allclose(sg(x, t + 1e4)[:, 0], 3 * t ** 2 - 1, atol=1e-6)
     m = sindy.SINDy(sindy.Polynomial(1), STLSQ(threshold=0.05), sg).fit(
         ivp(lambda tt, y: [-0.5 * y[0]], [2.0], ti), t=ti)
-    np.testing.assert_allclose(m.coefficients[:, 0], [0, -0.5], atol=1e-4)
+    np.testing.assert_allclose(m.coefficients()[:, 0], [0, -0.5], atol=1e-4)
     with pytest.raises(ValueError, match="window"):
         SavitzkyGolay(left=0.001, right=0.001, order=3)(x, t)
 
@@ -95,10 +95,10 @@ def test_irregular_fit_recovers_system_and_forecasts_on_requested_times():
                     sindy.FiniteDifference(order=4)).fit(x, t=t)
     want = np.zeros((10, 2))
     want[2, 0], want[1, 1], want[2, 1], want[6, 1] = 1, -1, -0.2, -1
-    np.testing.assert_allclose(m.coefficients, want, atol=1e-3)
+    np.testing.assert_allclose(m.coefficients(), want, atol=1e-3)
     tq = np.sort(rng.uniform(0, 2, 30))
     tq = np.r_[0, tq]
-    fc = m.forecast([0.5, 0.5], t=tq)
+    fc = m._rollout([0.5, 0.5], t=tq)
     np.testing.assert_allclose(fc.states, ivp(f, [0.5, 0.5], tq)[1:], atol=2e-3)
 
 
@@ -126,7 +126,7 @@ def test_controlled_system_recovery_and_names():
     m = sindy.SINDy(sindy.Polynomial(2), STLSQ(threshold=0.05),
                     sindy.FiniteDifference(order=4)).fit(x, dt=0.002, u=u)
     assert m.term_names[7] == "x0 u0" and m.control_names == ["u0", "u1"]
-    np.testing.assert_allclose(m.coefficients, TRUE_C, atol=2e-4)
+    np.testing.assert_allclose(m.coefficients(), TRUE_C, atol=2e-4)
     assert "controls: u0, u1" in m.summary()
     m2 = sindy.SINDy(sindy.Polynomial(1)).fit(x, dt=0.002, u=u, feature_names=["p", "q"],
                                              control_names=["F", "G"])
@@ -150,40 +150,40 @@ def test_control_forecast_interpolation_kinds_and_no_extrapolation():
                     sindy.FiniteDifference(order=4)).fit(x, dt=0.002, u=u)
     tf = np.linspace(0, 3, 301)
     ref = ivp(lambda tt, y: forced(tt, y, U), [0.5, 0.5], tf)[1:]
-    by_fn = m.forecast([0.5, 0.5], t=tf, u=U)
+    by_fn = m._rollout([0.5, 0.5], t=tf, u=U)
     assert by_fn.states.shape == (300, 2)                    # no dropped output point
-    lin = m.forecast([0.5, 0.5], t=tf, u=np.array([U(s) for s in tf]))
-    cub = m.forecast([0.5, 0.5], t=tf, u=np.array([U(s) for s in tf]), control="cubic")
-    zoh = m.forecast([0.5, 0.5], t=tf, u=np.array([U(s) for s in tf]), control="zoh")
+    lin = m._rollout([0.5, 0.5], t=tf, u=np.array([U(s) for s in tf]))
+    cub = m._rollout([0.5, 0.5], t=tf, u=np.array([U(s) for s in tf]), control="cubic")
+    zoh = m._rollout([0.5, 0.5], t=tf, u=np.array([U(s) for s in tf]), control="zoh")
     err = {k: np.max(np.abs(f.states - ref)) for k, f in
            dict(fn=by_fn, lin=lin, cub=cub, zoh=zoh).items()}
     assert err["fn"] < 1e-3 and err["cub"] < 1e-3 and err["lin"] < 5e-3 and err["zoh"] < 5e-2
     assert err["cub"] < err["lin"] < err["zoh"]
     with pytest.raises(ValueError, match="pass u="):
-        m.forecast([0.5, 0.5], t=tf)
+        m._rollout([0.5, 0.5], t=tf)
     with pytest.raises(ValueError, match="one row per forecast time"):
-        m.forecast([0.5, 0.5], t=tf, u=np.zeros((10, 2)))
+        m._rollout([0.5, 0.5], t=tf, u=np.zeros((10, 2)))
     with pytest.raises(sindy.controls.ControlRangeError, match="no extrapolation"):
-        f = sindy.interpolate_control(tf[:100], np.zeros((100, 2)))
-        m.forecast([0.5, 0.5], t=tf, u=f)
+        f = sindy.controls.interpolate(tf[:100], np.zeros((100, 2)))
+        m._rollout([0.5, 0.5], t=tf, u=f)
     with pytest.raises(ValueError, match="returned shape"):
-        m.forecast([0.5, 0.5], t=tf, u=lambda s: [1.0])
+        m._rollout([0.5, 0.5], t=tf, u=lambda s: [1.0])
 
 
 @cap("CTL-05", "PR-13")
 def test_interpolate_control_semantics():
     tu = np.array([0.0, 1.0, 2.0, 3.0])
     v = np.array([[0.0], [10.0], [20.0], [0.0]])
-    lin, zoh = sindy.interpolate_control(tu, v), sindy.interpolate_control(tu, v, "zoh")
+    lin, zoh = sindy.controls.interpolate(tu, v), sindy.controls.interpolate(tu, v, "zoh")
     assert lin(0.5)[0] == 5.0 and zoh(0.5)[0] == 0.0 and zoh(1.0)[0] == 10.0
     assert zoh(3.0)[0] == 0.0 and lin(3.0)[0] == 0.0
-    cub = sindy.interpolate_control(tu, v, "cubic")
+    cub = sindy.controls.interpolate(tu, v, "cubic")
     from scipy.interpolate import interp1d
     assert cub(1.7)[0] == pytest.approx(float(interp1d(tu, v[:, 0], kind="cubic")(1.7)), rel=1e-12)
     with pytest.raises(ValueError, match="at least 4"):
-        sindy.interpolate_control(tu[:3], v[:3], "cubic")
+        sindy.controls.interpolate(tu[:3], v[:3], "cubic")
     with pytest.raises(ValueError, match="one of"):
-        sindy.interpolate_control(tu, v, "nearest")
+        sindy.controls.interpolate(tu, v, "nearest")
 
 
 @cap("CTL-01", "PR-08", "PR-13", "C1")
@@ -195,12 +195,12 @@ def test_multi_trajectory_controls_and_batched_controlled_forecast():
         xs.append(x); us.append(u); ts.append(t)
     m = sindy.SINDy(sindy.Polynomial(2), STLSQ(threshold=0.05),
                     sindy.FiniteDifference(order=4)).fit(xs, dt=0.002, u=us)
-    np.testing.assert_allclose(m.coefficients, TRUE_C, atol=3e-4)
+    np.testing.assert_allclose(m.coefficients(), TRUE_C, atol=3e-4)
     tf = np.linspace(0, 1, 101)
     ua = np.array([U(s) for s in tf])
-    batch = m.forecast(np.array([[0.5, 0.5], [1.0, 0.0]]), t=tf, u=[ua, ua * 0], method="rk4")
+    batch = m._rollout(np.array([[0.5, 0.5], [1.0, 0.0]]), t=tf, u=[ua, ua * 0], method="rk4")
     for i, ui in enumerate([ua, ua * 0]):
-        one = m.forecast(batch.states[i, 0] * 0 + [[0.5, 0.5], [1.0, 0.0]][i], t=tf, u=ui,
+        one = m._rollout(batch.states[i, 0] * 0 + [[0.5, 0.5], [1.0, 0.0]][i], t=tf, u=ui,
                          method="rk4")
         np.testing.assert_allclose(batch.states[i], one.states, rtol=1e-12, atol=1e-13)
     with pytest.raises(ValueError, match="every trajectory or for none"):
@@ -217,8 +217,8 @@ def test_control_lag_is_detected():
                        sindy.FiniteDifference(order=4)).fit(x, dt=0.01, u=u)
     lagged = sindy.SINDy(sindy.Polynomial(2), STLSQ(threshold=0.05),
                          sindy.FiniteDifference(order=4)).fit(x[1:], dt=0.01, u=u[:-1])
-    e_good = np.max(np.abs(good.coefficients - TRUE_C))
-    e_lag = np.max(np.abs(lagged.coefficients - TRUE_C))
+    e_good = np.max(np.abs(good.coefficients() - TRUE_C))
+    e_lag = np.max(np.abs(lagged.coefficients() - TRUE_C))
     assert e_good < 1e-3 and e_lag > 10 * e_good
 
 
@@ -234,54 +234,54 @@ def henon(n, x0=(0.1, 0.1), a=1.4, b=0.3):
 @cap("DSC-01", "DSC-02", "DSC-03", "PRT-03")
 def test_discrete_recovery_prediction_and_equations(capsys):
     x = henon(400)
-    m = sindy.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(x)
+    m = sindy.model.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(x)
     want = np.zeros((6, 2))
     want[0, 0], want[3, 0], want[2, 0], want[1, 1] = 1, -1.4, 1, 0.3
-    np.testing.assert_allclose(m.coefficients, want, atol=1e-10)
+    np.testing.assert_allclose(m.coefficients(), want, atol=1e-10)
     np.testing.assert_allclose(m.predict_next(x[:-1]), x[1:], atol=1e-10)
     m.print()
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == "(x0)[k+1] =  1.000 1 +  1.000 x1[k] + -1.400 x0[k]^2"
-    assert out[1] == "(x1)[k+1] =  0.300 x0[k]"
+    assert out[0] == "x0[k+1] =  1.000 1 +  1.000 x1[k] + -1.400 x0[k]^2"
+    assert out[1] == "x1[k+1] =  0.300 x0[k]"
     assert m.score(x) == pytest.approx(1.0)
     assert "discrete" in m.summary() and "next states" in m.summary()
-    explicit = sindy.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(
+    explicit = sindy.model.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(
         x[:-1], x_next=x[1:])
-    np.testing.assert_allclose(explicit.coefficients, m.coefficients, atol=1e-12)
+    np.testing.assert_allclose(explicit.coefficients(), m.coefficients(), atol=1e-12)
 
 
 @cap("DSC-04", "PR-08")
 def test_discrete_forecast_batch_and_stop():
     x = henon(400)
-    m = sindy.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(x)
-    f = m.forecast(x[0], steps=20)
+    m = sindy.model.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(x)
+    f = m._rollout(x[0], steps=20)
     assert f.states.shape == (20, 2) and f.status.ok
     np.testing.assert_allclose(f.states, x[1:21], atol=1e-8)
-    assert m.forecast(x[0], steps=20, include_initial=True).states.shape == (21, 2)
-    b = m.forecast(np.array([x[0], x[5]]), steps=10)
+    assert m._rollout(x[0], steps=20, include_initial=True).states.shape == (21, 2)
+    b = m._rollout(np.array([x[0], x[5]]), steps=10)
     np.testing.assert_allclose(b.states[1], x[6:16], atol=1e-8)
-    blow = m.forecast(np.array([[0.1, 0.1], [5.0, 5.0]]), steps=50)
+    blow = m._rollout(np.array([[0.1, 0.1], [5.0, 5.0]]), steps=50)
     assert blow.status[0].ok and not blow.status[1].ok and "bound" in blow.status[1].message
-    s = m.forecast(x[0], steps=50, stop=lambda v: v[0] < -1.0)
+    s = m._rollout(x[0], steps=50, stop=lambda v: v[0] < -1.0)
     k = s.status.n_valid
     assert "stop condition" in s.status.message and s.states[k - 1, 0] < -1.0
     assert np.all(np.isnan(s.states[k:]))
     with pytest.raises(ValueError, match="positive integer"):
-        m.forecast(x[0], steps=0)
+        m._rollout(x[0], steps=0)
 
 
 @cap("DSC-02", "DAT-04", "PR-06", "C3")
 def test_discrete_multi_trajectory_boundaries_and_modes():
     a, b = henon(100, (0.1, 0.1)), henon(80, (-0.2, 0.05))
-    m = sindy.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit([a, b])
-    glued = sindy.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(np.vstack([a, b]))
+    m = sindy.model.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit([a, b])
+    glued = sindy.model.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(np.vstack([a, b]))
     assert m.status.n_samples == 99 + 79                      # no pair across the boundary
-    assert np.max(np.abs(m.coefficients - glued.coefficients)) > 1e-3
-    ind = sindy.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(
+    assert np.max(np.abs(m.coefficients() - glued.coefficients())) > 1e-3
+    ind = sindy.model.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(
         [a, b], mode="independent")
     np.testing.assert_array_equal(
-        ind.coefficients[1],
-        sindy.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(b).coefficients)
+        ind.coefficients()[1],
+        sindy.model.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(b).coefficients())
 
 
 @cap("DSC-01", "CTL-01")
@@ -291,15 +291,15 @@ def test_discrete_with_controls():
     x = np.zeros((300, 1))
     for k in range(299):
         x[k + 1] = 0.8 * x[k] + 0.5 * u[k] - 0.1 * x[k] * u[k]
-    m = sindy.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.02)).fit(x, u=u)
+    m = sindy.model.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.02)).fit(x, u=u)
     assert m.term_names == ["1", "x0[k]", "u0[k]", "x0[k]^2", "x0[k] u0[k]", "u0[k]^2"]
-    np.testing.assert_allclose(m.coefficients[:, 0], [0, 0.8, 0.5, 0, -0.1, 0], atol=1e-10)
-    f = m.forecast(x[0], steps=20, u=u[:20])
+    np.testing.assert_allclose(m.coefficients()[:, 0], [0, 0.8, 0.5, 0, -0.1, 0], atol=1e-10)
+    f = m._rollout(x[0], steps=20, u=u[:20])
     np.testing.assert_allclose(f.states, x[1:21], atol=1e-10)
-    g = m.forecast(x[0], steps=20, u=lambda k: u[k])
+    g = m._rollout(x[0], steps=20, u=lambda k: u[k])
     np.testing.assert_allclose(g.states, f.states)
     with pytest.raises(ValueError, match="shape"):
-        m.forecast(x[0], steps=20, u=u[:10])
+        m._rollout(x[0], steps=20, u=u[:10])
 
 
 # ------------------------------------------------------------------ libraries
@@ -314,10 +314,10 @@ def test_tensor_library_order_names_and_columns():
     assert lib.names(["p", "q"])[:2] == ["p sin(1 p)", "p cos(1 p)"]
     np.testing.assert_allclose(lib.transform(x, [5, 1]), want[:, [5, 1]])
     three = a * b * sindy.Polynomial(1, include_bias=False)
-    assert isinstance(three, sindy.Tensor) and len(three.libraries) == 3
+    assert isinstance(three, sindy.libraries.Tensor) and len(three.libraries) == 3
     np.testing.assert_allclose((a * (b * a)).transform(x), three.transform(x))
     with pytest.raises(ValueError):
-        sindy.Tensor((a,))
+        sindy.libraries.Tensor((a,))
 
 
 @cap("LIB-04", "LIB-05")
@@ -343,10 +343,10 @@ def test_tensor_library_fit_forecast_and_round_trip(tmp_path):
     x = ivp(f, [1.0, 0.0], t)
     lib = sindy.Polynomial(1, include_bias=False) + sindy.Polynomial(1) * sindy.Fourier(1).on([0])
     m = sindy.SINDy(lib, STLSQ(threshold=0.05), sindy.FiniteDifference(order=4)).fit(x, dt=0.005)
-    names = dict(zip(m.term_names, m.coefficients[:, 1]))
+    names = dict(zip(m.term_names, m.coefficients()[:, 1]))
     assert names["1 sin(1 x0)"] == pytest.approx(-1, abs=1e-3)
     assert names["x1 cos(1 x0)"] == pytest.approx(0.3, abs=1e-3)
-    fc = m.forecast([0.5, 0.0], t=np.linspace(0, 5, 101))
+    fc = m._rollout([0.5, 0.0], t=np.linspace(0, 5, 101))
     np.testing.assert_allclose(fc.states, ivp(f, [0.5, 0.0], np.linspace(0, 5, 101))[1:],
                                atol=2e-3)
     sindy.save(m, tmp_path / "m.json")

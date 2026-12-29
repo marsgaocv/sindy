@@ -17,7 +17,7 @@ from sindy_bench import bench, evaluate, panel, systems  # noqa: E402
 
 import sindy  # noqa: E402
 
-_s = importlib.util.spec_from_file_location("cand_m7", ROOT / "sindy-bench/adapters/sindy_candidate.py")
+_s = importlib.util.spec_from_file_location("cand_m7", ROOT / "sindy-bench/adapters/sindy_candidate_v2.py")
 CAND = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(CAND)
 
@@ -126,7 +126,7 @@ def test_default_path_unchanged_and_never_tunes(tmp_path, monkeypatch):
     ref = sindy.SINDy(sindy.Polynomial(2), sindy.STLSQ(threshold=0.1, alpha=0.05, max_iter=20),
                       sindy.FiniteDifference(order=2)).fit(f["x_train"][0].astype(np.float64),
                                                            dt=float(f["t"][1] - f["t"][0]))
-    assert np.array_equal(o["coef"], np.asarray(ref.coefficients))
+    assert np.array_equal(o["coef"], np.asarray(ref.coefficients()))
     assert "pool_coef" not in o.files
 
 
@@ -138,7 +138,7 @@ def test_fit_data_train_plus_valid(tmp_path):
                       sindy.FiniteDifference(order=2)).fit(
         [f["x_train"][0], f["x_valid"][0]], dt=float(f["t"][1] - f["t"][0]))
     assert np.array_equal(np.load(prep["spec"]["output_path"])["coef"],
-                          np.asarray(ref.coefficients))
+                          np.asarray(ref.coefficients()))
 
 
 def test_select_kwargs_registered_search_space():

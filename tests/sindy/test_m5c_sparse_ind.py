@@ -72,7 +72,7 @@ def test_group_mode_keeps_unpenalized_columns_for_all_problems():
     xs = [np.cumsum(np.random.default_rng(s).standard_normal((80, 2)), 0) * 0.1 for s in range(3)]
     m = sindy.SINDy(sindy.Polynomial(2), sindy.STLSQ(threshold=10.0, sparse_ind=[3, 4, 5]))
     m.fit(xs, dt=0.1, mode="shared_support")
-    assert m.support[:, :3].all() and not m.support[:, 3:].any()
+    assert m.support()[:, :3].all() and not m.support()[:, 3:].any()
 
 
 @cap("OPT-10", "C7")
@@ -89,5 +89,5 @@ def test_sparse_ind_checks_and_round_trip(tmp_path):
     x = np.cumsum(np.random.default_rng(0).standard_normal((60, 2)), 0) * 0.1
     m = sindy.SINDy(optimizer=o).fit(x, dt=0.1)
     m2 = sindy.load(sindy.save(m, tmp_path / "m.json"))
-    np.testing.assert_array_equal(m2.coefficients, m.coefficients)
+    np.testing.assert_array_equal(m2.coefficients(), m.coefficients())
     assert m2.optimizer == o

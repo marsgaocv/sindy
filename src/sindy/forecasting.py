@@ -30,7 +30,8 @@ import numpy as np
 from . import libraries as _lib
 from . import optimizers as _opt
 from ._validate import as_states, names as _names, sample_times
-from .model import (DiscreteSINDy, NotFittedError, SINDy, _controls, _per_trajectory,
+from .model import (DiscreteSINDy, NotFittedError, SINDy, _assemble, _is_multi, _map_controls,
+                    _positive_steps, _retime, _controls, _per_trajectory,
                     _trajectories)
 from .simulate import BatchForecast, Forecast, RolloutStatus, iterate
 
@@ -112,7 +113,7 @@ class _DelayForecaster:
         if control_names is not None and not n_u:
             raise ValueError("control_names given without controls u")
         h = _regular_step(ys, dt, t, multi)
-        names = _names(feature_names, d, default="y")
+        names = _names(feature_names, d)
         cnames = _names(control_names, n_u, default="u") if n_u else []
         if set(names) & set(cnames):
             raise ValueError("observation and control names must differ")
@@ -160,7 +161,7 @@ class _DelayForecaster:
             raise ValueError("window must be finite")
         return w[:, ::-1, :].reshape(w.shape[0], lags * d), single
 
-    def _rollout(self, window, steps, u, step_fn, max_abs):
+    def _iterate_windows(self, window, steps, u, step_fn, max_abs):
         """Iterate y_{k+1} = step_fn([z_k, u_k]) and shift the window; future samples only."""
         steps = _positive_int(steps, "steps")
         z0, single = self._window(window)
@@ -248,6 +249,7 @@ class HistoryModel(_DelayForecaster):
         means discrete time (step indices). u: controls (T, n_u) per trajectory, u_k enters the
         window ending at k. Each trajectory needs at least L+1 samples."""
         ys, us, n_u, _, names, _ = self._prepare(y, dt, t, u, feature_names, control_names)
+        multi = _is_multi(y)
         z, tg = [], []
         for i, yi in enumerate(ys):
             zi, ti, k = delay_windows(yi, self.lags)
@@ -258,6 +260,10 @@ class HistoryModel(_DelayForecaster):
             tg.append(ti)
         self._model = _fit_delay_map(self.library, self.optimizer, z, tg, len(names),
                                      self.delay_names(), names)
+        self.selection = None
+        h = self._m("dt")
+        self._meta["ends"] = {"x": [yi[-self.lags:].copy() for yi in ys], "multi": multi,
+                              "t": [(yi.shape[0] - 1) * (1.0 if h is None else h) for yi in ys]}
         return self
 
     def _fitted(self):
@@ -265,14 +271,12 @@ class HistoryModel(_DelayForecaster):
             raise NotFittedError("this HistoryModel is not fitted yet; call fit() first")
         return self._model
 
-    @property
     def coefficients(self) -> np.ndarray:
-        """Ξ (P, D): rows follow term_names, columns the observed variables."""
-        return self._fitted().coefficients
+        """A copy of Ξ (P, D): rows follow term_names, columns the observed variables."""
+        return self._fitted().coefficients()
 
-    @property
     def support(self) -> np.ndarray:
-        return self._fitted().support
+        return self._fitted().support()
 
     @property
     def term_names(self) -> list[str]:
@@ -289,7 +293,7 @@ class HistoryModel(_DelayForecaster):
 
     @property
     def n_features(self) -> int:
-        return self.coefficients.shape[0]
+        return self._fitted().coefficients().shape[0]
 
     def equations(self, precision: int = 3) -> list:
         return self._fitted().equations(precision)
@@ -308,13 +312,128 @@ class HistoryModel(_DelayForecaster):
         p = _step_fn(self._fitted())(z)
         return p[0] if single else p
 
-    def forecast(self, window, steps: int, *, u=None, max_abs: float = 1e10):
+    def _rollout(self, window, steps: int, *, u=None, max_abs: float = 1e10):
         """Roll forward `steps` steps from window = the last L observations in time order,
         (L, D) -> Forecast or (M, L, D) -> BatchForecast. Future samples only.
         u: known future controls (steps, n_u) (or (M, steps, n_u)): u[j] is the control at the
         time of the j-th step's source, so u[0] belongs to the newest window sample; required
         (and only allowed) when the model was fitted with controls."""
-        return self._rollout(window, steps, u, _step_fn(self._fitted()), max_abs)
+        return self._iterate_windows(window, steps, u, _step_fn(self._fitted()), max_abs)
+
+    # ------------------------------------------------------------------ API v2
+    selection = None
+    discrete = True
+    mode = "shared"
+
+    @property
+    def state_names(self) -> list[str]:
+        return self.feature_names
+
+    @property
+    def settings(self) -> dict:
+        return {"library": self.library, "optimizer": self.optimizer, "lags": self.lags}
+
+    def _store_ends(self, xs, dt, t, multi):
+        if t is not None:
+            ts = list(t) if multi and isinstance(t, (list, tuple)) else [t] * len(xs)
+            self._m("ends")["t"] = [float(np.asarray(ti, dtype=np.float64)[-1]) for ti in ts]
+
+    def __call__(self, x, u=None, *, grid=None, all_pairs=False):
+        """Next states x[k+1] for every window of L consecutive rows of x: a trajectory (T, D)
+        gives (T - L + 1, D); a batch or list gives one result per trajectory."""
+        if grid is not None or all_pairs:
+            raise ValueError("grid and all_pairs do not apply to delay models")
+        multi = _is_multi(x)
+        xs = list(x) if multi else [x]
+        us = _per_trajectory(u, len(xs), multi, "u")
+        outs = []
+        for xi, ui in zip(xs, us):
+            xi = as_states(xi, "x")
+            if xi.shape[0] < self.lags:
+                raise ValueError(f"need at least lags={self.lags} rows, got {xi.shape[0]}")
+            w = np.stack([xi[k - self.lags + 1:k + 1] for k in range(self.lags - 1, len(xi))])
+            outs.append(self.predict_next(w, None if ui is None else
+                                          as_states(ui, "u")[self.lags - 1:]))
+        return _assemble(outs, (len(xs),) if multi else None, isinstance(x, (list, tuple)))
+
+    def _step(self, given):
+        h = self._m("dt")
+        if h is not None and given and any(not np.isclose(g, h, rtol=1e-9, atol=0)
+                                           for g in given):
+            raise ValueError(f"a discrete model is valid only at its fitted step dt={h}")
+        return h if h is not None else (given[0] if given else 1.0)
+
+    def simulate(self, x0, t=None, *, steps=None, u=None, stop=None, all_pairs: bool = False,
+                 max_abs: float = 1e10):
+        """Iterate from an initial window x0 of the last L states in time order, (L, D) or a
+        batch (M, L, D). Row 0 of the result is the newest window row. u: inputs, u[j] used for
+        the step from row j (steps rows, or samples at all steps + 1 times)."""
+        if stop is not None or all_pairs:
+            raise ValueError("stop and all_pairs do not apply to delay models")
+        if (steps is None) == (t is None):
+            raise ValueError("pass exactly one of t or steps")
+        if t is not None:
+            tt = np.asarray(t, dtype=np.float64)
+            h = self._step([float(v) for v in np.diff(tt)])
+            steps, t0 = tt.size - 1, float(tt[0])
+        else:
+            steps, t0, h = _positive_steps(steps), 0.0, self._step([])
+        w = np.asarray(x0, dtype=np.float64)
+        if w.ndim == 1 and self._m("n_obs") == 1:
+            w = w[:, None]
+        out = self._rollout(w, steps, u=_map_controls(u, steps), max_abs=max_abs)
+        single = isinstance(out, Forecast)
+        b = BatchForecast(out.t,
+                          out.states[None] if single else out.states,
+                          (out.status,) if single else out.status)
+        first = (w[None] if single else w)[:, -1:, :]
+        st = tuple(RolloutStatus(s.ok, s.message, t0 + s.t_last_valid + h, s.n_valid + 1,
+                                 s.nfev) for s in b.status)
+        res = BatchForecast(t0 + h * np.arange(steps + 1), np.concatenate([first, b.states], 1),
+                            st)
+        return res[0] if single else res
+
+    def forecast(self, x=None, *, steps, t=None, u=None, all_pairs: bool = False,
+                 max_abs: float = 1e10):
+        """Continue observed trajectories from their last L raw rows (x=None: the trajectories
+        given to fit). u: inputs at the last observation and each future step (steps + 1 rows,
+        the last unused) or `steps` rows. Returns the future samples."""
+        if all_pairs:
+            raise ValueError("all_pairs does not apply to delay models")
+        steps = _positive_steps(steps)
+        if x is None:
+            e = self._m("ends")
+            if t is not None:
+                raise ValueError("t= gives the sample times of x")
+            rows, last, single, h = e["x"], e["t"], not e["multi"], self._step([])
+        else:
+            xs, multi = _trajectories(x, "x")
+            given = []
+            if t is not None and np.ndim(t) == 0:
+                given = [float(t)]
+            elif t is not None:
+                ts = list(t) if multi and isinstance(t, (list, tuple)) else [t] * len(xs)
+                given = [float(v) for ti in ts for v in np.diff(np.asarray(ti, dtype=float))]
+            h = self._step(given)
+            for xi in xs:
+                if xi.shape[0] < self.lags:
+                    raise ValueError(f"observations need at least lags={self.lags} rows")
+            if t is not None and np.ndim(t) != 0:
+                last = [float(np.asarray(ti, dtype=float)[-1]) for ti in ts]
+            else:
+                last = [(xi.shape[0] - 1) * h for xi in xs]
+            rows, single = [xi[-self.lags:] for xi in xs], not multi
+        out = self._rollout(np.stack(rows), steps, u=_map_controls(u, steps),
+                                    max_abs=max_abs)
+        if self._m("dt") is None and h != 1.0:
+            out = _retime(out, 0.0, h)
+        if len(set(last)) == 1:
+            out = _retime(out, last[0], 1.0)
+        else:
+            out = [_retime(out[i], last[i], 1.0) for i in range(len(rows))]
+            out = BatchForecast(np.stack([f.t for f in out]), np.stack([f.states for f in out]),
+                                tuple(f.status for f in out))
+        return out[0] if single else out
 
     def summary(self, precision: int = 3) -> str:
         m = self._fitted()
@@ -327,6 +446,12 @@ class HistoryModel(_DelayForecaster):
         lines.append(f"windows: {m.status.n_samples} delay windows (built within trajectories), "
                      "target y[k+1]")
         return "\n".join(lines)
+
+    def __str__(self) -> str:
+        if self._model is None:
+            return repr(self)
+        return "\n".join(f"{n}[k+1] = {eq}" for n, eq in zip(self.feature_names,
+                                                             self.equations()))
 
     def __repr__(self) -> str:
         return (f"HistoryModel(lags={self.lags}, library={self.library!r}, "
@@ -400,7 +525,7 @@ class DirectForecaster(_DelayForecaster):
     @property
     def coefficients(self) -> dict:
         """{horizon: Ξ_h (P, D)}."""
-        return {h: m.coefficients for h, m in self._fitted().items()}
+        return {h: m.coefficients() for h, m in self._fitted().items()}
 
     @property
     def term_names(self) -> list[str]:
@@ -548,25 +673,13 @@ class BatchContextForecast:
 
 
 def _tune(context, *, kind, dt, u, lags, library, optimizer, differentiation, fit_kw):
-    """Context-internal validation-based selection (selection stream B wires this).
-
-    Contract: sindy.select.tune_context(context, kind=, dt=, u=, lags=, library=, optimizer=,
-    differentiation=, fit_kw=) uses only the context (chronological split with purge) and
-    returns (fitted model, selection report, fallback message: "" if selection ran, else why
-    frozen defaults were used)."""
-    try:
-        from . import select as _select
-    except ImportError:
-        _select = None
-    hook = getattr(_select, "tune_context", None)
-    if hook is None:
-        raise NotImplementedError(
-            "tune=True needs context-internal validation-based selection (sindy.select, "
-            "selection stream B of M6), which is not available; use tune=False for the frozen "
-            "defaults.")
-    return hook(context, kind=kind, dt=dt, u=u, lags=lags, library=library,
-                optimizer=optimizer, differentiation=differentiation, fit_kw=fit_kw)
-
+    """Context-internal validation-based selection: sindy.select.tune_context, which uses only
+    the context (chronological split with purge) and returns (fitted model, selection report,
+    fallback message: "" if selection ran, else why the fixed defaults were used)."""
+    from . import select as _select
+    return _select.tune_context(context, kind=kind, dt=dt, u=u, lags=lags, library=library,
+                                optimizer=optimizer, differentiation=differentiation,
+                                fit_kw=fit_kw)
 
 def _context_step(n, dt, t, kind):
     """(step h or None, time of the last context sample)."""
@@ -654,11 +767,11 @@ def _one_context(c, horizon, dt, t, u, u_future, kind, lags, tune, library, opti
     if kind == "state":
         # forecast grid 0, h, ..., H·h from the last state; controls sampled on it
         cu = None if u is None else np.vstack([u[-1:], uf])
-        out = model.forecast(c[-1], steps=horizon, u=cu)
+        out = model._rollout(c[-1], steps=horizon, u=cu)
     else:
         cu = None if u is None else np.vstack([u[-1:], uf[:-1]])
-        out = model.forecast(c[-1] if kind == "discrete" else c[-model.lags:], steps=horizon,
-                             u=cu)
+        out = model._rollout(c[-1], steps=horizon, u=cu) if kind == "discrete" else \
+            model._rollout(c[-model.lags:], steps=horizon, u=cu)
     roll_s = time.perf_counter() - t0
     scale = 1.0 if h is None else h
     tf = t_last + scale * np.arange(1, horizon + 1, dtype=np.float64)

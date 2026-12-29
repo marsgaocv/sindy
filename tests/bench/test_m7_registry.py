@@ -134,7 +134,7 @@ def test_pde_truth_is_representable_in_the_package_pde_library():
     sys.path.insert(0, str(ROOT / "src"))
     import sindy
     spec = importlib.util.spec_from_file_location(
-        "sindy_candidate_m7", ROOT / "sindy-bench" / "adapters" / "sindy_candidate.py")
+        "sindy_candidate_m7", ROOT / "sindy-bench" / "adapters" / "sindy_candidate_v2.py")
     cand = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cand)
     for name, order in (("kdv", 3), ("kuramoto_sivashinsky", 4)):

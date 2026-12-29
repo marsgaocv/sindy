@@ -33,7 +33,7 @@ def test_m6r3_forecast_history_tune_selects_lags_when_lags_none():
     y = _oscillator_x()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cf = sindy.forecast(y, horizon=20, dt=DT, kind="history", tune=True)
+        cf = sindy.forecasting.forecast(y, horizon=20, dt=DT, kind="history", tune=True)
         m, rep, msg = sel.tune_context(y, kind="history", dt=DT, u=None, lags=None,
                                        library=None, optimizer=None, differentiation=None,
                                        fit_kw=None)
@@ -43,7 +43,7 @@ def test_m6r3_forecast_history_tune_selects_lags_when_lags_none():
     assert cf.selection.settings["lags"] == lags_in_pool
     assert cf.selection.settings["lags_chosen"] == cf.model.lags == m.lags
     assert rep.settings["lags_chosen"] == m.lags
-    assert np.array_equal(cf.model.coefficients, m.coefficients)    # same as the hook
+    assert np.array_equal(cf.model.coefficients(), m.coefficients())    # same as the hook
 
 
 @cap("PR-10", "PR-15")
@@ -51,13 +51,13 @@ def test_m6r3_explicit_lags_fix_l_and_untuned_default_is_unchanged():
     y = _oscillator_x()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        fixed = sindy.forecast(y, horizon=20, dt=DT, kind="history", tune=True, lags=2)
-        plain = sindy.forecast(y, horizon=20, dt=DT, kind="history")
+        fixed = sindy.forecasting.forecast(y, horizon=20, dt=DT, kind="history", tune=True, lags=2)
+        plain = sindy.forecasting.forecast(y, horizon=20, dt=DT, kind="history")
     assert {c["lags"] for c in fixed.selection.pool} == {2}
     assert fixed.model.lags == 2 and fixed.selection.settings["lags_chosen"] == 2
     assert plain.model.lags == 4 and plain.selection is None
-    ref = sindy.HistoryModel(4).fit(y, dt=DT)
-    assert np.array_equal(plain.model.coefficients, ref.coefficients)
+    ref = sindy.forecasting.HistoryModel(4).fit(y, dt=DT)
+    assert np.array_equal(plain.model.coefficients(), ref.coefficients())
 
 
 @cap("PR-15")
@@ -188,7 +188,7 @@ def test_m6rn3_context_failure_message_uses_absolute_time():
     x = (0.5 / (1 - t))[:, None]                  # x' = 2x², blows up at t = 1
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cf = sindy.forecast(x, horizon=3000, dt=0.001, library=sindy.Polynomial(2),
+        cf = sindy.forecasting.forecast(x, horizon=3000, dt=0.001, library=sindy.Polynomial(2),
                             optimizer=sindy.STLSQ(threshold=0.01))
     s = cf.status
     assert not s.ok and 0.99 < s.t_last_valid < 1.01
@@ -198,7 +198,7 @@ def test_m6rn3_context_failure_message_uses_absolute_time():
     for kind, kw in (("discrete", {}), ("history", {"dt": 0.1})):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            cf = sindy.forecast(z, horizon=1000, kind=kind, library=sindy.Polynomial(1),
+            cf = sindy.forecasting.forecast(z, horizon=1000, kind=kind, library=sindy.Polynomial(1),
                                 optimizer=sindy.STLSQ(threshold=1e-6), **kw)
         s = cf.status
         step = 1.0 if kind == "discrete" else 0.1

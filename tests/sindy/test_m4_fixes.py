@@ -50,11 +50,11 @@ def test_ci5_gram_path_accuracy_logistic_map():
     x[0] = 0.5
     for k in range(99):
         x[k + 1] = 3.6 * x[k] * (1 - x[k])
-    m = sindy.DiscreteSINDy(sindy.Polynomial(2), sindy.STLSQ(threshold=0.1)).fit(x[:, None])
+    m = sindy.model.DiscreteSINDy(sindy.Polynomial(2), sindy.STLSQ(threshold=0.1)).fit(x[:, None])
     assert m.status.solver.solve_method == ("gram-cholesky",) or \
         list(m.status.solver.solve_method) == ["gram-cholesky"]      # the fast path is exercised
-    np.testing.assert_allclose(np.asarray(m.coefficients)[:, 0], [0, 3.6, -3.6], atol=1e-14)
-    f = m.forecast(np.array([0.5]), steps=99, include_initial=True).states[:, 0]
+    np.testing.assert_allclose(np.asarray(m.coefficients())[:, 0], [0, 3.6, -3.6], atol=1e-14)
+    f = m._rollout(np.array([0.5]), steps=99, include_initial=True).states[:, 0]
     assert np.isclose(f[97], 0.874363)
 
 
@@ -121,11 +121,11 @@ def test_m5_group_rule_is_rms_over_trajectories():
     m = sindy.SINDy(sindy.Polynomial(1, include_bias=False),
                     sindy.STLSQ(threshold=0.18, alpha=0.0)).fit(xs, t=[t] * 4, x_dot=xds,
                                                                mode="shared_support")
-    sup = np.asarray(m.support)
+    sup = np.asarray(m.support())
     assert sup.shape == (4, 2, 2) and all(np.array_equal(sup[0], sb) for sb in sup)  # shared
     sup = sup[0]
     assert sup[0, 0] and not sup[1, 0] and sup[1, 1] and not sup[0, 1]
-    c = np.asarray(m.coefficients)
+    c = np.asarray(m.coefficients())
     np.testing.assert_allclose(c[1:, 0, 0], A[1:], atol=1e-12)  # per-trajectory refit on support
     ls0 = np.linalg.lstsq(xs[0][:, :1], xds[0][:, 0], rcond=None)[0][0]   # B absorbed (dropped)
     np.testing.assert_allclose(c[0, 0, 0], ls0, rtol=1e-12)
@@ -149,9 +149,9 @@ def test_m1_batch_member_isolation_any_library(make):
     tt = np.linspace(0, 5, 501)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        f = m.forecast(np.array([[1e9, 1.0], [1.0, 1.0]]), t=tt, method="rk4")
-        g = m.forecast(np.array([1.0, 1.0]), t=tt, method="rk4")
-        one = m.forecast(np.array([1e9, 1.0]), t=tt, method="rk4")      # m-10: status, no raise
+        f = m._rollout(np.array([[1e9, 1.0], [1.0, 1.0]]), t=tt, method="rk4")
+        g = m._rollout(np.array([1.0, 1.0]), t=tt, method="rk4")
+        one = m._rollout(np.array([1e9, 1.0]), t=tt, method="rk4")      # m-10: status, no raise
     assert not f.status[0].ok and f.status[1].ok
     np.testing.assert_allclose(f.states[1], g.states, rtol=1e-12, atol=0)
     assert not one.status.ok
@@ -163,13 +163,13 @@ def test_m1_discrete_batch_member_isolation():
     d[0] = 0.5
     for k in range(59):
         d[k + 1] = 3.6 * d[k] * (1 - d[k])
-    m = sindy.DiscreteSINDy(sindy.Polynomial(2) + sindy.Fourier(1),
+    m = sindy.model.DiscreteSINDy(sindy.Polynomial(2) + sindy.Fourier(1),
                             sindy.STLSQ(threshold=1e-3)).fit(d)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        f = m.forecast(np.array([[1e6], [0.5]]), steps=50)
+        f = m._rollout(np.array([[1e6], [0.5]]), steps=50)
     assert not f.status[0].ok and f.status[1].ok
-    np.testing.assert_allclose(f.states[1], m.forecast(np.array([0.5]), steps=50).states,
+    np.testing.assert_allclose(f.states[1], m._rollout(np.array([0.5]), steps=50).states,
                                rtol=0, atol=1e-9)     # chaotic map: rounding grows ~3.6^k
 
 
@@ -185,9 +185,9 @@ def test_m2_zoh_forecast_exact_oracle(method):
     tf = np.linspace(0, 2, 41)
     uf = np.sign(np.sin(5 * tf))[:, None] + 0.3
     exact = np.r_[0.0, np.cumsum(uf[:-1, 0] * np.diff(tf))] + 1.0
-    f = m.forecast(np.array([1.0]), t=tf, u=uf, control="zoh", method=method,
+    f = m._rollout(np.array([1.0]), t=tf, u=uf, control="zoh", method=method,
                    include_initial=True)
-    b = m.forecast(np.array([[1.0], [1.0]]), t=tf, u=uf, control="zoh", method=method,
+    b = m._rollout(np.array([[1.0], [1.0]]), t=tf, u=uf, control="zoh", method=method,
                    include_initial=True)
     assert f.status.ok
     np.testing.assert_allclose(f.states[:, 0], exact, atol=1e-10)
@@ -230,9 +230,9 @@ def test_m6_reads_format_v1_written_by_m3():
     from sindy import io
     d = Path(__file__).parent / "data"
     m = io.load(d / "model_v1_m3.json")
-    np.testing.assert_array_equal(np.asarray(m.coefficients),
+    np.testing.assert_array_equal(np.asarray(m.coefficients()),
                                   np.load(d / "model_v1_m3_expected_coef.npy"))
-    f = m.forecast(np.array([2.0, 0.0]), steps=10)
+    f = m._rollout(np.array([2.0, 0.0]), steps=10)
     assert f.status.ok
 
 
@@ -251,7 +251,7 @@ def test_m1_trajectory_weights_with_sample_weights_equal_totals():
     n_tot = 240
     eq = [w * (n_tot / 2) / w.sum() for w in sw]
     b = sindy.SINDy(sindy.Polynomial(1), opt).fit(xs, t=ts, x_dot=xds, sample_weight=eq)
-    np.testing.assert_allclose(np.asarray(a.coefficients), np.asarray(b.coefficients), atol=1e-12)
+    np.testing.assert_allclose(np.asarray(a.coefficients()), np.asarray(b.coefficients()), atol=1e-12)
 
 
 # --- re-review findings (research/upstream/reviews/M4.md, "Re-review") -----------------------
@@ -272,11 +272,11 @@ def test_nr1_zoh_callable_on_grid_keeps_hold(method):
     tf = np.linspace(0, 2, 41)
     uv = np.sign(np.sin(5 * tf))[:, None] + 0.3
     exact = np.r_[0.0, np.cumsum(uv[:-1, 0] * np.diff(tf))] + 1.0
-    uc = sindy.interpolate_control(tf, uv, "zoh")
+    uc = sindy.controls.interpolate(tf, uv, "zoh")
     with warnings.catch_warnings():
         warnings.simplefilter("error")            # knots on the grid: no warning
-        f = m.forecast(np.array([1.0]), t=tf, u=uc, method=method, include_initial=True)
-        b = m.forecast(np.array([[1.0], [1.0]]), t=tf, u=uc, method=method,
+        f = m._rollout(np.array([1.0]), t=tf, u=uc, method=method, include_initial=True)
+        b = m._rollout(np.array([[1.0], [1.0]]), t=tf, u=uc, method=method,
                        include_initial=True)
     np.testing.assert_allclose(f.states[:, 0], exact, atol=1e-10)
     np.testing.assert_allclose(b.states[:, :, 0], np.vstack([exact, exact]), atol=1e-10)
@@ -292,7 +292,7 @@ def test_nr1_zoh_callable_off_grid_adaptive_exact(method):
     tf = np.linspace(0, 2, 9)
     integral = np.r_[0.0, np.cumsum(uv[:-1, 0] * np.diff(tk))]   # exact at the knots
     exact = 1.0 + np.array([np.interp(s, tk, integral) for s in tf])  # piecewise linear
-    f = m.forecast(np.array([1.0]), t=tf, u=sindy.interpolate_control(tk, uv, "zoh"),
+    f = m._rollout(np.array([1.0]), t=tf, u=sindy.controls.interpolate(tk, uv, "zoh"),
                    method=method, include_initial=True)
     assert f.status.ok and f.status.n_valid == tf.size
     np.testing.assert_allclose(f.states[:, 0], exact, atol=1e-9)
@@ -302,11 +302,11 @@ def test_nr1_zoh_callable_off_grid_adaptive_exact(method):
 def test_nr1_zoh_callable_off_grid_rk4_warns():
     m = _integrator_model()
     tk = np.linspace(0, 2, 23)
-    uc = sindy.interpolate_control(tk, np.cos(7 * tk), "zoh")
+    uc = sindy.controls.interpolate(tk, np.cos(7 * tk), "zoh")
     with pytest.warns(RuntimeWarning, match="zero-order-hold"):
-        m.forecast(np.array([1.0]), t=np.linspace(0, 2, 9), u=uc, method="rk4")
+        m._rollout(np.array([1.0]), t=np.linspace(0, 2, 9), u=uc, method="rk4")
     with pytest.warns(RuntimeWarning, match="zero-order-hold"):
-        m.forecast(np.array([[1.0], [2.0]]), t=np.linspace(0, 2, 9), u=uc, method="rk4")
+        m._rollout(np.array([[1.0], [2.0]]), t=np.linspace(0, 2, 9), u=uc, method="rk4")
 
 
 def test_nr2_m2_compat_lasso_sample_weight_matches_upstream():
@@ -346,7 +346,7 @@ def test_nr3_zoh_knots_within_rounding_of_grid(method, shift):
     exact = np.r_[0.0, np.cumsum(uv[:-1, 0] * np.diff(tf))] + 1.0
     with warnings.catch_warnings():
         warnings.simplefilter("error")            # within rounding counts as on the grid
-        f = m.forecast(np.array([1.0]), t=tf, u=sindy.interpolate_control(tk, uv, "zoh"),
+        f = m._rollout(np.array([1.0]), t=tf, u=sindy.controls.interpolate(tk, uv, "zoh"),
                        method=method, include_initial=True)
     assert f.status.ok
     np.testing.assert_allclose(f.states[:, 0], exact, atol=1e-8)

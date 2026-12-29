@@ -134,7 +134,7 @@ def config_grid(xtr, lags, degrees, n_thr, hmax):
 def _build(kind, c, horizons=None):
     lib, opt = _lib.Polynomial(c["degree"]), _opt.STLSQ(threshold=c["threshold"])
     if kind == "R3":
-        return sindy.HistoryModel(c["lags"], lib, opt)
+        return sindy.forecasting.HistoryModel(c["lags"], lib, opt)
     return _quiet(sindy.DirectForecaster, horizons=horizons, lags=c["lags"], library=lib,
                   optimizer=opt)
 
@@ -277,7 +277,7 @@ def run_case(inp):
                 replay[tag] = (r.pool, cf)
                 f_ = _quiet(mod.forecast, x0s, steps=H, **integ)
                 return {"pred": f_.states, "ok": [s.ok for s in f_.status],
-                        "coef": mod.coefficients, "terms": [_canon(tm) for tm in mod.terms],
+                        "coef": mod.coefficients(), "terms": [_canon(tm) for tm in mod.terms],
                         "chosen": r.chosen, "n_terms_chosen": r.table[r.chosen].get("n_terms"),
                         "rule": r.rule, "n_fits": r.n_fits, "tune_wall_s": r.wall_time,
                         "fallback": r.fallback, "pool_n": len(r.pool),
@@ -298,11 +298,11 @@ def run_case(inp):
                                         differentiation=None, fit_kw={}, horizons=hz)
                 L = int(tmod.lags)
                 ht_pools[tag] = json.dumps(sel._jsonable(rep.pool), sort_keys=True)
-                mod = sindy.HistoryModel(lags=L, library=tmod.library,
+                mod = sindy.forecasting.HistoryModel(lags=L, library=tmod.library,
                                          optimizer=tmod.optimizer).fit([xtr, xva], dt=dt)
                 f_ = _quiet(mod.forecast, win(L), steps=H)
                 res = {"pred": f_.states, "ok": [s.ok for s in f_.status],
-                       "coef": mod.coefficients, "term_names": mod.term_names, "lags": L,
+                       "coef": mod.coefficients(), "term_names": mod.term_names, "lags": L,
                        "lags_chosen": rep.settings.get("lags_chosen"),
                        "lags_searched": rep.settings.get("lags"),
                        "degree": getattr(tmod.library, "degree", None),

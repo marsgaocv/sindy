@@ -20,6 +20,8 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
+from . import _tunable
+
 
 class ConvergenceWarning(UserWarning):
     """A solver stopped before its convergence criterion was met (status.state != "converged").
@@ -45,10 +47,12 @@ class SolverStatus:
                                     # inf if singular
     near_threshold: tuple = ()      # (term index, target, value) within 10% of the threshold
     column_scale: tuple | None = None   # column norms when normalize_columns=True
-    objective: tuple = ()           # per-iteration objective (SR3, Lasso duality gap)
+    objective: tuple = ()           # per-iteration objective (SR3)
     solve_method: tuple = ()        # final LS solve per target: "gram-cholesky" | "svd" (STLSQ)
     constraint_residual: float | None = None   # ConstrainedSR3: max |C·vec(Ξ) - d| of the
                                                # returned coefficients (physical units)
+    duality_gap: tuple = ()         # Lasso: final duality gap per target (D11; v1 stored it in
+                                    # `objective`)
 
     @property
     def ok(self) -> bool:
@@ -67,6 +71,8 @@ class SolverStatus:
                 "objective": [float(v) for v in self.objective],
                 "solve_method": list(self.solve_method),
                 "rank_deficient": self.rank_deficient,
+                **({} if not self.duality_gap else
+                   {"duality_gap": [float(v) for v in self.duality_gap]}),
                 **({} if self.constraint_residual is None else
                    {"constraint_residual": float(self.constraint_residual)})}
 
@@ -272,10 +278,8 @@ class STLSQ(_Config):
 
     def __post_init__(self):
         _check_common(self.max_iter)
-        if not self.threshold >= 0:
-            raise ValueError("threshold must be non-negative")
-        if not self.alpha >= 0:
-            raise ValueError("alpha must be non-negative")
+        _tunable.check(self, "threshold", _tunable.nonneg, "a non-negative number")
+        _tunable.check(self, "alpha", _tunable.nonneg, "a non-negative number")
         if self.threshold_units not in THRESHOLD_UNITS:
             raise ValueError(f"threshold_units must be one of {THRESHOLD_UNITS}, "
                              f"got {self.threshold_units!r}")
@@ -301,6 +305,8 @@ class STLSQ(_Config):
     def fit(self, theta, y, sample_weight=None) -> Result:
         theta, y, _ = _check_inputs(theta, y, sample_weight)
         return _stlsq(self, [theta], [y], group=False)[0][0]
+
+    tunable = ("threshold", "alpha")
 
     def fit_group(self, thetas, ys, sample_weights=None):
         """Shared-support STLSQ over B problems (plan §6.2 `shared_support`, PR-02).
@@ -329,6 +335,7 @@ class STLSQ(_Config):
 def _stlsq(cfg: STLSQ, thetas, ys, group: bool):
     """STLSQ iterations for B problems in lockstep. group=False: B independent problems (B = 1
     for STLSQ.fit, arithmetic identical to a single fit). group=True: one shared support."""
+    _tunable.refuse(cfg, "threshold", "alpha")
     b = len(thetas)
     p, d = thetas[0].shape[1], ys[0].shape[1]
     keep = cfg._keep(p, d)
@@ -519,8 +526,7 @@ class SR3(_Config):
             raise ValueError("nu must be positive")
         if not self.tol > 0:
             raise ValueError("tol must be positive")
-        if not self.lam >= 0:
-            raise ValueError("lam must be non-negative")
+        _tunable.check(self, "lam", _tunable.nonneg, "a non-negative number")
 
     @staticmethod
     def l0_weight(threshold, nu: float = 1.0):
@@ -542,6 +548,7 @@ class SR3(_Config):
         return None
 
     def fit(self, theta, y, sample_weight=None) -> Result:
+        _tunable.refuse(self, "lam")
         theta, y, _ = _check_inputs(theta, y, sample_weight)
         xs, norms = _normalize(theta, self.normalize_columns)
         n, p = xs.shape
@@ -637,20 +644,6 @@ def reorder_constraints(c, n_features: int, output_order: str = "feature") -> np
 
 _COND_WARN = 1.0 / np.sqrt(np.finfo(np.float64).eps)    # constraint rows: warn above this cond
 _CONS_TOL = 1e-8                                         # projected-output residual, relative
-
-
-def _forced_split(cs, d):
-    """(forced, strong): norms of the minimum-norm solution C⁺d of the constraints alone (rows
-    normalized, as _row_basis) along the nearly dependent directions of C (σ_i < σ_max·√eps)
-    and along the others. Every Ξ satisfying the constraints has a component at least `forced`
-    along the first set (‖V_wᵀξ‖ = ‖Σ_w⁻¹U_wᵀd‖)."""
-    rn = np.linalg.norm(cs, axis=1)
-    rn = np.where(rn > 0, rn, 1.0)
-    u, s, _ = np.linalg.svd(cs / rn[:, None], full_matrices=False)
-    keep = s > _EPS * max(cs.shape) * (s[0] if s.size else 0.0)
-    comp = (u[:, keep].T @ (np.asarray(d) / rn)) / s[keep]
-    weak = s[keep] * _COND_WARN < s[0]
-    return float(np.linalg.norm(comp[weak])), float(np.linalg.norm(comp[~weak]))
 
 
 def _weak_split(cs, d):
@@ -1001,12 +994,12 @@ class Lasso(_Config):
 
     def __post_init__(self):
         _check_common(self.max_iter)
-        if not self.alpha >= 0:
-            raise ValueError("alpha must be non-negative")
+        _tunable.check(self, "alpha", _tunable.nonneg, "a non-negative number")
 
     def fit(self, theta, y, sample_weight=None) -> Result:
         """With sample_weight, N in 1/(2N) is Σw (scikit-learn rescales weights to sum to N),
         so duplicating a sample equals giving it weight 2."""
+        _tunable.refuse(self, "alpha")
         theta, y, n_eff = _check_inputs(theta, y, sample_weight)
         xs, norms = _normalize(theta, self.normalize_columns)
         n, p = xs.shape
@@ -1030,7 +1023,8 @@ class Lasso(_Config):
         if norms is not None:
             coef = coef / norms[:, None]
         status = SolverStatus(state, max(iters), msg, tuple(rank), tuple(ncol), tuple(cond), (),
-                              None if norms is None else tuple(map(float, norms)), tuple(gaps))
+                              None if norms is None else tuple(map(float, norms)),
+                              duality_gap=tuple(gaps))
         return Result(coef, support, status)
 
 

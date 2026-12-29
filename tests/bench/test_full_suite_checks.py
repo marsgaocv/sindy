@@ -66,7 +66,7 @@ def test_reference_lorenz_stlsq_matches_pysindy_through_adapters(tmp_path):
         pytest.skip(f"sindy-ref environment not found at {REF_PY}")
     spec = _lorenz_case(tmp_path)
     rres, ref = _run_adapter(REF_PY, "pysindy_ref.py", spec, tmp_path, "ref")
-    cres, cand = _run_adapter(sys.executable, "sindy_candidate.py", spec, tmp_path, "cand")
+    cres, cand = _run_adapter(sys.executable, "sindy_candidate_v2.py", spec, tmp_path, "cand")
     assert "pysindy" in rres["provenance"]["modules"]
     assert "pysindy" not in cres["provenance"]["modules"]
     assert json.loads(str(ref["terms_json"])) == json.loads(str(cand["terms_json"]))

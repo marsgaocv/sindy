@@ -137,7 +137,7 @@ def per_unit_losses(model, x_valid, dt, s_x, s_d, horizons, n_origins, bound, re
     xd, xu = ref.apply(x, dt)
     keep = np.all(np.isfinite(xd), axis=1)
     with np.errstate(all="ignore"):
-        pred = model.library.transform(xu) @ model.coefficients
+        pred = model.library.transform(xu) @ model.coefficients()
     r = (pred - xd)[keep] / s_d
     lk = np.mean(np.where(np.isfinite(r), r ** 2, sel.MAX_ERROR ** 2), axis=1)
     tg = sel._seg_times(dt, x.shape[0])

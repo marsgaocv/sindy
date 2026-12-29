@@ -1,4 +1,5 @@
-"""The public API is frozen at M7 (docs/contracts/API_v1.json).
+"""The public API is frozen: API v2 (M8b, D-0039) in docs/contracts/API_v2.json; the M7 snapshot
+docs/contracts/API_v1.json is kept unchanged as the v1 record.
 
 Any change to a public name, kind, signature, default, dataclass field, base class, public member
 or docstring first line of `sindy`, its public submodules or `sindy.compat.pysindy` fails here.
@@ -14,7 +15,7 @@ api_snapshot = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(api_snapshot)
 
 HOW = """
-The public API differs from the frozen snapshot docs/contracts/API_v1.json.
+The public API differs from the frozen snapshot docs/contracts/API_v2.json.
 If the change is a mistake, revert it. If it is deliberate:
   1. record a decision (./h log decision "...") stating the API change and why;
   2. note it in docs/contracts/CONTRACTS-v0.md (changelog) and the release notes;

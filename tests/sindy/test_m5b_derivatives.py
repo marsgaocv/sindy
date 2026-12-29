@@ -85,7 +85,7 @@ def test_three_d_array_without_grid_is_still_an_ode_batch():
     x = np.stack([np.exp(-t)[:, None] * c for c in (1.0, 2.0, 3.0)])     # (3, 30, 1)
     m = sindy.SINDy(sindy.Polynomial(1)).fit(x, dt=t[1] - t[0])
     m2 = sindy.SINDy(sindy.Polynomial(1)).fit(list(x), dt=t[1] - t[0])
-    assert m.grid is None and np.array_equal(m.coefficients, m2.coefficients)
+    assert m.grid is None and np.array_equal(m.coefficients(), m2.coefficients())
     with pytest.raises(ValueError, match="needs PDE field data.*grid="):
         sindy.SINDy(sindy.PDELibrary()).fit(x, dt=0.1)
 

@@ -105,7 +105,7 @@ def test_seeded_reproducible_and_no_global_rng():
     d = sindy.SINDy(optimizer=sindy.Ensemble(sindy.STLSQ(), n_models=2)).fit(x, dt=0.005)
     seed = int(d.status.solver.message.split("seed=")[1].split(";")[0])
     e = sindy.SINDy(optimizer=sindy.Ensemble(sindy.STLSQ(), n_models=2, seed=seed))
-    np.testing.assert_array_equal(e.fit(x, dt=0.005).coefficients, d.coefficients)
+    np.testing.assert_array_equal(e.fit(x, dt=0.005).coefficients(), d.coefficients())
 
 
 @cap("ENS-01", "ENS-03", "PR-29")
@@ -115,14 +115,14 @@ def test_aggregates_inclusion_and_coef_list():
     m = sindy.SINDy(optimizer=e).fit(x, dt=0.005)
     cl, incl = m.ensemble["coef_list"], m.ensemble["inclusion"]
     assert cl.shape == (25, 10, 3) and incl.shape == (10, 3)
-    np.testing.assert_array_equal(m.coefficients, np.median(cl, axis=0))
+    np.testing.assert_array_equal(m.coefficients(), np.median(cl, axis=0))
     np.testing.assert_array_equal(incl, np.mean(cl != 0, axis=0))
-    np.testing.assert_array_equal(m.support, m.coefficients != 0)
+    np.testing.assert_array_equal(m.support(), m.coefficients() != 0)
     for agg, f in (("mean", lambda c: c.mean(axis=0)),
                    (lambda c: np.percentile(c, 75, axis=0), lambda c: np.percentile(c, 75, 0))):
         m2 = sindy.SINDy(optimizer=e.replace(aggregator=agg)).fit(x, dt=0.005)
         np.testing.assert_array_equal(m2.ensemble["coef_list"], cl)        # same draws
-        np.testing.assert_allclose(m2.coefficients, f(cl), rtol=1e-15)
+        np.testing.assert_allclose(m2.coefficients(), f(cl), rtol=1e-15)
     with pytest.raises(ValueError, match=r"returned shape \(3,\)"):
         sindy.SINDy(optimizer=e.replace(aggregator=lambda c: c[0, 0])).fit(x, dt=0.005)
     truth = {(1, 0), (2, 0), (1, 1), (2, 1), (6, 1), (3, 2), (5, 2)}        # Lorenz terms
@@ -160,14 +160,14 @@ def test_three_trajectory_modes():
           enumerate(([-8, 8, 27], [1, 1, 20], [5, -5, 30]))]
     e = sindy.Ensemble(sindy.STLSQ(threshold=0.2), n_models=8, seed=4)
     shared = sindy.SINDy(optimizer=e).fit(xs, dt=0.005)
-    assert shared.coefficients.shape == (10, 3) and shared.ensemble["coef_list"].shape == (8, 10, 3)
+    assert shared.coefficients().shape == (10, 3) and shared.ensemble["coef_list"].shape == (8, 10, 3)
     ind = sindy.SINDy(optimizer=e).fit(xs, dt=0.005, mode="independent")
     assert ind.ensemble["coef_list"].shape == (3, 8, 10, 3)
     for i, xi in enumerate(xs):                   # independent == single-trajectory fits
         one = sindy.SINDy(optimizer=e).fit(xi, dt=0.005)
-        np.testing.assert_array_equal(ind.coefficients[i], one.coefficients)
+        np.testing.assert_array_equal(ind.coefficients()[i], one.coefficients())
     grp = sindy.SINDy(optimizer=e).fit(xs, dt=0.005, mode="shared_support")
-    sup = grp.support
+    sup = grp.support()
     assert sup.shape == (3, 10, 3) and all(np.array_equal(s, sup[0]) for s in sup)
     assert grp.ensemble["coef_list"].shape == (3, 8, 10, 3)
     assert set(grp.status.group) == {"support", "weak_members"}
@@ -199,9 +199,9 @@ def test_checks_and_round_trip(tmp_path):
     x = lorenz([-8, 8, 27], n=300)
     m = sindy.SINDy(optimizer=e).fit(x, dt=0.005)
     m2 = sindy.load(sindy.save(m, tmp_path / "e.json"))
-    np.testing.assert_array_equal(m2.coefficients, m.coefficients)
+    np.testing.assert_array_equal(m2.coefficients(), m.coefficients())
     assert m2.ensemble is None and m2.optimizer == e
     with pytest.raises(ValueError, match="custom aggregator"):
         opt.from_params(e.replace(aggregator=np.max).params())
     w = sindy.SINDy(optimizer=e).fit(x, dt=0.005, sample_weight=np.linspace(1, 2, 300))
-    assert w.coefficients.shape == (10, 3)
+    assert w.coefficients().shape == (10, 3)

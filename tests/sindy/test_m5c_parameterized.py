@@ -17,7 +17,7 @@ UPSTREAM_NAMES = ["1 1", "1 x", "1 y", "1 x^2", "1 x y", "1 y^2",
 
 @cap("LIB-17", "LIB-16")
 def test_terms_and_names_match_upstream():
-    lib = sindy.parameterized(sindy.Polynomial(2), sindy.Polynomial(1), 2, 1)
+    lib = sindy.libraries.parameterized(sindy.Polynomial(2), sindy.Polynomial(1), 2, 1)
     assert lib.names(["x", "y", "mu"]) == UPSTREAM_NAMES
     z = np.random.default_rng(0).standard_normal((10, 3))
     th = lib.transform(z)
@@ -30,7 +30,7 @@ def test_terms_and_names_match_upstream():
         lib.transform(z[:, :2])                        # no parameter column
     for bad in (0, -1, 1.5, True):
         with pytest.raises(ValueError):
-            sindy.parameterized(sindy.Polynomial(2), sindy.Polynomial(1), bad, 1)
+            sindy.libraries.parameterized(sindy.Polynomial(2), sindy.Polynomial(1), bad, 1)
 
 
 def hopf(mu, x0, t):
@@ -45,21 +45,21 @@ def test_sindy_cp_recovers_parameterized_hopf(tmp_path):
     mus = (-0.2, 0.2, 0.5)
     xs = [hopf(mu, [1.0, 0.5], t) for mu in mus]
     us = [np.full((t.size, 1), mu) for mu in mus]       # the parameter, passed like a control
-    lib = sindy.parameterized(sindy.Polynomial(3), sindy.Polynomial(1), 2, 1)
+    lib = sindy.libraries.parameterized(sindy.Polynomial(3), sindy.Polynomial(1), 2, 1)
     m = sindy.SINDy(lib, sindy.STLSQ(threshold=0.05),
                     sindy.FiniteDifference(order=4)).fit(xs, u=us, dt=0.005)
     names = m.term_names
     truth = {("mu x", 0): 1.0, ("1 y", 0): -1.0, ("1 x^3", 0): -1.0, ("1 x y^2", 0): -1.0,
              ("1 x", 1): 1.0, ("mu y", 1): 1.0, ("1 x^2 y", 1): -1.0, ("1 y^3", 1): -1.0}
     names = [n.replace("x0", "x").replace("x1", "y").replace("u0", "mu") for n in names]
-    est = {(names[i], j): m.coefficients[i, j] for i, j in np.argwhere(m.support)}
+    est = {(names[i], j): m.coefficients()[i, j] for i, j in np.argwhere(m.support())}
     assert set(est) == set(truth)
     for k, v in truth.items():
         assert est[k] == pytest.approx(v, abs=2e-3)
     # forecast at an unseen parameter value: the parameter is a constant control
     tt = t[:400]
-    f = m.forecast([0.8, 0.0], t=tt, u=lambda _t: np.array([0.35]))
+    f = m._rollout([0.8, 0.0], t=tt, u=lambda _t: np.array([0.35]))
     np.testing.assert_allclose(f.states, hopf(0.35, [0.8, 0.0], tt)[1:], atol=1e-3)
     m2 = sindy.load(sindy.save(m, tmp_path / "cp.json"))
-    np.testing.assert_array_equal(m2.coefficients, m.coefficients)
+    np.testing.assert_array_equal(m2.coefficients(), m.coefficients())
     assert m2.term_names == m.term_names

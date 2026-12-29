@@ -76,11 +76,11 @@ EXTRA = [
      "unsupported combination", "not defined for per-trajectory models, weights or given "
      "derivatives", "`NotImplementedError`", "docs/guide/selection.md §8"),
     ("PR-15 (discrete)", "`sindy.fit(tune=True)` for DiscreteSINDy", "unsupported combination",
-     "`sindy.fit` tunes continuous-time SINDy only", "`sindy.forecast(kind=\"discrete\", "
+     "`sindy.fit` tunes continuous-time SINDy only", "`sindy.forecasting.forecast(kind=\"discrete\", "
      "tune=True)` / `sindy.select.tune_context(kind=\"discrete\")`", "docs/guide/selection.md §8"),
     ("PR-15 (history length)", "history length `lags=` as a pool axis of `sindy.fit(tune=True)`",
      "unsupported combination", "history length belongs to delay models, not to SINDy state "
-     "models", "`sindy.forecast(kind=\"history\", tune=True)` or "
+     "models", "`sindy.forecasting.forecast(kind=\"history\", tune=True)` or "
      "`sindy.select.tune_context(kind=\"history\", lags=None)` (L in 1, 2, 4, 8)",
      "review M6-R3; docs/guide/selection.md"),
     ("PR-15 (budget)", "a wall-time budget (\"a timeout counts as consumed budget\", plan §B)",

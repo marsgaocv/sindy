@@ -33,7 +33,7 @@ def _run(y, kind, **kw):
 def _fingerprint(m, rep):
     d = rep.as_dict()
     d.pop("wall_time", None)
-    return np.asarray(m.coefficients).tobytes(), json.dumps(d, sort_keys=True, default=str)
+    return np.asarray(m.coefficients()).tobytes(), json.dumps(d, sort_keys=True, default=str)
 
 
 @cap("PR-10", "PR-15")

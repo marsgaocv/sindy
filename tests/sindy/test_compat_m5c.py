@@ -141,7 +141,7 @@ def test_parameterized_library_is_native_parameterized():
     lib = ps.ParameterizedLibrary(parameter_library=ps.PolynomialLibrary(1),
                                   feature_library=ps.PolynomialLibrary(2),
                                   num_parameters=1, num_features=2)
-    ref = sindy.parameterized(sindy.Polynomial(2), sindy.Polynomial(1), 2, 1)
+    ref = sindy.libraries.parameterized(sindy.Polynomial(2), sindy.Polynomial(1), 2, 1)
     x = RNG.standard_normal((30, 3))
     np.testing.assert_array_equal(lib.fit_transform(x), ref.transform(x))
     assert lib.get_feature_names(["a", "b", "c"]) == ref.names(["a", "b", "c"])
@@ -164,7 +164,7 @@ def test_reorder_constraints_any_dtype_two_d():
     np.testing.assert_array_equal(ps.reorder_constraints(feat, 3, "target")[0], tgt)
     c = RNG.standard_normal((4, 12))
     np.testing.assert_array_equal(ps.reorder_constraints(c, 4, "target"),
-                                  sindy.reorder_constraints(c, 4, "target"))
+                                  sindy.optimizers.reorder_constraints(c, 4, "target"))
 
 
 @cap("OPT-29", "PR-27")

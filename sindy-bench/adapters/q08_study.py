@@ -172,13 +172,13 @@ def run_case(inp):
         model = sindy.SINDy(lib, sindy.STLSQ(threshold=v["tau"], alpha=alpha, max_iter=max_iter,
                                              **ARMS[arm]), fd)
         model.fit(xtr, dt=dt)
-        mc = np.asarray(model.coefficients)
+        mc = np.asarray(model.coefficients())
         pipe.append(float(np.max(np.abs(mc - c))))
         dpred.append(np.stack([model.predict_derivative(x) for x in xq]))
         if sim.get("enabled", True):
             fc = []
             for x0 in query["x0"]:
-                f = model.forecast(x0, t=tf, include_initial=True, method=sim["method"],
+                f = model._rollout(x0, t=tf, include_initial=True, method=sim["method"],
                                    rtol=sim["rtol"], atol=sim["atol"],
                                    max_steps=int(sim["max_steps"]))
                 roll_fail += int(not f.status.ok)

@@ -199,7 +199,7 @@ def markdown(out) -> list:
           "* A defect counts as detected when an oracle exceeds its tolerance or raises.",
           "* Leakage oracles perturb validation, purge-gap and sealed-test samples at index "
           "ranges computed from docs/guide/selection.md §1 (not read from the report), and "
-          "require the pool, every training coefficient (`report.coefficients`) and, for gap / "
+          "require the pool, every training coefficient (`report.coefficients()`) and, for gap / "
           "test, the whole report and final model to be bit-identical.",
           "* `leak-purge-zero`: the package splits the raw observations before any "
           "differentiation, so a zero purge does not by itself let a filter read across the "

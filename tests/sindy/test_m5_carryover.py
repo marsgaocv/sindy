@@ -22,8 +22,8 @@ def test_n1_single_rk4_reports_bound_exceedance_like_batch():
     one = simulate(lambda _t, x: 30 * x, np.array([1.0]), t, method="rk4", max_abs=100.0)
     m = _linear_model()
     assert "left the bound" in one.status.message
-    batch = m.forecast(np.array([[1.0]]), t=t * 10, method="rk4", max_abs=100.0)
-    single = m.forecast(np.array([1.0]), t=t * 10, method="rk4", max_abs=100.0)
+    batch = m._rollout(np.array([[1.0]]), t=t * 10, method="rk4", max_abs=100.0)
+    single = m._rollout(np.array([1.0]), t=t * 10, method="rk4", max_abs=100.0)
     assert "left the bound" in batch.status[0].message
     assert single.status.message == batch.status[0].message
     assert single.status.n_valid == batch.status[0].n_valid
@@ -33,10 +33,10 @@ def test_n1_single_rk4_reports_bound_exceedance_like_batch():
 
 def test_n2_two_dimensional_x0_always_gives_a_batch():
     m = _linear_model()
-    f = m.forecast(np.array([[1.0]]), steps=5)
-    assert isinstance(f, sindy.BatchForecast) and f.states.shape == (1, 5, 1)
-    assert isinstance(m.forecast(np.array([1.0]), steps=5), sindy.Forecast)
-    np.testing.assert_array_equal(f.states[0], m.forecast(np.array([1.0]), steps=5).states)
+    f = m._rollout(np.array([[1.0]]), steps=5)
+    assert isinstance(f, sindy.simulate.BatchForecast) and f.states.shape == (1, 5, 1)
+    assert isinstance(m._rollout(np.array([1.0]), steps=5), sindy.simulate.Forecast)
+    np.testing.assert_array_equal(f.states[0], m._rollout(np.array([1.0]), steps=5).states)
 
 
 def _integrator_model():
@@ -53,10 +53,10 @@ def test_mixed_batch_non_zoh_member_sees_grid_time():
     m = _integrator_model()
     tf = np.linspace(0, 2, 41)
     lin = np.sin(4 * tf)[:, None]
-    zoh = sindy.interpolate_control(tf, np.sign(np.sin(5 * tf)) + 0.3, "zoh")
-    lin_f = sindy.interpolate_control(tf, lin, "linear")
-    b = m.forecast(np.array([[1.0], [1.0]]), t=tf, u=[zoh, lin_f], method="rk4")
-    alone = m.forecast(np.array([1.0]), t=tf, u=lin_f, method="rk4")
+    zoh = sindy.controls.interpolate(tf, np.sign(np.sin(5 * tf)) + 0.3, "zoh")
+    lin_f = sindy.controls.interpolate(tf, lin, "linear")
+    b = m._rollout(np.array([[1.0], [1.0]]), t=tf, u=[zoh, lin_f], method="rk4")
+    alone = m._rollout(np.array([1.0]), t=tf, u=lin_f, method="rk4")
     np.testing.assert_array_equal(b.states[1], alone.states)
 
 
@@ -73,7 +73,7 @@ def test_offgrid_zoh_jumps_nonlinear_independent_reference(method):
     m = sindy.SINDy(sindy.Polynomial(2, include_bias=False),
                     sindy.STLSQ(threshold=1e-8, alpha=0)).fit(x[:, None], t=t,
                                                              x_dot=xd[:, None], u=u[:, None])
-    coef = np.asarray(m.coefficients)
+    coef = np.asarray(m.coefficients())
     tk = np.sort(np.r_[0.0, np.random.default_rng(3).uniform(0, 2, 15), 2.0])
     uk = np.random.default_rng(4).uniform(-1, 1, tk.size)
     tf = np.linspace(0, 2, 11)
@@ -91,11 +91,11 @@ def test_offgrid_zoh_jumps_nonlinear_independent_reference(method):
         x0 = sol.y[:, -1]
     xs.append(x0)
     ref = np.array(xs)[np.searchsorted(grid, tf)]
-    f = m.forecast(np.array([1.0]), t=tf, u=sindy.interpolate_control(tk, uk, "zoh"),
+    f = m._rollout(np.array([1.0]), t=tf, u=sindy.controls.interpolate(tk, uk, "zoh"),
                    method=method, include_initial=True, rtol=1e-12, atol=1e-12)
     assert f.status.ok
     np.testing.assert_allclose(f.states, ref, atol=1e-9)
     with pytest.warns(RuntimeWarning, match="zero-order-hold"):
-        r = m.forecast(np.array([1.0]), t=tf, u=sindy.interpolate_control(tk, uk, "zoh"),
+        r = m._rollout(np.array([1.0]), t=tf, u=sindy.controls.interpolate(tk, uk, "zoh"),
                        method="rk4", include_initial=True)
     assert np.max(np.abs(r.states - ref)) > 1e-6        # documented rk4 limitation is real

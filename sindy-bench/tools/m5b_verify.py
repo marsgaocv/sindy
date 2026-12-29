@@ -112,7 +112,7 @@ def swap():
                                "r2": good.score(u2, dt=t2[1] - t2[0])},
             "square_swapped": {"equation": bad.equations(4)[0],
                                "r2": bad.score(us, dt=g2.spacing[0]),
-                               "n_terms": int(bad.support.sum())}}
+                               "n_terms": int(bad.support().sum())}}
 
 
 def weak_accuracy():

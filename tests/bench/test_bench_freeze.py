@@ -87,7 +87,9 @@ def test_freeze_manifest_v2_matches_the_tree():
     # group records the frozen construction checkpoint and is checked against the tag below;
     # every benchmark, protocol, analysis and RSI-I file must still match the tree.
     groups = json.loads(m.MANIFEST.read_text())["files"]
-    assert [p for p in m.check() if groups.get(p, {}).get("group") != "package"] == []
+    # new package modules (API v2, D-0039) are package changes too: the `package` glob covers them
+    assert [p for p in m.check() if groups.get(p, {}).get("group") != "package"
+            and not p.startswith("src/sindy/")] == []
 
 
 def test_freeze_manifest_v2_package_group_matches_the_m7_tag():

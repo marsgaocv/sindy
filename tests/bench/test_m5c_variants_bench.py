@@ -26,7 +26,7 @@ def test_constraint_matrix_is_term_addressed_and_orders_agree():
     c2, _ = variants.constraint_matrix(spec, [TERMS[i] for i in perm], 2)
     assert c2 @ xi[perm].ravel() == pytest.approx(c @ xi.ravel())
     np.testing.assert_array_equal(variants.to_target_order(c, 6),
-                                  sindy.reorder_constraints(c, 6, "target"))
+                                  sindy.optimizers.reorder_constraints(c, 6, "target"))
     with pytest.raises(ValueError):
         variants.constraint_matrix(spec, TERMS + [[0, 0]], 2)
 
