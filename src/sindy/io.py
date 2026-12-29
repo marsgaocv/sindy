@@ -71,6 +71,10 @@ def to_dict(model) -> dict:
         "support": f["support"].astype(int).tolist(),
         "dt": f["dt"], "time_unit": f["time_unit"],
         "status": st.as_dict(),
+        # what forecast(steps=...) continues (API v2); optional, so format version 2 is unchanged
+        "ends": None if f.get("ends") is None else {
+            "x": [e.tolist() for e in f["ends"]["x"]], "t": list(f["ends"]["t"]),
+            "multi": bool(f["ends"]["multi"])},
     })
 
 
@@ -150,6 +154,11 @@ def from_dict(doc: dict, library=None, differentiation=None):
               "dt": doc["dt"], "time_unit": doc["time_unit"], "status": status,
               "n_state": len(names), "n_control": len(cnames),
               "mode": doc.get("mode", "shared")}
+    e = doc.get("ends")
+    if e is not None:
+        m._fit["ends"] = {"x": [np.array(v, dtype=np.float64).reshape(-1, len(names))
+                                for v in e["x"]],
+                          "t": [float(v) for v in e["t"]], "multi": bool(e["multi"])}
     return m
 
 

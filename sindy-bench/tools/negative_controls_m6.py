@@ -48,8 +48,9 @@ DEFECTS = {
         "tf = t_last + scale * np.arange(0, horizon, dtype=np.float64)", 0, "forecasting",
         "context forecast times start at t_last instead of t_last + dt"),
     "context-wrong-initial-state": (
-        "forecasting.py", "out = model.forecast(c[-1], steps=horizon, u=cu)",
-        "out = model.forecast(c[-2], steps=horizon, u=cu)", 0, "forecasting",
+        # re-anchored at M8b (D-0039): the v1 engine is now `_rollout`; same defect
+        "forecasting.py", "uf])\n        out = model._rollout(c[-1], steps=horizon, u=cu)",
+        "uf])\n        out = model._rollout(c[-2], steps=horizon, u=cu)", 0, "forecasting",
         "state context forecast integrates from the second-to-last context sample"),
     "linear-ar-window-reversed": (
         "baselines.py", "            z.append(zi)\n            tg.append(ti)",
@@ -199,7 +200,7 @@ def markdown(out) -> list:
           "* A defect counts as detected when an oracle exceeds its tolerance or raises.",
           "* Leakage oracles perturb validation, purge-gap and sealed-test samples at index "
           "ranges computed from docs/guide/selection.md §1 (not read from the report), and "
-          "require the pool, every training coefficient (`report.coefficients()`) and, for gap / "
+          "require the pool, every training coefficient (`report.coefficients`) and, for gap / "
           "test, the whole report and final model to be bit-identical.",
           "* `leak-purge-zero`: the package splits the raw observations before any "
           "differentiation, so a zero purge does not by itself let a filter read across the "

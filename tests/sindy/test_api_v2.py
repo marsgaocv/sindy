@@ -144,13 +144,45 @@ def test_forecast_controls_have_steps_plus_one_rows():
     assert f.x.shape == (10, 2) and f.ok
 
 
+def test_saved_models_keep_their_trajectory_ends(tmp_path):
+    for m in (sindy.fit(X, T + 3.0), sindy.fit(_map(), 0.5, discrete=True)):
+        m2 = sindy.load(sindy.save(m, tmp_path / "m.json"))
+        f, f2 = m.forecast(steps=3), m2.forecast(steps=3)
+        np.testing.assert_array_equal(f2.x, f.x)
+        np.testing.assert_array_equal(f2.t, f.t)
+
+
 def test_forecast_without_stored_ends_points_to_observations(tmp_path):
     m = sindy.fit(X, DT)
     p = sindy.save(m, tmp_path / "m.json")
+    doc = p.read_text().replace('"ends": {', '"ends_removed": {')    # a file written by API v1
+    p.write_text(doc)
     m2 = sindy.load(p)
     with pytest.raises(ValueError, match="pass the observations"):
         m2.forecast(steps=3)
     np.testing.assert_allclose(m2.forecast(X, steps=3).x, m.forecast(steps=3).x)
+
+
+def test_forecast_starts_from_the_raw_row_not_the_smoothed_state():
+    xn = X + 0.02 * np.random.default_rng(1).standard_normal(X.shape)
+    m = sindy.fit(xn, DT, differentiation=sindy.SmoothedFiniteDifference())
+    tt = T[-1] + DT * np.arange(4)
+    np.testing.assert_array_equal(m.forecast(steps=3).x, m.simulate(xn[-1], tt).x[1:])
+    assert not np.allclose(m.differentiation.smooth(xn)[-1], xn[-1], atol=1e-6)
+
+
+def test_stored_end_times_keep_the_time_origin():
+    m = sindy.fit(X, T + 7.0)
+    np.testing.assert_allclose(m.forecast(steps=2).t, T[-1] + 7.0 + DT * np.array([1, 2]))
+    md = sindy.fit(_map(), 12.0 + 0.5 * np.arange(200), discrete=True)
+    np.testing.assert_allclose(md.forecast(steps=2).t, 12.0 + 0.5 * np.array([200, 201]))
+    mh = sindy.fit(_map()[:, :1], 12.0 + 0.5 * np.arange(200), lags=2)
+    np.testing.assert_allclose(mh.forecast(steps=2).t, 12.0 + 0.5 * np.array([200, 201]))
+
+
+def test_forecast_of_initial_states_hints_at_simulate():
+    with pytest.raises(ValueError, match="simulate"):
+        sindy.fit(X, DT).forecast(X[0], steps=2)
 
 
 # ----------------------------------------------------------------------------- per-trajectory
@@ -175,7 +207,9 @@ def test_broadcasting_and_all_pairs(per_traj):
     assert s.x.shape == (3, 5, 2)
     a = m.simulate(np.stack([xs[0][0], xs[1][0]]), steps=4, all_pairs=True)
     assert a.x.shape == (3, 2, 5, 2) and len(a.status) == 3 and len(a.status[0]) == 2
-    np.testing.assert_allclose(a.x[2, 1], m[2].simulate(xs[1][0], steps=4).x)
+    for i in range(3):                                       # [member, input], every element
+        for j in range(2):
+            np.testing.assert_array_equal(a.x[i, j], m[i].simulate(xs[j][0], steps=4).x)
     with pytest.raises(ValueError, match="all_pairs=True"):
         m.simulate(np.stack([xs[0][0], xs[1][0]]), steps=4)
     f = m.forecast(steps=2)
@@ -310,3 +344,41 @@ def test_pde_simulate_refuses_before_shape_checks():
     for bad in (u[0], np.zeros(3)):
         with pytest.raises(NotImplementedError, match="not supported for PDE models"):
             m.simulate(bad, steps=3)
+
+
+def test_discrete_controls_pair_u_k_with_the_step_from_x_k():
+    rng = np.random.default_rng(2)
+    u = rng.standard_normal((200, 1))
+    x = np.zeros((200, 1))
+    for k in range(199):
+        x[k + 1] = 0.9 * x[k] + u[k]
+    m = sindy.fit(x, discrete=True, u=u, library=sindy.Polynomial(1),
+                  optimizer=sindy.STLSQ(threshold=1e-3))
+    uf = rng.standard_normal((4, 1))
+    f = m.forecast(steps=3, u=uf)                            # u[0] at the last observation
+    np.testing.assert_allclose(f.x[0], 0.9 * x[-1] + uf[0], atol=1e-10)
+    np.testing.assert_allclose(f.x[2], 0.9 * f.x[1] + uf[2], atol=1e-10)
+    s = m.simulate(x[0], steps=3, u=u[:3])
+    np.testing.assert_allclose(s.x, x[:4], atol=1e-10)
+    m2 = sindy.fit([x, 2 * x], discrete=True, u=[u, 2 * u], library=sindy.Polynomial(1),
+                   optimizer=sindy.STLSQ(threshold=1e-3))
+    ug = [uf, -uf]                                           # one input array per trajectory
+    f2 = m2.forecast(steps=3, u=ug)
+    for b, xb in enumerate((x, 2 * x)):
+        np.testing.assert_allclose(f2.x[b][0], 0.9 * xb[-1] + ug[b][0], atol=1e-10)
+
+
+def test_discrete_simulate_uses_the_spacing_of_t():
+    md = sindy.fit(_map(), discrete=True)
+    np.testing.assert_allclose(md.simulate(_map()[0], t=[0.0, 0.5, 1.0]).t, [0.0, 0.5, 1.0])
+    with pytest.raises(ValueError, match="uniformly spaced"):
+        md.simulate(_map()[0], t=[0.0, 0.5, 2.0])
+
+
+def test_autotune_keeps_explicit_optimizer_and_differentiation_and_tunes_the_degree():
+    m = sindy.fit(X, DT, autotune=True, optimizer=sindy.STLSQ(threshold=0.05),
+                  differentiation=sindy.FiniteDifference())
+    pool = m.selection.pool
+    assert {c["optimizer"]["threshold"] for c in pool} == {0.05}
+    assert len({repr(c["differentiation"]) for c in pool}) == 1
+    assert len({c["library"]["degree"] for c in pool}) > 1

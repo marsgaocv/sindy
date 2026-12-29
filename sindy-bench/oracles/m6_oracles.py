@@ -115,12 +115,12 @@ def history_cayley_hamilton():
     y = oscillator(400)
     lib, opt = lin(1e-6)
     m = sindy.forecasting.HistoryModel(2, lib, opt).fit(y[:300, None], dt=DT_OSC)
-    if m.term_names != ["1", "y0[k]", "y0[k-1]"]:
+    if m.term_names != ["1", "x0[k]", "x0[k-1]"]:
         return np.inf
     c1, c2 = ch_coefficients()
     err = float(np.max(np.abs(m.coefficients()[:, 0] - [0.0, c1, c2])))
     k0 = 299
-    f = m.forecast(y[k0 - 1:k0 + 1, None], steps=80)
+    f = m._rollout(y[k0 - 1:k0 + 1, None], steps=80)
     return max(err, rel(f.states[:, 0], y[k0 + 1:k0 + 81]))
 
 
@@ -131,7 +131,7 @@ def history_windows_per_trajectory():
     y1, y2 = noisy_ar(60, 1), 3.0 + noisy_ar(80, 2)
     lib, opt = lin(0.0)
     m = sindy.forecasting.HistoryModel(3, lib, opt).fit([y1, y2], dt=0.1)
-    if m.term_names != ["1", "y0[k]", "y0[k-1]", "y0[k-2]"]:
+    if m.term_names != ["1", "x0[k]", "x0[k-1]", "x0[k-2]"]:
         return np.inf
     z1, t1 = own_windows(y1, 3)
     z2, t2 = own_windows(y2, 3)
@@ -148,11 +148,11 @@ def history_future_only():
     m = sindy.forecasting.HistoryModel(2, lib, opt).fit(y[:300, None], dt=DT_OSC)
     err = 0.0
     for k0 in (150, 299):
-        f = m.forecast(y[k0 - 1:k0 + 1, None], steps=5)
+        f = m._rollout(y[k0 - 1:k0 + 1, None], steps=5)
         err = max(err, abs(f.states[0, 0] - y[k0 + 1]) / abs(y[k0 + 1]),
                   float(np.max(np.abs(f.t - DT_OSC * np.arange(1, 6)))))
     wins = np.stack([y[k0 - 1:k0 + 1, None] for k0 in (150, 299)])
-    b = m.forecast(wins, steps=3)
+    b = m._rollout(wins, steps=3)
     want = np.stack([y[k0 + 1:k0 + 4] for k0 in (150, 299)])
     return max(err, rel(b.states[:, :, 0], want))
 
@@ -181,7 +181,7 @@ def direct_matrix_powers():
     lib, opt = lin(0.0)
     m = sindy.forecasting.DirectForecaster(horizons=range(1, 7), lags=1, library=lib,
                                optimizer=opt).fit(xs, dt=0.5)
-    if m.term_names != ["1", "y0[k]", "y1[k]"]:
+    if m.term_names != ["1", "x0[k]", "x1[k]"]:
         return np.inf
     err = 0.0
     x0 = np.array([0.7, -1.1])
@@ -189,7 +189,7 @@ def direct_matrix_powers():
     for h in range(1, 7):
         ph = np.linalg.matrix_power(PHI, h)
         want = np.vstack([np.zeros((1, 2)), ph.T])
-        err = max(err, float(np.max(np.abs(m.coefficients()[h] - want))))
+        err = max(err, float(np.max(np.abs(m.coefficients[h] - want))))
         err = max(err, rel(f.states[h - 1], ph @ x0))
     return max(err, float(np.max(np.abs(f.t - 0.5 * np.arange(1, 7)))))
 
@@ -380,10 +380,10 @@ def coef_diff(ra, rb):
     if json.dumps(ra.as_dict()["pool"], sort_keys=True) != \
             json.dumps(rb.as_dict()["pool"], sort_keys=True):
         return np.inf
-    if len(ra.coefficients()) != len(rb.coefficients()):
+    if len(ra.coefficients) != len(rb.coefficients):
         return np.inf
     err = 0.0
-    for ca, cb in zip(ra.coefficients(), rb.coefficients()):
+    for ca, cb in zip(ra.coefficients, rb.coefficients):
         if len(ca) != len(cb):
             return np.inf
         for fa, fb in zip(ca, cb):
@@ -636,7 +636,7 @@ def sel_rollout_score():
     names = sindy.Polynomial(3).names(["x0", "x1"])
     err, failed = 0.0, 0
     for i, row in enumerate(rep.table):
-        want = own_rollout_score(names, np.asarray(rep.coefficients()[i][0]), train, valid, DT, hz)
+        want = own_rollout_score(names, np.asarray(rep.coefficients[i][0]), train, valid, DT, hz)
         failed += want >= 10.0 - 1e-12
         err = max(err, abs(row["rollout"] - want) / max(abs(want), 1e-12))
     return err if failed >= 1 else np.inf

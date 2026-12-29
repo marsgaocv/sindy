@@ -135,7 +135,7 @@ def _build(kind, c, horizons=None):
     lib, opt = _lib.Polynomial(c["degree"]), _opt.STLSQ(threshold=c["threshold"])
     if kind == "R3":
         return sindy.forecasting.HistoryModel(c["lags"], lib, opt)
-    return _quiet(sindy.DirectForecaster, horizons=horizons, lags=c["lags"], library=lib,
+    return _quiet(sindy.forecasting.DirectForecaster, horizons=horizons, lags=c["lags"], library=lib,
                   optimizer=opt)
 
 
@@ -149,7 +149,7 @@ def _paths(kind, m, wins, V):
     """Predictions at the steps V (1-based) from windows (M, L, D)."""
     if kind in ("D3",):
         return np.asarray(_quiet(m.forecast, wins).states)          # fitted at exactly V
-    st = np.asarray(_quiet(m.forecast, wins, steps=max(V)).states)
+    st = np.asarray(_quiet(m._rollout, wins, steps=max(V)).states)
     return st[:, np.asarray(V) - 1]
 
 
@@ -275,7 +275,7 @@ def run_case(inp):
                         raise AssertionError(f"b1 replay broken: same_pool={same_pool}, "
                                              f"same_coefficients={same_coef}")
                 replay[tag] = (r.pool, cf)
-                f_ = _quiet(mod.forecast, x0s, steps=H, **integ)
+                f_ = _quiet(mod._rollout, x0s, steps=H, **integ)
                 return {"pred": f_.states, "ok": [s.ok for s in f_.status],
                         "coef": mod.coefficients(), "terms": [_canon(tm) for tm in mod.terms],
                         "chosen": r.chosen, "n_terms_chosen": r.table[r.chosen].get("n_terms"),
@@ -300,7 +300,7 @@ def run_case(inp):
                 ht_pools[tag] = json.dumps(sel._jsonable(rep.pool), sort_keys=True)
                 mod = sindy.forecasting.HistoryModel(lags=L, library=tmod.library,
                                          optimizer=tmod.optimizer).fit([xtr, xva], dt=dt)
-                f_ = _quiet(mod.forecast, win(L), steps=H)
+                f_ = _quiet(mod._rollout, win(L), steps=H)
                 res = {"pred": f_.states, "ok": [s.ok for s in f_.status],
                        "coef": mod.coefficients(), "term_names": mod.term_names, "lags": L,
                        "lags_chosen": rep.settings.get("lags_chosen"),

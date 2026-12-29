@@ -610,13 +610,13 @@ def stlsq_sparse_ind():
     th, y = _sparse_problem()
     sup = np.array([True, True, False, True, False])
     r = sindy.STLSQ(threshold=0.5, alpha=0.0, sparse_ind=(2, 3, 4)).fit(th, y)
-    if not np.array_equal(r.support()[:, 0], sup):
+    if not np.array_equal(r.support[:, 0], sup):
         return np.inf
     want = np.zeros((5, 1))
     want[sup] = np.linalg.lstsq(th[:, sup], y, rcond=None)[0]
     err = rel(r.coef, want)
     r = sindy.STLSQ(threshold=0.5, alpha=0.1, unbias=False, sparse_ind=(2, 3, 4)).fit(th, y)
-    if not np.array_equal(r.support()[:, 0], sup):
+    if not np.array_equal(r.support[:, 0], sup):
         return np.inf
     ts = th[:, sup]
     want = np.zeros((5, 1))

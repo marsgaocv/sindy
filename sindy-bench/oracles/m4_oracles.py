@@ -132,7 +132,7 @@ def control_forecast():
     u = np.sin(3 * t)[:, None]
     m.fit(x, t=t, x_dot=x @ A1.T + u @ B.T, u=u)
     tt = np.linspace(0, 2, 41)
-    f = m.forecast(np.array([1.0, 0.0]), t=tt, u=lambda s: np.array([np.sin(3 * s)]),
+    f = m._rollout(np.array([1.0, 0.0]), t=tt, u=lambda s: np.array([np.sin(3 * s)]),
                    method="LSODA", rtol=1e-12, atol=1e-12, include_initial=True)
     ref = solve_ivp(lambda s, z: A1 @ z + B[:, 0] * np.sin(3 * s), (0, 2), [1.0, 0.0],
                     t_eval=tt, rtol=1e-12, atol=1e-12, method="DOP853").y.T
@@ -158,7 +158,7 @@ def batch_forecast_members():
                         mode="independent")
     tt = np.linspace(0, 1, 2001)
     x0 = np.array([[1.0, 0.0], [0.0, 1.0]])
-    f = m.forecast(x0, t=tt, method="rk4", include_initial=True)
+    f = m._rollout(x0, t=tt, method="rk4", include_initial=True)
     err = 0.0
     for i, A in enumerate((A1, A2)):
         err = max(err, np.max(np.abs(f.states[i] - linear_traj(A, x0[i], tt))))
@@ -190,7 +190,7 @@ def zoh_forecast_rk4():
     tf = np.linspace(0, 2, 41)
     uf = np.sign(np.sin(5 * tf))[:, None] + 0.3
     exact = np.r_[0.0, np.cumsum(uf[:-1, 0] * np.diff(tf))] + 1.0
-    f = m.forecast(np.array([[1.0], [1.0]]), t=tf, u=uf, control="zoh", method="rk4",
+    f = m._rollout(np.array([[1.0], [1.0]]), t=tf, u=uf, control="zoh", method="rk4",
                    include_initial=True)
     return np.max(np.abs(f.states[:, :, 0] - exact))
 
@@ -223,8 +223,8 @@ def batch_isolation_nonpolynomial():
     import warnings
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        f = m.forecast(np.array([[1e9, 1.0], [1.0, 1.0]]), t=tt, method="rk4")
-        g = m.forecast(np.array([1.0, 1.0]), t=tt, method="rk4")
+        f = m._rollout(np.array([[1e9, 1.0], [1.0, 1.0]]), t=tt, method="rk4")
+        g = m._rollout(np.array([1.0, 1.0]), t=tt, method="rk4")
     if f.status[0].ok or not f.status[1].ok:
         return float("inf")
     return float(np.max(np.abs(f.states[1] - g.states)) / np.max(np.abs(g.states)))

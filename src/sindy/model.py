@@ -275,14 +275,6 @@ def _map_controls(u, steps):
     return u
 
 
-def _ends(xs, times, lags):
-    """What forecast(steps=...) continues: the raw last `lags` rows and the last time of every
-    fitted trajectory."""
-    t_last = [float(h[-1]) if np.ndim(h) == 1 else (xi.shape[0] - 1) * (1.0 if h is None else h)
-              for xi, h in zip(xs, times)]
-    return {"x": [xi[-lags:].copy() for xi in xs], "t": t_last}
-
-
 class _Model:
     """Shared fitting, prediction and display; subclasses define the targets and forecasts."""
     kind = ""
@@ -665,7 +657,9 @@ class _Model:
     @property
     def settings(self) -> dict:
         """The resolved fit arguments: sindy.fit(x, t, **model.settings) refits this model's
-        configuration (with the chosen values, without tuning) on new data."""
+        configuration (with the chosen values, without tuning) on new data. For a tuned model
+        this is not the same fit as the returned one: tuning refits on train + validation only
+        (sindy.select.Options(refit=...))."""
         out = {"library": self.library, "optimizer": self.optimizer}
         if self.kind == "continuous":
             out["differentiation"] = self.differentiation
@@ -752,8 +746,8 @@ class _Model:
             e = self._fit.get("ends")
             if e is None:
                 raise ValueError("this model holds no fitted trajectory ends (it was loaded from "
-                                 "a file written before API v2): pass the observations to "
-                                 "continue, forecast(x, steps=...)")
+                                 "a file written before API v2, which did not store them): pass "
+                                 "the observations to continue, forecast(x, steps=...)")
             if t is not None:
                 raise ValueError("t= gives the sample times of x; forecast(steps=...) continues "
                                  "the fitted trajectories from their stored last times")
@@ -762,7 +756,9 @@ class _Model:
         for xi in xs:
             if xi.shape[1] != n or xi.shape[0] < lags:
                 raise ValueError(f"observations must have {n} state variable(s) and at least "
-                                 f"{lags} row(s), got {xi.shape}")
+                                 f"{lags} row(s), got {xi.shape}; forecast(x, steps) continues "
+                                 "observed trajectories (T, D) - to start from initial states "
+                                 "use simulate(x0, steps=...)")
         if t is None:
             last, steps = [None] * len(xs), []
         elif np.ndim(t) == 0:
@@ -783,7 +779,7 @@ class _Model:
         irregular samples, the uniform step of the t given with x. A discrete model is valid
         only at its fitted step."""
         h = _uniform_step(self._get("dt"))
-        same = len(set(given)) == 1
+        same = bool(given) and all(np.isclose(g, given[0], rtol=1e-9, atol=0) for g in given)
         if self.kind == "continuous":
             if h is not None:
                 return h
@@ -797,7 +793,9 @@ class _Model:
                 raise ValueError(f"a discrete model is valid only at its fitted step dt={h}, "
                                  f"got t with step {given[0]}")
             return h
-        return given[0] if given and same else 1.0
+        if given and not same:
+            raise ValueError("t must be uniformly spaced: a discrete model steps once per interval")
+        return given[0] if given else 1.0
 
     def _store_ends(self, xs, dt, t, multi):
         """Keep what forecast(steps=...) continues: the raw last rows and last times."""
@@ -1281,14 +1279,14 @@ class DiscreteSINDy(_Model):
         x0s, single = self._initial(x0)
         if (steps is None) == (t is None):
             raise ValueError("pass exactly one of t or steps")
-        h = self._forecast_step([])
         if t is not None:
             tt = np.asarray(t, dtype=np.float64)
             if tt.ndim != 1 or tt.size < 2:
                 raise ValueError("t must be a 1-D array of at least two times")
-            self._forecast_step([float(v) for v in np.diff(tt)])
+            h = self._forecast_step([float(v) for v in np.diff(tt)])
             steps, t0 = tt.size - 1, float(tt[0])
         else:
+            h = self._forecast_step([])
             steps, t0 = _positive_steps(steps), 0.0
 
         def run(x0m, um, traj, idx):
