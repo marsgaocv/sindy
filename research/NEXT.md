@@ -1,5 +1,16 @@
 # Next
 
+State: M0–M7 verified. M7 pushed: github main = tag checkpoint/m7-frozen = a089e5cd
+(research/push/M7_PUSH_AUDIT.md, fresh clone verified). **M8a complete (D-0034), not pushed**:
+branch `rsi/continuous` = M7 + M8a tooling + accepted A5; rejected attempts on `m8a/A1..A4`,
+A4 also on `rsi/pareto`. Report: results/reports/m8a_report.md. STOPPED after 5 attempts (user
+instruction); awaiting the user's analysis. Do not push M8a, start controlled RSI-I experiments,
+or touch sealed data (no `purpose: test`, never read /home/mars/sindy_private).
+Push needs the per-command `GIT_SSH_COMMAND="ssh -F /dev/null -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes"`.
+On resume: `./h ci`; read D-0034 and results/reports/m8a_report.md.
+
+## Earlier state (M7)
+
 State: M0–M6 verified. M6 pushed: github main = tag checkpoint/m6-verified = 2642ffe1
 (research/push/M6_PUSH_AUDIT.md, fresh clone verified). **M6.5 + M7 active** on branch `work/m7`
 (D-0029; plan docs/plans/M6.5.md). Stop before M8, before pushing M7, and before touching sealed

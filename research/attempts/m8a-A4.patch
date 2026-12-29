@@ -1,0 +1,1997 @@
+diff --git a/sindy-bench/replay/run_replay.py b/sindy-bench/replay/run_replay.py
+index ca6594359..66e5ff76f 100644
+--- a/sindy-bench/replay/run_replay.py
++++ b/sindy-bench/replay/run_replay.py
+@@ -70,8 +70,8 @@ BREAKS = {
+     "fd-scale": ("differentiation.py", "return finite_difference(x, dt, self.order, self.d, self.boundary)",
+                  "return 1.01 * finite_difference(x, dt, self.order, self.d, self.boundary)"),
+     # (M5c rewrote the line for sparse_ind; same single-problem threshold test)
+-    "stlsq-threshold-x2": ("optimizers.py", "big = np.abs(raws[k] / units[k]) >= cfg.threshold",
+-                           "big = np.abs(raws[k] / units[k]) >= 2 * cfg.threshold"),
++    "stlsq-threshold-x2": ("optimizers.py", "(np.abs(pr.raw / pr.unit) >= cfg.threshold)",
++                           "(np.abs(pr.raw / pr.unit) >= 2 * cfg.threshold)"),
+     # M5: spatial derivatives x1.01 in sindy.pde.derivative_along. pde-dx-scale: finite
+     # differences on non-periodic axes (PDE libraries; compat FiniteDifference along an array
+     # axis is not affected, it uses the time-axis kernel that fd-scale breaks);
+diff --git a/sindy-bench/tools/negative_controls_m4.py b/sindy-bench/tools/negative_controls_m4.py
+index f7dda6771..175140d0c 100644
+--- a/sindy-bench/tools/negative_controls_m4.py
++++ b/sindy-bench/tools/negative_controls_m4.py
+@@ -55,13 +55,14 @@ DEFECTS = {
+     "zoh-next-sample": ("simulate.py", "return float(np.nextafter(t1, -np.inf)) if left else t1",
+                         "return t1", 0),
+     "group-rule-max": ("optimizers.py",
+-                       "mag = np.sqrt(np.mean([(raws[k] / units[k]) ** 2 for k in active], axis=0))",
+-                       "mag = np.max(np.abs([raws[k] / units[k] for k in active]), axis=0)", 0),
++                       "mag = np.sqrt(np.mean([(pr.raw / pr.unit) ** 2 for pr in active], axis=0))",
++                       "mag = np.max(np.abs([pr.raw / pr.unit for pr in active]), axis=0)", 0),
+     "group-rule-mean": ("optimizers.py",
+-                        "mag = np.sqrt(np.mean([(raws[k] / units[k]) ** 2 for k in active], axis=0))",
+-                        "mag = np.mean(np.abs([raws[k] / units[k] for k in active]), axis=0)", 0),
+-    "batch-nan-unmasked": ("model.py", "            if ok.all():\n                th = feats(z)",
+-                           "            if True:\n                th = feats(z)", 0),
++                        "mag = np.sqrt(np.mean([(pr.raw / pr.unit) ** 2 for pr in active], axis=0))",
++                        "mag = np.mean(np.abs([pr.raw / pr.unit for pr in active]), axis=0)", 0),
++    "batch-nan-unmasked": ("model.py",
++                           "th = feats(z) if ok.all() else _finite_rows(feats, z, ok, cols.size)",
++                           "th = feats(z) if True else _finite_rows(feats, z, ok, cols.size)", 0),
+ }
+ 
+ 
+diff --git a/sindy-bench/tools/negative_controls_m5.py b/sindy-bench/tools/negative_controls_m5.py
+index 8228ab93d..64b03aa8d 100644
+--- a/sindy-bench/tools/negative_controls_m5.py
++++ b/sindy-bench/tools/negative_controls_m5.py
+@@ -124,8 +124,8 @@ DEFECTS = {
+                              "aug = np.sqrt(cfg.alpha) * np.eye(p)[list(cfg.sparse_ind)]",
+                              "aug = np.sqrt(cfg.alpha) * np.eye(p)", 0,
+                              "ridge also penalizes the always-kept columns"),
+-    "ensemble-pooled-rows": ("model.py", 'if hasattr(self.optimizer, "fit_blocks"):',
+-                             'if False and hasattr(self.optimizer, "fit_blocks"):', 0,
++    "ensemble-pooled-rows": ("model.py", 'if hasattr(opt, "fit_blocks"):',
++                             'if False and hasattr(opt, "fit_blocks"):', 0,
+                              "shared-mode ensemble bags drawn from the pooled rows"),
+     "ensemble-equal-allocation": ("ensemble.py",
+                                   "exact = np.array(sizes, dtype=np.float64) * total / n",
+diff --git a/sindy-bench/tools/negative_controls_m6.py b/sindy-bench/tools/negative_controls_m6.py
+index 4e0226b46..0647079b9 100644
+--- a/sindy-bench/tools/negative_controls_m6.py
++++ b/sindy-bench/tools/negative_controls_m6.py
+@@ -58,9 +58,9 @@ DEFECTS = {
+     # ---------------------------------------------------------------- selection: leakage
+     "leak-pool-thresholds-train-valid": (
+         "select.py",
+-        "data, sp.folds[0].train, library=library, optimizer=optimizer,",
+-        "data, list(sp.folds[0].train) + [s for un in sp.folds[0].valid for s in un], "
+-        "library=library, optimizer=optimizer,", 0, "leakage",
++        "candidate_pool(data, sp.folds[0].train, **pool_kw,",
++        "candidate_pool(data, list(sp.folds[0].train) + [s for un in sp.folds[0].valid for s in un], "
++        "**pool_kw,", 0, "leakage",
+         "candidate-pool threshold grid computed from train + validation rows"),
+     "leak-segment-overrun": (
+         "select.py", "x = self.xs[s.traj][s.start:s.stop]",
+@@ -69,8 +69,8 @@ DEFECTS = {
+         "differentiation / smoothing"),
+     "leak-purge-zero": (
+         "select.py",
+-        "purge = max([reach(d, h_min) for d in probe] + [reach(reference, h_min)]) + 1 \\",
+-        "purge = 0 * max([reach(d, h_min) for d in probe] + [reach(reference, h_min)]) \\", 0,
++        "return max([reach(d, h_min) for d in probe] + [reach(reference, h_min)]) + 1",
++        "return 0 * max([reach(d, h_min) for d in probe] + [reach(reference, h_min)])", 0,
+         "leakage",
+         "purge set to 0 although the pool holds filters with reach up to 16: training rows abut "
+         "validation rows (near-duplicates), the block formerly purged is used for training"),
+@@ -80,8 +80,8 @@ DEFECTS = {
+         "validation block placed without subtracting the sealed tail: it overlaps the test "
+         "samples"),
+     "refit-reads-gap": (
+-        "select.py", "segs = list(last.train) + [s for un in last.valid for s in un]",
+-        "segs = _merge(list(last.train) + [s for un in last.valid for s in un], sp)", 0,
++        "select.py", 'return _fold_segments(last), f"train + validation',
++        'return _merge(_fold_segments(last), sp), f"train + validation', 0,
+         "leakage", "refit=True refits on one contiguous segment, reading the purge gap"),
+     # ---------------------------------------------------------------- selection: rules / criteria
+     "tolerance-most-terms": (
+@@ -97,16 +97,18 @@ DEFECTS = {
+         "se = float(np.std(units[best], ddof=1))", 0, "selection",
+         "1-SE rule uses the standard deviation instead of the standard error"),
+     "rollout-failure-charged-zero": (
+-        "select.py", "e = np.where(bad[:, hz], MAX_ERROR, np.minimum(e, MAX_ERROR))",
+-        "e = np.where(bad[:, hz], 0.0, np.minimum(e, MAX_ERROR))", 0, "selection",
++        "select.py",
++        "_, errs = _horizon_errors(paths[:, 1:], x[idx[:, 1:]], s_x, bad[:, 1:], horizons)",
++        "_, errs = _horizon_errors(paths[:, 1:], x[idx[:, 1:]], s_x, bad[:, 1:], horizons); "
++        "errs = [np.where(bad[:, hz], 0.0, e) for hz, e in zip(horizons, errs)]", 0, "selection",
+         "failed (diverged) rollouts charged 0 instead of the cap 10"),
+     "rollout-scale-validation": (
+         "select.py", "fold_scales = [_scales(data, f.train, ref) for f in sp.folds]",
+         "fold_scales = [_scales(data, [s for u in f.valid for s in u], ref) for f in sp.folds]",
+         0, "selection", "criterion normalization by the validation instead of the training scale"),
+     "refit-training-only": (
+-        "select.py", "segs = list(last.train) + [s for un in last.valid for s in un]",
+-        "segs = list(last.train)", 0, "selection",
++        "select.py", 'return _fold_segments(last), f"train + validation',
++        'return list(last.train), f"train + validation', 0, "selection",
+         "refit=True refits on the training block only"),
+ }
+ 
+diff --git a/src/sindy/_validate.py b/src/sindy/_validate.py
+index 2d3f13637..6330b2bb3 100644
+--- a/src/sindy/_validate.py
++++ b/src/sindy/_validate.py
+@@ -58,32 +58,41 @@ def positive_scalar(v, name: str) -> float:
+     return f
+ 
+ 
+-def sample_times(n: int, dt=None, t=None):
+-    """Resolve the sampling of one trajectory of n samples: returns (h, t_array).
+-
+-    h is the uniform step (dt, or the step of a time array that is uniform to UNIFORM_RTOL) or
+-    None for an irregular grid; t_array is the validated time array (None when dt was given).
+-    Irregular grids are accepted and never treated as uniform (plan §6.2, PR-05)."""
++def _resolve_times(n, dt, t, need):
++    """Shared checks of sample_times / time_step: (dt, None, None) for a scalar dt, else
++    (mean step h, validated time array, max deviation of the steps from h)."""
+     if (dt is None) == (t is None):
+         raise ValueError("pass exactly one of dt (sampling interval) or t (sample times)")
+     if dt is not None:
+         if np.ndim(dt) != 0:
+             raise TypeError("dt must be a scalar; pass sample times as t=")
+-        return positive_scalar(dt, "dt"), None
++        return positive_scalar(dt, "dt"), None, None
+     tt = np.asarray(t, dtype=np.float64)
+     if tt.ndim == 0:
+         raise TypeError("t must be an array of sample times; pass a scalar interval as dt=")
+     if tt.ndim != 1 or tt.shape[0] != n:
+         raise ValueError(f"t must be 1-D with one time per sample ({n}), got shape {tt.shape}")
+     if n < 2:
+-        raise ValueError("at least two samples are needed to define the sampling")
++        raise ValueError(f"at least two samples are needed to {need}")
+     if not np.all(np.isfinite(tt)):
+         raise ValueError("t contains non-finite values")
+     d = np.diff(tt)
+     if np.any(d <= 0):
+         raise ValueError("t must be strictly increasing")
+     h = (tt[-1] - tt[0]) / (n - 1)
+-    return (float(h) if np.max(np.abs(d - h)) <= UNIFORM_RTOL * h else None), tt
++    return h, tt, np.max(np.abs(d - h))
++
++
++def sample_times(n: int, dt=None, t=None):
++    """Resolve the sampling of one trajectory of n samples: returns (h, t_array).
++
++    h is the uniform step (dt, or the step of a time array that is uniform to UNIFORM_RTOL) or
++    None for an irregular grid; t_array is the validated time array (None when dt was given).
++    Irregular grids are accepted and never treated as uniform (plan §6.2, PR-05)."""
++    h, tt, dev = _resolve_times(n, dt, t, "define the sampling")
++    if tt is None:
++        return h, None
++    return (float(h) if dev <= UNIFORM_RTOL * h else None), tt
+ 
+ 
+ def time_step(n: int, dt=None, t=None) -> float:
+@@ -92,28 +101,12 @@ def time_step(n: int, dt=None, t=None) -> float:
+     Exactly one of `dt` (positive scalar) or `t` (strictly increasing array of length n) is
+     required. A time array is accepted only if it is uniform to UNIFORM_RTOL; irregular grids
+     raise (DAT-03 / DIF-04, planned M4)."""
+-    if (dt is None) == (t is None):
+-        raise ValueError("pass exactly one of dt (sampling interval) or t (sample times)")
+-    if dt is not None:
+-        if np.ndim(dt) != 0:
+-            raise TypeError("dt must be a scalar; pass sample times as t=")
+-        return positive_scalar(dt, "dt")
+-    tt = np.asarray(t, dtype=np.float64)
+-    if tt.ndim == 0:
+-        raise TypeError("t must be an array of sample times; pass a scalar interval as dt=")
+-    if tt.ndim != 1 or tt.shape[0] != n:
+-        raise ValueError(f"t must be 1-D with one time per sample ({n}), got shape {tt.shape}")
+-    if n < 2:
+-        raise ValueError("at least two samples are needed to infer the sampling interval")
+-    if not np.all(np.isfinite(tt)):
+-        raise ValueError("t contains non-finite values")
+-    d = np.diff(tt)
+-    if np.any(d <= 0):
+-        raise ValueError("t must be strictly increasing")
+-    h = (tt[-1] - tt[0]) / (n - 1)
+-    if np.max(np.abs(d - h)) > UNIFORM_RTOL * h:
++    h, tt, dev = _resolve_times(n, dt, t, "infer the sampling interval")
++    if tt is None:
++        return h
++    if dev > UNIFORM_RTOL * h:
+         raise unsupported("DAT-03/DIF-04", "irregularly sampled t (max deviation "
+-                          f"{np.max(np.abs(d - h)) / h:.2e} of the mean step)", "M4")
++                          f"{dev / h:.2e} of the mean step)", "M4")
+     return float(h)
+ 
+ 
+diff --git a/src/sindy/model.py b/src/sindy/model.py
+index e2b3e5014..b99d6939a 100644
+--- a/src/sindy/model.py
++++ b/src/sindy/model.py
+@@ -124,34 +124,39 @@ def _times(xs, dt, t, multi):
+     if dt is None and t is None:
+         raise ValueError("the sampling interval is required: pass dt= or t= (PySINDy's "
+                          "silent default t=1 was removed upstream too)")
+-    n = len(xs)
+     if dt is not None:
+-        if np.ndim(dt) == 0:
+-            dts = [dt] * n
+-        elif multi and isinstance(dt, (list, tuple, np.ndarray)) and len(dt) == n:
+-            dts = list(dt)
+-        else:
+-            raise ValueError("dt must be a scalar, or (for a list of trajectories) a list with "
+-                             "one dt per trajectory; pass sample times as t=")
+-        return [sample_times(xi.shape[0], dt=h)[0] for xi, h in zip(xs, dts)]
+-    if multi and isinstance(t, (list, tuple)):
+-        if len(t) != n:
+-            raise ValueError("for a list of trajectories pass one t per trajectory")
+-        ts = list(t)
+-    elif multi and np.ndim(t) == 1 and len({xi.shape[0] for xi in xs}) == 1:
+-        ts = [t] * n                       # one shared grid for equally long trajectories
+-    elif multi:
+-        raise ValueError("for a list of trajectories pass a scalar dt, a list with one dt or t "
+-                         "per trajectory, or one time array shared by equally long trajectories")
+-    else:
+-        ts = [t]
++        return [sample_times(xi.shape[0], dt=h)[0] for xi, h in zip(xs, _dts(dt, len(xs), multi))]
+     out = []
+-    for xi, ti in zip(xs, ts):
++    for xi, ti in zip(xs, _ts(t, xs, multi)):
+         h, tt = sample_times(xi.shape[0], t=ti)
+         out.append(h if h is not None else tt)
+     return out
+ 
+ 
++def _dts(dt, n, multi):
++    """dt per trajectory: one scalar for all, or (for a list of trajectories) one each."""
++    if np.ndim(dt) == 0:
++        return [dt] * n
++    if multi and isinstance(dt, (list, tuple, np.ndarray)) and len(dt) == n:
++        return list(dt)
++    raise ValueError("dt must be a scalar, or (for a list of trajectories) a list with "
++                     "one dt per trajectory; pass sample times as t=")
++
++
++def _ts(t, xs, multi):
++    """Time array per trajectory: one each, or one shared by equally long trajectories."""
++    if not multi:
++        return [t]
++    if isinstance(t, (list, tuple)):
++        if len(t) != len(xs):
++            raise ValueError("for a list of trajectories pass one t per trajectory")
++        return list(t)
++    if np.ndim(t) == 1 and len({xi.shape[0] for xi in xs}) == 1:
++        return [t] * len(xs)               # one shared grid for equally long trajectories
++    raise ValueError("for a list of trajectories pass a scalar dt, a list with one dt or t "
++                     "per trajectory, or one time array shared by equally long trajectories")
++
++
+ def _controls(us, xs, multi):
+     """Validated controls (T_i, n_u) per trajectory, or None."""
+     if all(u is None for u in us):
+@@ -182,12 +187,62 @@ def _weights(sws, xs, multi):
+     return out
+ 
+ 
++def _check_controls(n_u, u):
++    """u must be given exactly when the model was fitted with controls."""
++    if not n_u and u is not None:
++        raise ValueError("the model was fitted without controls; u must be None")
++    if n_u and u is None:
++        raise ValueError(f"the model was fitted with {n_u} control input(s); pass u=")
++
++
++def _finite_rows(feats, z, ok, k):
++    """Θ (M, k) evaluated on the rows of z marked ok; the other rows are NaN."""
++    th = np.full((z.shape[0], k), np.nan)
++    if ok.any():
++        th[ok] = feats(z[ok])
++    return th
++
++
++def _member_controls(u, m):
++    """One control (callable, samples or None) per forecast member."""
++    return list(u) if _is_member_list(u, m) else [u] * m
++
++
+ def _is_member_list(u, m):
+     return (isinstance(u, (list, tuple)) and len(u) == m
+             and all(callable(v) or isinstance(v, np.ndarray) for v in u)) or \
+         (isinstance(u, np.ndarray) and u.ndim == 3)
+ 
+ 
++def _check_modes(thetas, mode, weights_mode):
++    if mode not in MODES:
++        raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
++    if weights_mode not in WEIGHTS:
++        raise ValueError(f"weights must be one of {WEIGHTS}, got {weights_mode!r}")
++    if weights_mode == "trajectories" and mode != "shared":
++        raise ValueError('weights="trajectories" applies to mode="shared" only')
++    if mode != "shared" and any(th.shape[0] == 0 for th in thetas):
++        raise ValueError("a trajectory has no samples left after dropping boundary rows")
++
++
++def _trajectory_weights(thetas, weights):
++    """Every trajectory's total weight is n_tot / B; sample weights only redistribute weight
++    within a trajectory (review M4 m-1)."""
++    b, n_tot = len(thetas), sum(th.shape[0] for th in thetas)
++    base = weights or [np.ones(th.shape[0]) for th in thetas]
++    if any(np.sum(w) <= 0 for w in base):
++        raise ValueError('weights="trajectories" needs a positive total sample weight '
++                         "in every trajectory")
++    return [w * (n_tot / b) / np.sum(w) for w in base]
++
++
++def _ensemble_info(res, mode):
++    c_list, incl = [r.coef_list for r in res], [r.inclusion for r in res]
++    if mode == "shared":
++        return {"coef_list": c_list[0], "inclusion": incl[0]}
++    return {"coef_list": np.array(c_list), "inclusion": np.array(incl)}
++
++
+ class _Model:
+     """Shared fitting, prediction and display; subclasses define the targets and forecasts."""
+     kind = ""
+@@ -222,48 +277,11 @@ class _Model:
+                   terms=None, term_names=None):
+         """Optimizer call(s) on the per-trajectory rows; store the fitted state. `terms` and
+         `term_names` override the library's (PDE libraries need the grid; sindy.pde)."""
+-        if mode not in MODES:
+-            raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
+-        if weights_mode not in WEIGHTS:
+-            raise ValueError(f"weights must be one of {WEIGHTS}, got {weights_mode!r}")
+-        if weights_mode == "trajectories" and mode != "shared":
+-            raise ValueError('weights="trajectories" applies to mode="shared" only')
+-        if mode != "shared" and any(th.shape[0] == 0 for th in thetas):
+-            raise ValueError("a trajectory has no samples left after dropping boundary rows")
+-        b = len(thetas)
++        _check_modes(thetas, mode, weights_mode)
+         if weights_mode == "trajectories":
+-            n_tot = sum(th.shape[0] for th in thetas)
+-            base = weights or [np.ones(th.shape[0]) for th in thetas]
+-            # every trajectory's total weight is n_tot / B; sample weights only redistribute
+-            # weight within a trajectory (review M4 m-1)
+-            if any(np.sum(w) <= 0 for w in base):
+-                raise ValueError('weights="trajectories" needs a positive total sample weight '
+-                                 "in every trajectory")
+-            weights = [w * (n_tot / b) / np.sum(w) for w in base]
++            weights = _trajectory_weights(thetas, weights)
++        res, coef, support, group = self._solve(thetas, targets, weights, mode)
+         opt_name = type(self.optimizer).__name__
+-        group = None
+-        if mode == "shared":
+-            theta, y = np.vstack(thetas), np.vstack(targets)
+-            if theta.shape[0] == 0:
+-                raise ValueError("no samples left after dropping boundary rows")
+-            if hasattr(self.optimizer, "fit_blocks"):    # resamples within trajectories (ENS-01)
+-                res = [self.optimizer.fit_blocks(thetas, targets, weights)]
+-            else:
+-                res = [self.optimizer.fit(theta, y) if weights is None else
+-                       self.optimizer.fit(theta, y, sample_weight=np.concatenate(weights))]
+-            coef, support = res[0].coef, res[0].support
+-        elif mode == "independent":
+-            res = [self.optimizer.fit(th, y) if weights is None else
+-                   self.optimizer.fit(th, y, sample_weight=w)
+-                   for th, y, w in zip(thetas, targets, weights or [None] * b)]
+-            coef, support = [r.coef for r in res], [r.support for r in res]
+-        else:
+-            if not hasattr(self.optimizer, "fit_group"):
+-                raise NotImplementedError(
+-                    f'mode="shared_support" needs a group-sparse optimizer and {opt_name} has '
+-                    "none (STLSQ provides a group threshold; FEATURE_MATRIX PR-02).")
+-            res, group = self.optimizer.fit_group(thetas, targets, weights)
+-            coef, support = [r.coef for r in res], [r.support for r in res]
+         for r in res:
+             _opt.warn_if_not_converged(opt_name, r.status, stacklevel=4)
+         coef = np.array(coef, dtype=np.float64)
+@@ -272,23 +290,46 @@ class _Model:
+             term_names = self.library.names(self._display_inputs(names, control_names))
+         if coef.shape[-2:] != (len(terms), n_state):
+             raise RuntimeError("optimizer returned coefficients of the wrong shape")
+-        status = FitStatus(res[0].status, sum(th.shape[0] for th in thetas), n_dropped, b,
+-                           supplied, smoothed, mode, tuple(r.status for r in res), weights_mode,
+-                           group, tuple(irregular))
++        status = FitStatus(res[0].status, sum(th.shape[0] for th in thetas), n_dropped,
++                           len(thetas), supplied, smoothed, mode, tuple(r.status for r in res),
++                           weights_mode, group, tuple(irregular))
+         self._fit = {"coef": coef, "support": np.array(support, dtype=bool),
+                      "feature_names": names, "control_names": control_names, "terms": terms,
+                      "term_names": list(term_names),
+                      "dt": time, "time_unit": time_unit, "status": status, "n_state": n_state,
+                      "n_control": len(control_names), "mode": mode, "grid": None}
+         if all(hasattr(r, "coef_list") for r in res):
+-            c_list, incl = [r.coef_list for r in res], [r.inclusion for r in res]
+-            self._fit["ensemble"] = {"coef_list": c_list[0] if mode == "shared" else
+-                                     np.array(c_list),
+-                                     "inclusion": incl[0] if mode == "shared" else np.array(incl)}
++            self._fit["ensemble"] = _ensemble_info(res, mode)
+         self._rhs_cache = {}
+         self.selection = None          # a new fit invalidates an earlier selection report
+         return self
+ 
++    def _solve(self, thetas, targets, weights, mode):
++        """(optimizer results, coefficients, support, group diagnostics) for one mode."""
++        opt = self.optimizer
++        if mode == "shared":
++            theta, y = np.vstack(thetas), np.vstack(targets)
++            if theta.shape[0] == 0:
++                raise ValueError("no samples left after dropping boundary rows")
++            if hasattr(opt, "fit_blocks"):    # resamples within trajectories (ENS-01)
++                res = [opt.fit_blocks(thetas, targets, weights)]
++            else:
++                res = [opt.fit(theta, y) if weights is None else
++                       opt.fit(theta, y, sample_weight=np.concatenate(weights))]
++            return res, res[0].coef, res[0].support, None
++        group = None
++        if mode == "independent":
++            res = [opt.fit(th, y) if weights is None else opt.fit(th, y, sample_weight=w)
++                   for th, y, w in zip(thetas, targets, weights or [None] * len(thetas))]
++        else:
++            if not hasattr(opt, "fit_group"):
++                raise NotImplementedError(
++                    f'mode="shared_support" needs a group-sparse optimizer and '
++                    f"{type(opt).__name__} has none (STLSQ provides a group threshold; "
++                    "FEATURE_MATRIX PR-02).")
++            res, group = opt.fit_group(thetas, targets, weights)
++        return res, [r.coef for r in res], [r.support for r in res], group
++
+     def _display_inputs(self, names, control_names):
+         return list(names) + list(control_names)
+ 
+@@ -420,12 +461,9 @@ class _Model:
+         if x.shape[1] != self._get("n_state"):
+             raise ValueError(f"model has {self._get('n_state')} state variables, got {x.shape[1]}")
+         n_u = self._get("n_control")
++        _check_controls(n_u, u)
+         if n_u == 0:
+-            if u is not None:
+-                raise ValueError("the model was fitted without controls; u must be None")
+             return x
+-        if u is None:
+-            raise ValueError(f"the model was fitted with {n_u} control input(s); pass u=")
+         u = as_states(u, "u")
+         if u.shape != (x.shape[0], n_u):
+             raise ValueError(f"u has shape {u.shape}, expected {(x.shape[0], n_u)}")
+@@ -496,10 +534,7 @@ class _Model:
+         need u: a callable u(t) (shape checked on every call; see sindy.controls)."""
+         self._refuse_field("rhs")
+         n_u = self._get("n_control")
+-        if n_u and u is None:
+-            raise ValueError(f"the model was fitted with {n_u} control input(s); pass u=")
+-        if not n_u and u is not None:
+-            raise ValueError("the model was fitted without controls; u must be None")
++        _check_controls(n_u, u)
+         if u is not None:
+             if not callable(u):
+                 raise TypeError("rhs(u=...) needs a callable u(t)")
+@@ -518,12 +553,8 @@ class _Model:
+         def f(t, x):
+             z = x if not n_u else np.hstack([x, np.array([uf(t) for uf in ufs])])
+             ok = np.all(np.isfinite(z), axis=1)
+-            if ok.all():
+-                th = feats(z)
+-            else:                              # dead/diverging members: NaN rows, others
+-                th = np.full((z.shape[0], cols.size), np.nan)   # unaffected (member isolation)
+-                if ok.any():
+-                    th[ok] = feats(z[ok])
++            # dead/diverging members: NaN rows, others unaffected (member isolation)
++            th = feats(z) if ok.all() else _finite_rows(feats, z, ok, cols.size)
+             return th @ c[0] if same else np.einsum("mk,mkd->md", th, c)
+         return f
+ 
+@@ -603,7 +634,21 @@ class _Model:
+             lines.append(f"shared support: {int(np.sum(st.group['support']))} (term, equation) "
+                          f"pairs; {len(st.group['weak_members'])} of them below the threshold "
+                          "in some trajectory (status.group)")
+-        solvers = st.solvers or (st.solver,)
++        lines += self._solver_lines(st.solvers or (st.solver,))
++        if st.solver.column_scale is not None:
++            lines.append("columns normalized for the solve; coefficients shown in physical units")
++        if self._get("n_control"):
++            lines.append(f"controls: {', '.join(self._get('control_names'))} (library inputs "
++                         "after the states)")
++        lines.append(self._data_line(st))
++        lines.append(self._target_line(st))
++        if getattr(self, "selection", None) is not None:      # validation selection (PR-15)
++            lines += self.selection.summary_lines()
++        return "\n".join(lines)
++
++    def _solver_lines(self, solvers):
++        """Solver state and conditioning of the first 10 statuses (summary)."""
++        lines = []
+         for i, s in enumerate(solvers[:10]):
+             tag = "" if len(solvers) == 1 else f" [{i}]"
+             lines += [
+@@ -618,16 +663,7 @@ class _Model:
+                              "coefficient(s)")
+         if len(solvers) > 10:
+             lines.append(f"... {len(solvers) - 10} more solver statuses in status.solvers")
+-        if st.solver.column_scale is not None:
+-            lines.append("columns normalized for the solve; coefficients shown in physical units")
+-        if self._get("n_control"):
+-            lines.append(f"controls: {', '.join(self._get('control_names'))} (library inputs "
+-                         "after the states)")
+-        lines.append(self._data_line(st))
+-        lines.append(self._target_line(st))
+-        if getattr(self, "selection", None) is not None:      # validation selection (PR-15)
+-            lines += self.selection.summary_lines()
+-        return "\n".join(lines)
++        return lines
+ 
+     def _data_line(self, st):
+         return (f"data: {st.n_trajectories} trajectory(ies), {st.n_samples} rows used"
+@@ -742,46 +778,54 @@ class SINDy(_Model):
+         if (steps is None) == (t is None):
+             raise ValueError("pass exactly one of steps or t")
+         if steps is not None:
+-            h = self._get("dt")
+-            if isinstance(h, list):
+-                if len(set(h)) != 1 or h[0] is None:
+-                    raise ValueError("trajectories had different or irregular sampling; pass t=")
+-                h = h[0]
+-            if h is None:
+-                raise ValueError("the model was fitted on irregularly sampled data; pass t=")
+-            if isinstance(steps, bool) or not isinstance(steps, (int, np.integer)) or steps < 1:
+-                raise ValueError("steps must be a positive integer")
+-            t = h * np.arange(steps + 1)
++            t = self._step_grid(steps)
+         kw = dict(method=method, rtol=rtol, atol=atol, max_abs=max_abs, control=control,
+                   solver_options=solver_options)
+         if isinstance(t, (list, tuple)) and len(t) and np.ndim(t[0]) == 1:
+             if len(t) != m:
+                 raise ValueError(f"got {len(t)} time grids for {m} initial states")
+-            us = list(u) if _is_member_list(u, m) else [u] * m
++            us = _member_controls(u, m)
+             return [self._one(x0m[i], coefs[i], np.asarray(ti, dtype=np.float64), us[i],
+                               include_initial, **kw) for i, ti in enumerate(t)]
+         t = np.asarray(t, dtype=np.float64)
+         if single:
+             return self._one(x0m[0], coefs[0], t, u, include_initial, **kw)
+-        us = list(u) if _is_member_list(u, m) else [u] * m
++        us = _member_controls(u, m)
+         if method == "rk4":
+-            if solver_options:
+-                raise ValueError(f"rk4 takes no solver options, got {sorted(solver_options)}")
+-            ufs = None if not self._get("n_control") else \
+-                [self._control(ui, t, control) for ui in us]
+-            hold = bool(ufs) and any(getattr(f, "kind", None) == "zoh" for f in ufs)
+-            if hold:
+-                _warn_off_grid(ufs, t)
+-                # zoh members hold their sample; the others see the grid time at the left-limit
+-                # stage that rk4 uses for the hold (review M4 re-review 3 nit)
+-                ufs = [_ctl.held_on(f, t) if getattr(f, "kind", None) == "zoh"
+-                       else _ctl.at_grid(f, t) for f in ufs]
+-            out = rk4_batch(self._batch_rhs(coefs, ufs), x0m, t, max_abs, left_end=hold)
++            out = self._rk4_members(x0m, coefs, t, us, control, max_abs, solver_options)
+         else:
+             fs = [self._one(x0m[i], coefs[i], t, us[i], True, **kw) for i in range(m)]
+             out = BatchForecast(t, np.stack([f.states for f in fs]), tuple(f.status for f in fs))
+         return out if include_initial else _drop_first(out)
+ 
++    def _step_grid(self, steps):
++        """Forecast times 0, dt, ..., steps·dt from the (common, uniform) fitted dt."""
++        h = self._get("dt")
++        if isinstance(h, list):
++            if len(set(h)) != 1 or h[0] is None:
++                raise ValueError("trajectories had different or irregular sampling; pass t=")
++            h = h[0]
++        if h is None:
++            raise ValueError("the model was fitted on irregularly sampled data; pass t=")
++        if isinstance(steps, bool) or not isinstance(steps, (int, np.integer)) or steps < 1:
++            raise ValueError("steps must be a positive integer")
++        return h * np.arange(steps + 1)
++
++    def _rk4_members(self, x0m, coefs, t, us, control, max_abs, solver_options):
++        """All members on one grid in a single vectorized rk4 loop."""
++        if solver_options:
++            raise ValueError(f"rk4 takes no solver options, got {sorted(solver_options)}")
++        ufs = None if not self._get("n_control") else \
++            [self._control(ui, t, control) for ui in us]
++        hold = bool(ufs) and any(getattr(f, "kind", None) == "zoh" for f in ufs)
++        if hold:
++            _warn_off_grid(ufs, t, stacklevel=4)
++            # zoh members hold their sample; the others see the grid time at the left-limit
++            # stage that rk4 uses for the hold (review M4 re-review 3 nit)
++            ufs = [_ctl.held_on(f, t) if getattr(f, "kind", None) == "zoh"
++                   else _ctl.at_grid(f, t) for f in ufs]
++        return rk4_batch(self._batch_rhs(coefs, ufs), x0m, t, max_abs, left_end=hold)
++
+     def _control(self, u, t, kind):
+         n_u = self._get("n_control")
+         if not n_u:
+@@ -966,10 +1010,8 @@ class DiscreteSINDy(_Model):
+ 
+         def step(k, x):
+             z = x if not n_u else np.hstack([x, uk(k)])
+-            ok = np.all(np.isfinite(z), axis=1)
+-            th = np.full((z.shape[0], cols.size), np.nan)      # stopped members stay NaN
+-            if ok.any():
+-                th[ok] = feats(z[ok])
++            # stopped members stay NaN
++            th = _finite_rows(feats, z, np.all(np.isfinite(z), axis=1), cols.size)
+             return th @ c[0] if same else np.einsum("mk,mkd->md", th, c)
+ 
+         states, status = iterate(step, x0m, int(steps), max_abs, stop)
+@@ -980,12 +1022,9 @@ class DiscreteSINDy(_Model):
+ 
+     @staticmethod
+     def _step_controls(u, m, steps, n_u):
++        _check_controls(n_u, u)
+         if not n_u:
+-            if u is not None:
+-                raise ValueError("the model was fitted without controls; u must be None")
+             return None
+-        if u is None:
+-            raise ValueError(f"the model was fitted with {n_u} control input(s); pass u=")
+         if callable(u):
+             return lambda k: np.tile(_ctl._check_u(u(k), n_u, f"step {k}"), (m, 1))
+         a = np.asarray(u, dtype=np.float64)
+@@ -1059,11 +1098,12 @@ def fit(x, dt=None, t=None, *, library=None, optimizer=None, differentiation=Non
+     return SINDy(library, optimizer, differentiation).fit(x, dt=dt, t=t, **fit_kw)
+ 
+ 
+-def _warn_off_grid(ufs, t):
++def _warn_off_grid(ufs, t, stacklevel=3):
+     """rk4 steps on the forecast grid; a held control that jumps inside a step is integrated
+     as given (first-order local error), so say so (review M4 N-R1)."""
+     n = max(_ctl.jumps_inside(f, t).size for f in ufs)
+     if n:
+         warnings.warn(f"{n} zero-order-hold control sample time(s) fall between forecast "
+                       "times; rk4 cannot respect those jumps (first-order error). Put them on "
+-                      "the forecast grid or use an adaptive method.", RuntimeWarning, stacklevel=3)
++                      "the forecast grid or use an adaptive method.", RuntimeWarning,
++                      stacklevel=stacklevel)
+diff --git a/src/sindy/optimizers.py b/src/sindy/optimizers.py
+index 2eb58c753..8727557b3 100644
+--- a/src/sindy/optimizers.py
++++ b/src/sindy/optimizers.py
+@@ -208,6 +208,16 @@ def _unbias(theta, y, support, gram=None):
+     return _solve_grouped(theta, y, support, 0.0, gram)
+ 
+ 
++def _scale(norms):
++    """status.column_scale: the column norms when normalize_columns=True, else None."""
++    return None if norms is None else tuple(map(float, norms))
++
++
++def _physical(coef, norms):
++    """Coefficients of the normalized columns back in the units of the original columns."""
++    return coef if norms is None else coef / norms[:, None]
++
++
+ def _initial(theta, y, initial_guess, norms=None):
+     """Initial coefficients in the units of `theta` (normalized if norms is given). A user
+     initial_guess is always in physical units (PySINDy reads it in normalized units, BUG-0023)."""
+@@ -288,9 +298,9 @@ class STLSQ(_Config):
+             object.__setattr__(self, "sparse_ind", ind)
+ 
+     def _keep(self, p, d):
+-        """(P, D) mask of the columns that are never thresholded, or None."""
++        """(P, D) mask of the never-thresholded columns (all False without sparse_ind)."""
+         if self.sparse_ind is None:
+-            return None
++            return np.zeros((p, d), dtype=bool)
+         if max(self.sparse_ind) >= p:
+             raise ValueError(f"sparse_ind {list(self.sparse_ind)} out of range for {p} library "
+                              "columns")
+@@ -326,114 +336,126 @@ class STLSQ(_Config):
+         return _stlsq(self, [t for t, _ in pairs], [v for _, v in pairs], group=True)
+ 
+ 
++class _StlsqProblem:
++    """One problem of _stlsq: Θ in solve units, its Gram, the threshold units, the ridge system
++    and the iterate (support, previous support, coefficients, last ridge solve, diagnostics)."""
++
++    def __init__(self, cfg: STLSQ, theta, y, aug):
++        p, d = theta.shape[1], y.shape[1]
++        self.x, self.norm = _normalize(theta, cfg.normalize_columns)
++        self.y = y
++        self.gram = _gram(self.x, y)             # every iteration solves a block of it
++        # coefficients in threshold units = coefficients in solve units / unit
++        physical = self.norm is not None and cfg.threshold_units == "physical"
++        self.unit = self.norm[:, None] if physical else np.ones((1, 1))
++        self.ridge = (self.x, y, self.gram, cfg.alpha)
++        if aug is not None:
++            xa, ya = np.vstack([self.x, aug]), np.vstack([y, np.zeros((aug.shape[0], d))])
++            self.ridge = (xa, ya, _gram(xa, ya), 0.0)
++        self.support = np.ones((p, d), dtype=bool)
++        self.coef, self.raw = np.zeros((p, d)), np.zeros((p, d))
++        self.diag = ([0] * d, [0] * d, [float("nan")] * d, [""] * d)
++        self.state, self.iters = "max_iter", 0
++        self.msg = f"support still changing after max_iter={cfg.max_iter}"
++
++    def seed(self, initial_guess):
++        """The initial guess only seeds the first support comparison (as upstream, OP-B-6)."""
++        x0 = (_solve_grouped(self.x, self.y, self.support, 0.0, self.gram)[0]
++              if initial_guess is None else _initial(self.x, self.y, initial_guess, self.norm))
++        self.prev = x0 != 0
++
++    def eliminated(self, cfg: STLSQ, it):
++        """True, and converged with zero coefficients, when the threshold removed every term."""
++        if self.support.any():
++            return False
++        self.coef = np.zeros(self.support.shape)
++        self.state, self.msg = "converged", f"threshold {cfg.threshold} eliminated every term"
++        self.iters = it - 1
++        return True
++
++    def step(self, it):
++        """One ridge solve on the current support (the system augmented for sparse_ind)."""
++        xr, yr, gr, ar = self.ridge
++        self.raw, *self.diag = _solve_grouped(xr, yr, self.support, ar, gr)
++        self.iters = it
++
++    def update(self, new):
++        """Threshold to the support `new`; True when the iteration has converged."""
++        self.coef = np.where(new, self.raw, 0.0)
++        if np.array_equal(new, self.support) or np.array_equal(new, self.prev):
++            self.support = new
++            self.state, self.msg = "converged", "support unchanged"
++            return True
++        self.prev, self.support = self.support, new
++        return False
++
++    def result(self, cfg: STLSQ, keep) -> Result:
++        rank, ncol, cond, meth = self.diag
++        near = ()
++        if cfg.threshold > 0 and self.support.size:
++            r = np.abs(self.raw / self.unit) / cfg.threshold
++            hit = np.argwhere((r > 0.9) & (r < 1.1) & ~keep)
++            near = tuple((int(a), int(c), float(self.raw[a, c])) for a, c in hit)
++        coef = self.coef
++        if self.ridge[0] is not self.x and not cfg.unbias:   # diagnostics of the unaugmented Θ_S
++            rank, ncol, cond = _support_conditioning(self.x, self.support)
++        if cfg.unbias and self.support.any():
++            coef, rank, ncol, cond, meth = _unbias(self.x, self.y, self.support, self.gram)
++        status = SolverStatus(self.state, self.iters, self.msg, tuple(rank), tuple(ncol),
++                              tuple(cond), near, _scale(self.norm), solve_method=tuple(meth))
++        return Result(_physical(coef, self.norm), self.support, status)
++
++
+ def _stlsq(cfg: STLSQ, thetas, ys, group: bool):
+     """STLSQ iterations for B problems in lockstep. group=False: B independent problems (B = 1
+     for STLSQ.fit, arithmetic identical to a single fit). group=True: one shared support."""
+-    b = len(thetas)
+     p, d = thetas[0].shape[1], ys[0].shape[1]
+     keep = cfg._keep(p, d)
+-    xs, norms, grams, units = [], [], [], []
+-    for th, y in zip(thetas, ys):
+-        x, nm = _normalize(th, cfg.normalize_columns)
+-        xs.append(x)
+-        norms.append(nm)
+-        grams.append(_gram(x, y))                # every iteration solves a block of it
+-        # coefficients in threshold units = coefficients in solve units / unit
+-        units.append(nm[:, None] if (nm is not None and cfg.threshold_units == "physical")
+-                     else np.ones((1, 1)))
+-    ridge = [(xs[k], ys[k], grams[k], cfg.alpha) for k in range(b)]
+-    if keep is not None and cfg.alpha > 0:
++    aug = None
++    if cfg.sparse_ind is not None and cfg.alpha > 0:
+         # sparse_ind (OPT-10): the kept columns are unpenalized. The ridge on the thresholded
+         # columns only is least squares on the design augmented by sqrt(alpha) rows for those
+         # columns, solved by the same _solve_block (gate unchanged) with alpha = 0.
+         aug = np.sqrt(cfg.alpha) * np.eye(p)[list(cfg.sparse_ind)]
+-        for k in range(b):
+-            xa, ya = np.vstack([xs[k], aug]), np.vstack([ys[k], np.zeros((aug.shape[0], d))])
+-            ridge[k] = (xa, ya, _gram(xa, ya), 0.0)
+-    supports = [np.ones((p, d), dtype=bool) for _ in range(b)]
+-    # The initial guess only seeds the first support comparison (as upstream, OP-B-6).
+-    prevs = [(_solve_grouped(xs[k], ys[k], supports[k], 0.0, grams[k])[0]
+-              if cfg.initial_guess is None else
+-              _initial(xs[k], ys[k], cfg.initial_guess, norms[k])) != 0 for k in range(b)]
++    probs = [_StlsqProblem(cfg, th, y, aug) for th, y in zip(thetas, ys)]
++    for pr in probs:
++        pr.seed(cfg.initial_guess)
+     if group:
+-        prevs = [np.logical_or.reduce(prevs)] * b
+-    coefs = [np.zeros((p, d)) for _ in range(b)]
+-    raws = [np.zeros((p, d)) for _ in range(b)]
+-    diag = [([0] * d, [0] * d, [float("nan")] * d, [""] * d) for _ in range(b)]
+-    state = ["max_iter"] * b
+-    msg = [f"support still changing after max_iter={cfg.max_iter}"] * b
+-    iters = [0] * b
+-    active = list(range(b))
++        prev = np.logical_or.reduce([pr.prev for pr in probs])
++        for pr in probs:
++            pr.prev = prev
++    active = probs
+     for it in range(1, cfg.max_iter + 1):
++        active = [pr for pr in active if not pr.eliminated(cfg, it)]
+         if not active:
+             break
+-        done = []
+-        for k in active:
+-            if not supports[k].any():
+-                coefs[k] = np.zeros((p, d))
+-                state[k], msg[k] = "converged", f"threshold {cfg.threshold} eliminated every term"
+-                iters[k] = it - 1
+-                done.append(k)
+-        active = [k for k in active if k not in done]
+-        if not active:
+-            break
+-        for k in active:
+-            xr, yr, gr, ar = ridge[k]
+-            raws[k], *diag[k] = _solve_grouped(xr, yr, supports[k], ar, gr)
+-            iters[k] = it
+-        if group:
+-            mag = np.sqrt(np.mean([(raws[k] / units[k]) ** 2 for k in active], axis=0))
+-            big = mag >= cfg.threshold
+-            new = supports[active[0]] & (big if keep is None else big | keep)
+-            news = {k: new for k in active}
+-        else:
+-            news = {}
+-            for k in active:
+-                big = np.abs(raws[k] / units[k]) >= cfg.threshold
+-                news[k] = supports[k] & (big if keep is None else big | keep)
+-        done = []
+-        for k in active:
+-            coefs[k] = np.where(news[k], raws[k], 0.0)
+-            if np.array_equal(news[k], supports[k]) or np.array_equal(news[k], prevs[k]):
+-                supports[k] = news[k]
+-                state[k], msg[k] = "converged", "support unchanged"
+-                done.append(k)
+-            else:
+-                prevs[k], supports[k] = supports[k], news[k]
+-        active = [k for k in active if k not in done]
+-    results = []
+-    for k in range(b):
+-        rank, ncol, cond, meth = diag[k]
+-        near = ()
+-        if cfg.threshold > 0 and supports[k].size:
+-            r = np.abs(raws[k] / units[k]) / cfg.threshold
+-            hit = (r > 0.9) & (r < 1.1)
+-            hit = np.argwhere(hit if keep is None else hit & ~keep)
+-            near = tuple((int(a), int(c), float(raws[k][a, c])) for a, c in hit)
+-        coef = coefs[k]
+-        if ridge[k][0] is not xs[k] and not cfg.unbias:    # diagnostics of the unaugmented Θ_S
+-            rank, ncol, cond = _support_conditioning(xs[k], supports[k])
+-        if cfg.unbias and supports[k].any():
+-            coef, rank, ncol, cond, meth = _unbias(xs[k], ys[k], supports[k], grams[k])
+-        if norms[k] is not None:
+-            coef = coef / norms[k][:, None]
+-        status = SolverStatus(state[k], iters[k], msg[k], tuple(rank), tuple(ncol), tuple(cond),
+-                              near, None if norms[k] is None else tuple(map(float, norms[k])),
+-                              solve_method=tuple(meth))
+-        results.append(Result(coef, supports[k], status))
+-    info = None
++        for pr in active:
++            pr.step(it)
++        active = [pr for pr, new in zip(active, _new_supports(cfg, keep, active, group))
++                  if not pr.update(new)]
++    results = [pr.result(cfg, keep) for pr in probs]
++    return results, (_group_info(cfg, probs, results) if group else None)
++
++
++def _new_supports(cfg: STLSQ, keep, active, group):
++    """Thresholded support of each active problem: one shared support (root-mean-square over
++    the problems, group=True) or each problem's own."""
+     if group:
+-        # Group membership vs individual magnitude: for each selected (term, target), the
+-        # fraction of problems whose own final coefficient is below the threshold (in threshold
+-        # units). Nonzero fractions flag heterogeneous or violated shared-support assumptions.
+-        sup = supports[0]
+-        mags = np.array([np.abs(r.coef * (norms[k][:, None] if norms[k] is not None else 1.0)
+-                                / units[k]) for k, r in enumerate(results)])
+-        frac = np.mean(mags < cfg.threshold, axis=0)
+-        info = {"support": sup.copy(),
+-                "weak_members": tuple((int(a), int(c), float(frac[a, c]))
+-                                      for a, c in np.argwhere(sup & (frac > 0)))}
+-    return results, info
++        mag = np.sqrt(np.mean([(pr.raw / pr.unit) ** 2 for pr in active], axis=0))
++        return [active[0].support & ((mag >= cfg.threshold) | keep)] * len(active)
++    return [pr.support & ((np.abs(pr.raw / pr.unit) >= cfg.threshold) | keep) for pr in active]
++
++
++def _group_info(cfg: STLSQ, probs, results):
++    """Group membership vs individual magnitude: for each selected (term, target), the fraction
++    of problems whose own final coefficient is below the threshold (in threshold units).
++    Nonzero fractions flag heterogeneous or violated shared-support assumptions."""
++    sup = probs[0].support
++    mags = np.array([np.abs(r.coef * (pr.norm[:, None] if pr.norm is not None else 1.0)
++                            / pr.unit) for pr, r in zip(probs, results)])
++    frac = np.mean(mags < cfg.threshold, axis=0)
++    return {"support": sup.copy(), "weak_members": tuple(
++        (int(a), int(c), float(frac[a, c])) for a, c in np.argwhere(sup & (frac > 0)))}
+ 
+ 
+ # --------------------------------------------------------------------------- prox / penalties
+@@ -541,30 +563,18 @@ class SR3(_Config):
+         """Equality constraints in solve units (ConstrainedSR3); None for SR3."""
+         return None
+ 
+-    def fit(self, theta, y, sample_weight=None) -> Result:
+-        theta, y, _ = _check_inputs(theta, y, sample_weight)
+-        xs, norms = _normalize(theta, self.normalize_columns)
+-        n, p = xs.shape
+-        lam = self._lam((p, y.shape[1]))
+-        cons = self._constraints(p, y.shape[1], norms)
+-        w = _initial(xs, y, self.initial_guess, norms)
+-        u, s, vt = np.linalg.svd(xs, full_matrices=False)
+-        inv = 1.0 / (s * s + 1.0 / self.nu)
+-        v = vt.T
+-        xty = xs.T @ y
++    def _output(self, solve, kkt, cons, xty, w):
++        """(coef, support, note, violated) in solve units: w itself for SR3."""
++        return w, w != 0, "", False
+ 
+-        def solve(b):  # (Θᵀ Θ + I/nu)^{-1} b, exactly, from the SVD of Θ
+-            out = v @ (inv[:, None] * (vt @ b))
+-            if v.shape[1] < p:          # underdetermined: add the null-space component
+-                out += self.nu * (b - v @ (vt @ b))
+-            return out
++    def _check(self, coef, violated, xs, y, svd, rank, norms, cons):
++        """(constraint residual, failure message) of the physical coefficients: (None, "")."""
++        return None, ""
+ 
+-        floor = 1.0 / ((s[0] * s[0] if s.size else 0.0) + 1.0 / self.nu)   # λmin(H⁻¹)
+-        kkt = None if cons is None else _EqualityKKT(solve, *cons[:2], p, y.shape[1], floor)
+-        step = solve if kkt is None else kkt.solve
+-        obj, state, it = [], "max_iter", 0
++    def _iterate(self, step, xs, y, xty, w, lam):
++        """Relax-and-split iterations; returns (w, state, message, iterations, objective)."""
++        obj, state = [], "max_iter"
+         msg = f"not converged after max_iter={self.max_iter}"
+-        xi = w.copy()
+         for it in range(1, self.max_iter + 1):
+             xi = step(xty + w / self.nu)
+             w_new = prox(self.regularizer, xi, lam * self.nu)
+@@ -576,42 +586,54 @@ class SR3(_Config):
+             if err < self.tol:
+                 state, msg = "converged", f"||Δw||/nu = {err:.3g} < tol"
+                 break
+-        support = w != 0
+-        tol_s = np.finfo(np.float64).eps * max(n, p) * (s[0] if s.size else 0)
+-        full_rank = int(np.sum(s > tol_s))
++        return w, state, msg, it, obj
++
++    def fit(self, theta, y, sample_weight=None) -> Result:
++        theta, y, _ = _check_inputs(theta, y, sample_weight)
++        xs, norms = _normalize(theta, self.normalize_columns)
++        n, p = xs.shape
++        d = y.shape[1]
++        lam = self._lam((p, d))
++        cons = self._constraints(p, d, norms)
++        w = _initial(xs, y, self.initial_guess, norms)
++        u, s, vt = np.linalg.svd(xs, full_matrices=False)
++        solve, floor = _relaxed_solver(s, vt, p, self.nu)
++        xty = xs.T @ y
++        kkt = None if cons is None else _EqualityKKT(solve, *cons[:2], p, d, floor)
++        w, state, msg, it, obj = self._iterate(solve if kkt is None else kkt.solve, xs, y, xty, w,
++                                               lam)
++        full_rank = int(np.sum(s > _cutoff(s, (n, p))))
+         cond = float(s[0] / s[-1]) if s.size == p and s[-1] > 0 else float("inf")
+-        rank, ncol, conds = (full_rank,) * y.shape[1], (p,) * y.shape[1], (cond,) * y.shape[1]
+-        coef = w
+-        if kkt is not None:
+-            coef, support, note, violated = self._output(solve, kkt, cons, xty + w / self.nu, w,
+-                                                          support)
+-            msg += note
++        rank, ncol, conds = (full_rank,) * d, (p,) * d, (cond,) * d
++        coef, support, note, violated = self._output(solve, kkt, cons, xty, w)
++        msg += note
+         if self.unbias and support.any():
+             coef, rank, ncol, conds, _ = _unbias(xs, y, support)
+             rank, ncol, conds = tuple(rank), tuple(ncol), tuple(conds)
+-        if norms is not None:
+-            coef = coef / norms[:, None]
+-        res = None if cons is None else self._residual(coef)
+-        if res is not None and self.project_output and violated:
+-            state = "failed"            # M5-R3: projected output must satisfy the constraints
+-            msg += (f"; FAILED: projected coefficients violate the constraints (max residual "
+-                    f"{res:.3g}); C is nearly rank-deficient or inconsistent in floating point")
+-        elif res is not None and self.project_output:
+-            # R2-3 / M6-R5 / M6.5c / M7-R5: nearly dependent rows. Decided in column-normalized
+-            # units (those of normalize_columns=True, whatever the setting), so the decision
+-            # does not depend on the scale of a library column, of Θ or of y. Only the state
+-            # and the message can change; the coefficients are never touched.
+-            found = _blown_up_check(xs, y, u, s, vt, full_rank, norms is not None, cons[3],
+-                                    self.constraint_rhs)
+-            if found:
+-                state = "failed"
+-                msg += _blown_up_message(found, res)
+-        status = SolverStatus(state, it, msg, rank, ncol, conds, (),
+-                              None if norms is None else tuple(map(float, norms)), tuple(obj),
++        coef = _physical(coef, norms)
++        res, failure = self._check(coef, violated, xs, y, (u, s, vt), full_rank, norms, cons)
++        if failure:
++            state, msg = "failed", msg + failure
++        status = SolverStatus(state, it, msg, rank, ncol, conds, (), _scale(norms), tuple(obj),
+                               constraint_residual=res)
+         return Result(coef, support, status)
+ 
+ 
++def _relaxed_solver(s, vt, p, nu):
++    """(solve, floor) from the SVD of Θ: solve(b) = (ΘᵀΘ + I/nu)⁻¹b exactly, and
++    floor = λmin((ΘᵀΘ + I/nu)⁻¹)."""
++    inv = 1.0 / (s * s + 1.0 / nu)
++    v = vt.T
++
++    def solve(b):
++        out = v @ (inv[:, None] * (vt @ b))
++        if v.shape[1] < p:          # underdetermined: add the null-space component
++            out += nu * (b - v @ (vt @ b))
++        return out
++
++    return solve, 1.0 / ((s[0] * s[0] if s.size else 0.0) + 1.0 / nu)
++
++
+ # --------------------------------------------------------------------------- equality constraints
+ def reorder_constraints(c, n_features: int, output_order: str = "feature") -> np.ndarray:
+     """Switch the columns of a constraint matrix between the two vectorizations of Ξ (UTL-11):
+@@ -639,18 +661,15 @@ _COND_WARN = 1.0 / np.sqrt(np.finfo(np.float64).eps)    # constraint rows: warn
+ _CONS_TOL = 1e-8                                         # projected-output residual, relative
+ 
+ 
+-def _forced_split(cs, d):
+-    """(forced, strong): norms of the minimum-norm solution C⁺d of the constraints alone (rows
+-    normalized, as _row_basis) along the nearly dependent directions of C (σ_i < σ_max·√eps)
+-    and along the others. Every Ξ satisfying the constraints has a component at least `forced`
+-    along the first set (‖V_wᵀξ‖ = ‖Σ_w⁻¹U_wᵀd‖)."""
+-    rn = np.linalg.norm(cs, axis=1)
+-    rn = np.where(rn > 0, rn, 1.0)
+-    u, s, _ = np.linalg.svd(cs / rn[:, None], full_matrices=False)
+-    keep = s > _EPS * max(cs.shape) * (s[0] if s.size else 0.0)
+-    comp = (u[:, keep].T @ (np.asarray(d) / rn)) / s[keep]
+-    weak = s[keep] * _COND_WARN < s[0]
+-    return float(np.linalg.norm(comp[weak])), float(np.linalg.norm(comp[~weak]))
++def _row_norms(c):
++    """Row norms of c, zero rows counted as 1 (for row normalization)."""
++    rn = np.linalg.norm(c, axis=1)
++    return np.where(rn > 0, rn, 1.0)
++
++
++def _cutoff(s, shape):
++    """Rank cutoff eps·max(shape)·σ_max for the singular values s of a matrix of that shape."""
++    return _EPS * max(shape) * (s[0] if s.size else 0.0)
+ 
+ 
+ def _weak_split(cs, d):
+@@ -664,11 +683,10 @@ def _weak_split(cs, d):
+       vs, ds  the strong directions (K, k) and their right-hand side: Ξ honours the
+               well-conditioned part of the constraints iff vsᵀ·vec(Ξ) = ds;
+       va, da  the same over all retained directions (the whole constraint set)."""
+-    rn = np.linalg.norm(cs, axis=1)
+-    rn = np.where(rn > 0, rn, 1.0)
++    rn = _row_norms(cs)
+     dn = np.asarray(d, dtype=np.float64) / rn
+     u, s, vt = np.linalg.svd(cs / rn[:, None], full_matrices=False)
+-    keep = s > _EPS * max(cs.shape) * (s[0] if s.size else 0.0)
++    keep = s > _cutoff(s, cs.shape)
+     u, s, vt = u[:, keep], s[keep], vt[keep]
+     if not s.size:
+         return float("inf"), 0.0, 0.0, 0.0, vt.T, np.zeros(0), vt.T, np.zeros(0)
+@@ -733,7 +751,7 @@ def _blown_up_check(xs, y, u, s, vt, rank, normalized, cs, d):
+         return None
+     if not normalized:
+         un, sn, vtn = np.linalg.svd(xs / cn, full_matrices=False)
+-        rk = int(np.sum(sn > _EPS * max(xs.shape) * (sn[0] if sn.size else 0.0)))
++        rk = int(np.sum(sn > _cutoff(sn, xs.shape)))
+     ur, sr, vr = un[:, :rk], sn[:rk], vtn[:rk].T
+     uty = ur.T @ y
+     ref = vr @ (uty / sr[:, None])
+@@ -804,9 +822,8 @@ def _row_violation(cs, d, x, kkt_cond: float) -> bool:
+ 
+ def _row_cond(c) -> float:
+     """Condition number of the row-normalized constraint matrix over its numerical rank."""
+-    rn = np.linalg.norm(c, axis=1)
+-    s = np.linalg.svd(c / np.where(rn > 0, rn, 1.0)[:, None], compute_uv=False)
+-    s = s[s > _EPS * max(c.shape) * (s[0] if s.size else 0.0)]
++    s = np.linalg.svd(c / _row_norms(c)[:, None], compute_uv=False)
++    s = s[s > _cutoff(s, c.shape)]
+     return float(s[0] / s[-1]) if s.size else float("inf")
+ 
+ 
+@@ -814,13 +831,10 @@ def _row_basis(c, d, what="constraints"):
+     """Orthonormal rows (r, K) and right-hand side equivalent to the consistent system c·x = d,
+     by the SVD of c (rank-revealing, explicit rcond = eps·max(m, K), as C5). Raises if
+     rank([c | d]) > rank(c) (inconsistent). Returns (rows, rhs, rank)."""
+-    m, k = c.shape
+-    rn = np.linalg.norm(c, axis=1)              # row scaling does not change the constraint set;
+-    rn = np.where(rn > 0, rn, 1.0)              # normalize so the checks are scale-invariant
+-    c, d = c / rn[:, None], d / rn              # (re-review N-3)
++    rn = _row_norms(c)        # row scaling does not change the constraint set; normalize so
++    c, d = c / rn[:, None], d / rn      # the checks are scale-invariant (re-review N-3)
+     u, s, vt = np.linalg.svd(c, full_matrices=False)
+-    tol = _EPS * max(m, k) * (s[0] if s.size else 0.0)
+-    r = int(np.sum(s > tol))
++    r = int(np.sum(s > _cutoff(s, c.shape)))
+     if r == 0:
+         raise ValueError(f"{what}: the constraint matrix is zero")
+     if s[0] > _COND_WARN * s[r - 1]:
+@@ -947,10 +961,11 @@ class ConstrainedSR3(SR3):
+                           UserWarning, stacklevel=4)
+         return rows, rhs, r, cs, _row_cond(cs)
+ 
+-    def _output(self, solve, kkt, cons, g, w, support):
++    def _output(self, solve, kkt, cons, xty, w):
+         """(coef, support, note, violated) in solve units; see the class docstring. A support
+         whose projection violates a constraint row (_row_violation) is replaced by the larger
+         one; `violated` is True when the final projection still does."""
++        g, support = xty + w / self.nu, w != 0
+         rows, rhs, r, cs = cons[:4]
+         note = f"; {cs.shape[0]} constraints (rank {r}, KKT cond {kkt.cond:.3g})"
+         if not self.project_output:
+@@ -976,6 +991,22 @@ class ConstrainedSR3(SR3):
+             raise RuntimeError("unreachable: constraints are consistent on their own columns")
+         return found
+ 
++    def _check(self, coef, violated, xs, y, svd, rank, norms, cons):
++        res = self._residual(coef)
++        if not self.project_output:
++            return res, ""
++        if violated:                    # M5-R3: projected output must satisfy the constraints
++            return res, (f"; FAILED: projected coefficients violate the constraints (max "
++                         f"residual {res:.3g}); C is nearly rank-deficient or inconsistent in "
++                         "floating point")
++        # R2-3 / M6-R5 / M6.5c / M7-R5: nearly dependent rows. Decided in column-normalized
++        # units (those of normalize_columns=True, whatever the setting), so the decision does
++        # not depend on the scale of a library column, of Θ or of y. Only the state and the
++        # message can change; the coefficients are never touched.
++        found = _blown_up_check(xs, y, *svd, rank, norms is not None, cons[3],
++                                self.constraint_rhs)
++        return res, (_blown_up_message(found, res) if found else "")
++
+     def _violated(self, coef) -> bool:
+         """Per-row violation test (_row_violation) of physical coefficients that are not a KKT
+         solution (e.g. an ensemble aggregate, M5-R4): backward-error level with κ = 1."""
+@@ -1027,11 +1058,9 @@ class Lasso(_Config):
+         rank, ncol, cond = _support_conditioning(xs, support)
+         if self.unbias and support.any():
+             coef, rank, ncol, cond, _ = _unbias(xs, y, support)
+-        if norms is not None:
+-            coef = coef / norms[:, None]
+         status = SolverStatus(state, max(iters), msg, tuple(rank), tuple(ncol), tuple(cond), (),
+-                              None if norms is None else tuple(map(float, norms)), tuple(gaps))
+-        return Result(coef, support, status)
++                              _scale(norms), tuple(gaps))
++        return Result(_physical(coef, norms), support, status)
+ 
+ 
+ def _support_conditioning(x, support):
+diff --git a/src/sindy/select.py b/src/sindy/select.py
+index 8c94b3aae..a227e609f 100644
+--- a/src/sindy/select.py
++++ b/src/sindy/select.py
+@@ -362,17 +362,12 @@ def candidate_pool(data, train_segments, *, library, optimizer, differentiation,
+     the pool is thinned deterministically (base kept, evenly spaced entries of the rest) to
+     `budget` entries.
+     Returns (pool, info)."""
+-    base = {"differentiation": _params(differentiation), "library": _params(library),
+-            "optimizer": _params(optimizer), "sparsity": _sparsity_param(optimizer),
+-            "base": True}
++    base = _base_entry(differentiation, library, optimizer)
+     n_tr = min(s.n for s in train_segments)
+     if differentiations is None:
+-        differentiations = [differentiation]
+-        for d in (_diff.FiniteDifference(order=4), _diff.SmoothedFiniteDifference(window_length=7),
+-                  _diff.SmoothedFiniteDifference(window_length=15)):
+-            if _params(d) != _params(differentiation) and \
+-                    getattr(d, "window_length", 0) <= max(n_tr // 4, 0):
+-                differentiations.append(d)
++        differentiations = [differentiation] + [
++            d for d in _extra_differentiations() if _params(d) != _params(differentiation)
++            and getattr(d, "window_length", 0) <= max(n_tr // 4, 0)]
+     if degrees is None:
+         degrees = (1, 2, 3) if isinstance(library, _lib.Polynomial) else None
+     libs = [library] if not degrees else \
+@@ -387,32 +382,54 @@ def candidate_pool(data, train_segments, *, library, optimizer, differentiation,
+     for dif in differentiations:
+         for lib in libs:
+             grid = thresholds
+-            if grid is not None and len(grid) == 0:          # optimizer axis fixed
++            if grid is None:
++                grid = _grid(*_rows(data, train_segments, dif, lib), optimizer, n_thresholds)
++            elif len(grid) == 0:                                # optimizer axis fixed
+                 grid = [None]
+-            elif grid is None:
+-                theta, y = _rows(data, train_segments, dif, lib)
+-                grid = _grid(theta, y, optimizer, n_thresholds)
+             for a in alphas:
+                 for thr in grid:
+                     opt = _with_sparsity(optimizer, None if thr is None else float(thr), a)
+-                    c = {"differentiation": _params(dif), "library": _params(lib),
+-                         "optimizer": _params(opt), "sparsity": _sparsity_param(opt)}
+-                    k = repr(_key(c))
+-                    if k not in seen:
+-                        seen.add(k)
+-                        pool.append(c)
++                    _add_new(pool, seen, _key, {
++                        "differentiation": _params(dif), "library": _params(lib),
++                        "optimizer": _params(opt), "sparsity": _sparsity_param(opt)})
+     info = {"n_generated": len(pool), "truncated": 0}
+     if budget is not None and len(pool) > budget:
+         if budget < 1:
+             raise ValueError("budget must allow at least one candidate")
+-        rest = pool[1:]
+-        idx = np.unique(np.round(np.linspace(0, len(rest) - 1, budget - 1)).astype(int)) \
+-            if budget > 1 else np.array([], dtype=int)
+-        pool = [pool[0]] + [rest[i] for i in idx]
++        pool = _thin(pool, budget)
+         info["truncated"] = info["n_generated"] - len(pool)
+     return pool, info
+ 
+ 
++def _base_entry(differentiation, library, optimizer):
++    """Pool entry 0: the given components (the default arm)."""
++    return {"differentiation": _params(differentiation), "library": _params(library),
++            "optimizer": _params(optimizer), "sparsity": _sparsity_param(optimizer),
++            "base": True}
++
++
++def _extra_differentiations():
++    """Differentiation axis added to the base by default (fresh objects on every call)."""
++    return [_diff.FiniteDifference(order=4), _diff.SmoothedFiniteDifference(window_length=7),
++            _diff.SmoothedFiniteDifference(window_length=15)]
++
++
++def _add_new(pool, seen, key, c):
++    """Append candidate c unless an entry with the same repr(key(c)) is already in the pool."""
++    k = repr(key(c))
++    if k not in seen:
++        seen.add(k)
++        pool.append(c)
++
++
++def _thin(pool, budget):
++    """Deterministic budget cut: the base entry, then budget - 1 evenly spaced other entries."""
++    rest = pool[1:]
++    idx = np.unique(np.round(np.linspace(0, len(rest) - 1, budget - 1)).astype(int)) \
++        if budget > 1 else np.array([], dtype=int)
++    return [pool[0]] + [rest[i] for i in idx]
++
++
+ def _key(c):
+     return (_params(c["differentiation"]), _params(c["library"]), _params(c["optimizer"]))
+ 
+@@ -588,6 +605,18 @@ def _bad_rows(paths, bound):
+     return np.maximum.accumulate(bad, axis=1)
+ 
+ 
++def _horizon_errors(paths, truth, scale, bad, horizons):
++    """Per-step squared normalized error se (M, H) of rollouts (steps 1..H on axis 1; failed
++    steps charged MAX_ERROR²) and, per horizon h, the members' RMS error over steps 1..h
++    capped at MAX_ERROR (MAX_ERROR for a member failed by step h)."""
++    with np.errstate(all="ignore"):
++        se = np.mean(((paths - truth) / scale) ** 2, axis=2)
++    se = np.where(bad, MAX_ERROR ** 2, se)
++    cs = np.cumsum(se, axis=1)
++    return se, [np.where(bad[:, h - 1], MAX_ERROR, np.minimum(np.sqrt(cs[:, h - 1] / h),
++                                                              MAX_ERROR)) for h in horizons]
++
++
+ def _origins(n, hmax, n_origins):
+     last = n - 1 - hmax
+     if last < 0:
+@@ -629,13 +658,8 @@ def _unit_scores(model, data, unit, refs, scales, horizons, n_origins, bound, ic
+             idx = org[:, None] + np.arange(hmax + 1)[None, :]
+             paths = _rk4_paths(f, x[org], tg[idx], None if u is None else u[idx])
+             bad = _bad_rows(paths, bound)
+-            with np.errstate(all="ignore"):
+-                se = np.mean(((paths - x[idx]) / s_x) ** 2, axis=2)      # (M, H+1)
+-            se = np.where(bad, MAX_ERROR ** 2, se)
+-            csum = np.cumsum(se[:, 1:], axis=1)
+-            for j, hz in enumerate(horizons):
+-                e = np.sqrt(csum[:, hz - 1] / hz)
+-                e = np.where(bad[:, hz], MAX_ERROR, np.minimum(e, MAX_ERROR))
++            _, errs = _horizon_errors(paths[:, 1:], x[idx[:, 1:]], s_x, bad[:, 1:], horizons)
++            for j, e in enumerate(errs):
+                 roll[j] += float(np.sum(e))
+             n_members += org.size
+             n_fail += int(np.sum(bad[:, -1]))
+@@ -721,6 +745,16 @@ def _scales(data, segs, ref):
+     return sx, sd, float(np.max(np.abs(xs)))
+ 
+ 
++def _cached_rows(cache, data, sp, c, fi):
++    """Training (Θ, Ẋ) of fold fi for candidate c, shared by candidates with the same
++    differentiation and library."""
++    k = (repr(_params(c["differentiation"])), repr(_params(c["library"])), fi)
++    if k not in cache:
++        cache[k] = _rows(data, sp.folds[fi].train, _build(c, "differentiation"),
++                         _build(c, "library"))
++    return cache[k]
++
++
+ def evaluate(pool, data, sp: Split, *, reference=None, horizons=DEFAULT_HORIZONS,
+              n_origins: int = 20, n_bootstrap: int = 8, n_blocks: int = 10, seed: int = 0,
+              fit_options=None):
+@@ -735,13 +769,6 @@ def evaluate(pool, data, sp: Split, *, reference=None, horizons=DEFAULT_HORIZONS
+     ic_stride = 2 * reach(ref, data.h_min()) + 1
+     refs = [[[ref.apply(*data.seg(s)[:2]) for s in unit] for unit in f.valid] for f in sp.folds]
+     row_cache = {}
+-
+-    def rows_of(c, fi):
+-        k = (repr(_params(c["differentiation"])), repr(_params(c["library"])), fi)
+-        if k not in row_cache:
+-            row_cache[k] = _rows(data, sp.folds[fi].train, _build(c, "differentiation"),
+-                                 _build(c, "library"))
+-        return row_cache[k]
+     for i, c in enumerate(pool):
+         row = {"index": i}
+         unit_rows, ic_res, cf = [], [], []
+@@ -786,7 +813,8 @@ def evaluate(pool, data, sp: Split, *, reference=None, horizons=DEFAULT_HORIZONS
+                                             axis=0).tolist()
+         row["rollout_failures"] = int(sum(u["rollout_failures"] for u in unit_rows))
+         row["rollout_members"] = int(sum(u["rollout_members"] for u in unit_rows))
+-        st, jc, nb = _stability(m, lambda: rows_of(c, fi), n_bootstrap, n_blocks, seed)
++        st, jc, nb = _stability(m, lambda: _cached_rows(row_cache, data, sp, c, fi),
++                                n_bootstrap, n_blocks, seed)
+         n_fits += nb
+         row["stability"], row["jaccard"] = st, jc
+         row.update(_information(ic_res, m.coefficients, data.n_state))
+@@ -825,10 +853,9 @@ def select(results, criterion: str, rule: str = "auto", tolerance: float = TOLER
+         raise ValueError(f"criterion must be one of {sorted(CRITERIA)}, got {criterion!r}")
+     col, sense = CRITERIA[criterion]
+     loss = np.array([_f(r.get(col)) for r in table], dtype=np.float64)
+-    if sense == "max":
+-        loss = 1.0 - loss
+     units = [r.get(col + "_units") or [] for r in table]
+     if sense == "max":
++        loss = 1.0 - loss
+         units = [[1.0 - v for v in u] for u in units]
+     ok = np.isfinite(loss) & np.array([r.get("failed") is None for r in table])
+     if not ok.any():
+@@ -852,11 +879,7 @@ def select(results, criterion: str, rule: str = "auto", tolerance: float = TOLER
+     else:
+         raise ValueError(f"rule must be 'auto', '1se', 'tolerance' or 'min', got {rule!r}")
+     elig = np.flatnonzero(ok & (loss <= bound))
+-
+-    def key(i):
+-        sp = _f(table[i].get("sparsity"))
+-        return (table[i]["n_terms"], -sp if np.isfinite(sp) else 0.0, i)
+-    chosen = int(min(elig, key=key))
++    chosen = int(min(elig, key=lambda i: _tie_key(table, i)))
+     return chosen, {"criterion": criterion, "rule": rule, "best_index": best,
+                     "best_score": float(loss[best]), "bound": float(bound), "se": se,
+                     "tolerance": tolerance if rule == "tolerance" else None,
+@@ -864,6 +887,12 @@ def select(results, criterion: str, rule: str = "auto", tolerance: float = TOLER
+                     "chosen_score": float(loss[chosen])}
+ 
+ 
++def _tie_key(table, i):
++    """Tie-break among eligible entries: fewest terms, largest sparsity parameter, pool order."""
++    sp = _f(table[i].get("sparsity"))
++    return (table[i]["n_terms"], -sp if np.isfinite(sp) else 0.0, i)
++
++
+ def _f(v):
+     try:
+         return float(v)
+@@ -907,30 +936,29 @@ def _validation_data(validation, dt, t, has_u):
+     return d
+ 
+ 
+-def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
+-         budget: int | None = None, horizons=None, refit=True, library=None,
+-         optimizer=None, differentiation=None, u=None, feature_names=None, control_names=None,
+-         time_unit=None, valid_fraction: float = 0.25, test_fraction: float = 0.0,
+-         scheme: str = "block", n_folds: int = 3, n_valid_blocks: int = 1, pool=None,
+-         criterion: str | None = None, rule: str = "auto", tolerance: float = TOLERANCE,
+-         reference=None, n_thresholds: int = 10, thresholds=None, alphas=None, degrees=None,
+-         differentiations=None, lags=None, n_origins: int = 20, n_bootstrap: int = 8,
+-         seed: int = 0, **unsupported):
+-    """Validation-based selection and refit; returns a fitted SINDy with `.selection`.
+-    See the module docstring and docs/guide/selection.md for every step and default."""
+-    from .model import SINDy
++_SPLIT_DEFAULTS = {"valid_fraction": 0.25, "test_fraction": 0.0, "scheme": "block",
++                   "n_folds": 3, "n_valid_blocks": 1}
++_REFIT_DATA = {"trajectories": "held-out trajectories", "explicit": "validation= data",
++               "rolling": "last fold, gap excluded", "block": "gap excluded"}
++
++
++def _check_unsupported(unsupported):
++    """Refuse keyword arguments tune does not implement (mode="shared" with sample weights,
++    the SINDy.fit defaults, are accepted and dropped)."""
+     if unsupported.get("mode", None) == "shared" and unsupported.get("weights", "samples") \
+             == "samples":
+         unsupported.pop("mode")
+         unsupported.pop("weights", None)
++    if "grid" in unsupported:
++        raise NotImplementedError("tune=True is not implemented for PDE fields (grid=); "
++                                  "select PDE settings explicitly (FEATURE_MATRIX PR-15)")
+     if unsupported:
+-        bad = sorted(unsupported)
+-        if "grid" in unsupported:
+-            raise NotImplementedError("tune=True is not implemented for PDE fields (grid=); "
+-                                      "select PDE settings explicitly (FEATURE_MATRIX PR-15)")
+-        raise NotImplementedError(f"tune=True does not support {bad} (supported: u, "
+-                                  "feature_names, control_names, time_unit and the selection "
+-                                  "options of sindy.select.tune)")
++        raise NotImplementedError(f"tune=True does not support {sorted(unsupported)} "
++                                  "(supported: u, feature_names, control_names, time_unit and "
++                                  "the selection options of sindy.select.tune)")
++
++
++def _check_tune_options(objective, lags, budget):
+     if objective not in OBJECTIVES:
+         raise ValueError(f"objective must be 'discovery' or 'forecasting', got {objective!r}")
+     if lags is not None:
+@@ -938,6 +966,109 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
+     if budget is not None and (isinstance(budget, bool) or not isinstance(budget, (int, np.integer))
+                                or budget < 1):
+         raise ValueError("budget must be a positive integer (number of candidate fits)")
++
++
++def _with_validation(data, validation, dt, t, split_kw):
++    """Training data followed by the explicit validation trajectories. Review M6-R8 (+ re-review
++    N-3): the internal-split options do not apply to explicit validation data."""
++    ignored = [f"{k}={split_kw[k]!r}" for k, default in _SPLIT_DEFAULTS.items()
++               if split_kw[k] != default]
++    if ignored:
++        raise ValueError(f"validation= was given, so {', '.join(ignored)} would be ignored: "
++                         "with explicit validation data all of x trains and every "
++                         "validation trajectory is one unit (nothing is sealed or cut into "
++                         "blocks); drop these options, or omit validation= to use the "
++                         "internal split")
++    v = _validation_data(validation, dt, t, data.us is not None)
++    if v.n_state != data.n_state:
++        raise ValueError("validation data have a different number of state variables")
++    return _Data(data.xs + v.xs, data.times + v.times,
++                 None if data.us is None else data.us + v.us,
++                 data.names, data.cnames, data.time_unit)
++
++
++def _tune_purge(h_min, differentiation, differentiations, pool, reference):
++    """Purge gap from the pool's differentiation axis (known before any data-scaled
++    threshold): the largest reach over it and the reference, plus one."""
++    if differentiations is None and pool is None:
++        probe = [differentiation] + _extra_differentiations()
++    else:
++        probe = list(differentiations or []) + [differentiation] + \
++            ([_build(c, "differentiation") for c in pool] if pool is not None else [])
++    return max([reach(d, h_min) for d in probe] + [reach(reference, h_min)]) + 1
++
++
++def _trim_horizons(hz, vlen, warn):
++    """The horizons a validation unit of vlen samples allows (else vlen - 1), with a warning."""
++    kept = tuple(h for h in hz if h <= vlen - 1)
++    warn.append(f"horizons {[h for h in hz if h > vlen - 1]} exceed the validation length "
++                f"({vlen} samples) and were dropped" + ("" if kept else
++                                                        f"; using horizon {vlen - 1}"))
++    return kept or (vlen - 1,)
++
++
++def _tune_pool(pool, data, sp, budget, warn, **pool_kw):
++    """(pool, info) within budget // folds candidates: the generated pool from the first fold's
++    training block (candidate_pool), or an explicit pool cut to its first entries."""
++    folds_used = len(sp.folds)
++    if pool is None:
++        pool_used, pinfo = candidate_pool(data, sp.folds[0].train, **pool_kw,
++                                          budget=max(1, budget // folds_used))
++    else:
++        pool_used, pinfo = list(pool), {"n_generated": len(pool), "truncated": 0}
++        if len(pool_used) * folds_used > budget:
++            keep = max(1, budget // folds_used)
++            pinfo["truncated"] = len(pool_used) - keep
++            pool_used = pool_used[:keep]
++    if pinfo.get("truncated"):
++        warn.append(f"pool truncated to {len(pool_used)} candidates by budget {budget} "
++                    f"({pinfo['truncated']} dropped deterministically)")
++    return pool_used, pinfo
++
++
++def _fold_segments(f):
++    """A fold's training segments followed by its validation segments."""
++    return list(f.train) + [s for un in f.valid for s in un]
++
++
++def _refit_segments(sp, fallback, refit):
++    """(segments, description) of the refit data."""
++    if fallback or refit == "all":
++        segs = _merge([s for f in sp.folds for s in _fold_segments(f)], sp)
++        return segs, ("all non-test data (fallback)" if fallback else
++                      "all non-test data (refit='all', gap included)")
++    last = sp.folds[-1]
++    if refit:
++        return _fold_segments(last), f"train + validation ({_REFIT_DATA[sp.kind]})"
++    return list(last.train), "training block only (refit=False)"
++
++
++def _support_change(cf, coefficients):
++    """(changed, active before, active after) between the selected candidate's last-fold
++    training coefficients cf[-1] and the refit; changed is None when not comparable."""
++    if not cf or cf[-1] is None:
++        return None, 0, 0
++    before = np.abs(np.asarray(cf[-1])) > 0
++    after = np.abs(np.asarray(coefficients)) > 0
++    if before.shape != after.shape:
++        return None, 0, 0
++    return bool(np.any(before != after)), int(before.sum()), int(after.sum())
++
++
++def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
++         budget: int | None = None, horizons=None, refit=True, library=None,
++         optimizer=None, differentiation=None, u=None, feature_names=None, control_names=None,
++         time_unit=None, valid_fraction: float = 0.25, test_fraction: float = 0.0,
++         scheme: str = "block", n_folds: int = 3, n_valid_blocks: int = 1, pool=None,
++         criterion: str | None = None, rule: str = "auto", tolerance: float = TOLERANCE,
++         reference=None, n_thresholds: int = 10, thresholds=None, alphas=None, degrees=None,
++         differentiations=None, lags=None, n_origins: int = 20, n_bootstrap: int = 8,
++         seed: int = 0, **unsupported):
++    """Validation-based selection and refit; returns a fitted SINDy with `.selection`.
++    See the module docstring and docs/guide/selection.md for every step and default."""
++    from .model import SINDy
++    _check_unsupported(unsupported)
++    _check_tune_options(objective, lags, budget)
+     t0 = time.perf_counter()
+     library = _lib.Polynomial(2) if library is None else library
+     optimizer = _opt.STLSQ() if optimizer is None else optimizer
+@@ -945,99 +1076,50 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
+     if hasattr(library, "transform_field") or hasattr(library, "weak_rows"):
+         raise NotImplementedError("tune=True is not implemented for PDE / weak libraries")
+     criterion = criterion or OBJECTIVES[objective]
++    split_kw = {"valid_fraction": valid_fraction, "test_fraction": test_fraction,
++                "scheme": scheme, "n_folds": n_folds, "n_valid_blocks": n_valid_blocks}
+     data, _ = _data(x, dt, t, u, feature_names, control_names, time_unit)
+     n_train_traj = len(data.xs)
+     if validation is not None:
+-        # review M6-R8: the internal-split options do not apply to explicit validation data
+-        ignored = [f"{k}={val!r}" for k, val, default in (
+-            ("valid_fraction", valid_fraction, 0.25), ("test_fraction", test_fraction, 0.0),
+-            ("scheme", scheme, "block"), ("n_folds", n_folds, 3),
+-            ("n_valid_blocks", n_valid_blocks, 1)) if val != default]   # + re-review N-3
+-        if ignored:
+-            raise ValueError(f"validation= was given, so {', '.join(ignored)} would be ignored: "
+-                             "with explicit validation data all of x trains and every "
+-                             "validation trajectory is one unit (nothing is sealed or cut into "
+-                             "blocks); drop these options, or omit validation= to use the "
+-                             "internal split")
+-        v = _validation_data(validation, dt, t, data.us is not None)
+-        if v.n_state != data.n_state:
+-            raise ValueError("validation data have a different number of state variables")
+-        data = _Data(data.xs + v.xs, data.times + v.times,
+-                     None if data.us is None else data.us + v.us,
+-                     feature_names, control_names, time_unit)
++        data = _with_validation(data, validation, dt, t, split_kw)
+     reference = DEFAULT_REFERENCE if reference is None else reference
+     warn = []
+     hz = tuple(DEFAULT_HORIZONS if horizons is None else (int(h) for h in horizons))
+     if not hz or min(hz) < 1:
+         raise ValueError("horizons must be positive step counts")
+-    # purge from the pool's differentiation/lag axes (known before any data-scaled threshold)
+-    if differentiations is None and pool is None:
+-        probe = [differentiation, _diff.FiniteDifference(order=4),
+-                 _diff.SmoothedFiniteDifference(window_length=7),
+-                 _diff.SmoothedFiniteDifference(window_length=15)]
+-    else:
+-        probe = list(differentiations or []) + [differentiation] + \
+-            ([_build(c, "differentiation") for c in pool] if pool is not None else [])
+     h_min = data.h_min()
+-    purge = max([reach(d, h_min) for d in probe] + [reach(reference, h_min)]) + 1 \
+-        + (max(lags) - 1 if lags else 0)
+     n_explicit = len(data.xs) - n_train_traj
+-    sp = split([xi.shape[0] for xi in data.xs], valid_fraction=valid_fraction,
+-               test_fraction=test_fraction, purge=purge, scheme=scheme, n_folds=n_folds,
+-               n_valid_blocks=n_valid_blocks, n_explicit=n_explicit)
++    sp = split([xi.shape[0] for xi in data.xs], **split_kw, n_explicit=n_explicit,
++               purge=_tune_purge(h_min, differentiation, differentiations, pool, reference))
++    budget = DEFAULT_BUDGET if budget is None else budget
+     settings = {"objective": objective, "criterion": criterion, "rule": rule,
+                 "tolerance": tolerance, "horizons": list(hz), "reference": _params(reference),
+-                "valid_fraction": valid_fraction, "test_fraction": test_fraction,
+-                "scheme": scheme, "n_folds": n_folds, "n_valid_blocks": n_valid_blocks,
+-                "n_origins": n_origins, "n_bootstrap": n_bootstrap, "seed": seed,
+-                "budget": budget if budget is not None else DEFAULT_BUDGET,
+-                "refit": refit, "max_error": MAX_ERROR}
++                **split_kw, "n_origins": n_origins, "n_bootstrap": n_bootstrap, "seed": seed,
++                "budget": budget, "refit": refit, "max_error": MAX_ERROR}
+     if n_explicit:                  # explicit validation: the internal-split options are unused
+-        settings.update(dict.fromkeys(("valid_fraction", "test_fraction", "scheme", "n_folds",
+-                                       "n_valid_blocks")))
+-    budget = DEFAULT_BUDGET if budget is None else int(budget)
++        settings.update(dict.fromkeys(split_kw))
++    budget = int(budget)
+     # fallback: too little data for a reliable split → the frozen defaults, flagged
+     p_base = len(library.terms(data.n_state + (0 if data.us is None else data.us[0].shape[1])))
+     min_tr = max(MIN_TRAIN, 2 * p_base)
+     min_va = max(MIN_VALID, 2 * reach(reference, h_min) + 3)
+-    short = [f for f in sp.folds if sum(s.n for s in f.train) < min_tr
+-             or any(sum(s.n for s in un) < min_va for un in f.valid)]
+     vlen = min(sum(s.n for s in un) for f in sp.folds for un in f.valid)
+-    if not short and max(hz) > vlen - 1:
+-        kept = tuple(h for h in hz if h <= vlen - 1)
+-        warn.append(f"horizons {[h for h in hz if h > vlen - 1]} exceed the validation length "
+-                    f"({vlen} samples) and were dropped" + ("" if kept else
+-                                                            f"; using horizon {vlen - 1}"))
+-        hz = kept or (vlen - 1,)
++    fallback = vlen < min_va or any(sum(s.n for s in f.train) < min_tr for f in sp.folds)
++    if not fallback and max(hz) > vlen - 1:
++        hz = _trim_horizons(hz, vlen, warn)
+         settings["horizons_used"] = list(hz)
+-    folds_used = len(sp.folds)
+-    base_entry = {"differentiation": _params(differentiation), "library": _params(library),
+-                  "optimizer": _params(optimizer), "sparsity": _sparsity_param(optimizer),
+-                  "base": True}
+-    if short:
++    if fallback:
+         warn.append(f"frozen-default fallback: too few samples for a reliable split (need "
+                     f">= {min_tr} training and >= {min_va} validation samples per unit); fitted "
+                     "the base configuration on all non-test data without selection")
+-        pool_used, table, coefs, failures, n_fits = [base_entry], [], [], [], 0
+-        chosen, info, fallback, pinfo = 0, {"rule": "fallback"}, True, {}
++        pool_used = [_base_entry(differentiation, library, optimizer)]
++        table, coefs, failures, n_fits = [], [], [], 0
++        chosen, info, pinfo = 0, {"rule": "fallback"}, {}
+     else:
+-        fallback = False
+-        if pool is None:
+-            pool_used, pinfo = candidate_pool(
+-                data, sp.folds[0].train, library=library, optimizer=optimizer,
+-                differentiation=differentiation, n_thresholds=n_thresholds,
+-                thresholds=thresholds, alphas=alphas, degrees=degrees,
+-                differentiations=differentiations, lags=lags,
+-                budget=max(1, budget // folds_used))
+-        else:
+-            pool_used, pinfo = list(pool), {"n_generated": len(pool), "truncated": 0}
+-            if len(pool_used) * folds_used > budget:
+-                keep = max(1, budget // folds_used)
+-                pinfo["truncated"] = len(pool_used) - keep
+-                pool_used = pool_used[:keep]
+-        if pinfo.get("truncated"):
+-            warn.append(f"pool truncated to {len(pool_used)} candidates by budget {budget} "
+-                        f"({pinfo['truncated']} dropped deterministically)")
++        pool_used, pinfo = _tune_pool(
++            pool, data, sp, budget, warn, library=library, optimizer=optimizer,
++            differentiation=differentiation, n_thresholds=n_thresholds, thresholds=thresholds,
++            alphas=alphas, degrees=degrees, differentiations=differentiations)
+         table, coefs, failures, n_fits = evaluate(
+             pool_used, data, sp, reference=reference, horizons=hz, n_origins=n_origins,
+             n_bootstrap=n_bootstrap, seed=seed,
+@@ -1049,40 +1131,19 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
+             chosen = 0
+     c = pool_used[chosen]
+     model = SINDy(_build(c, "library"), _build(c, "optimizer"), _build(c, "differentiation"))
+-    last = sp.folds[-1]
+-    if fallback:
+-        segs = [s for f in sp.folds for s in f.train] + [s for f in sp.folds for un in f.valid
+-                                                         for s in un]
+-        segs = _merge(sorted(set(segs), key=lambda s: (s.traj, s.start)), sp)
+-        what = "all non-test data (fallback)"
+-    elif refit == "all":
+-        segs = _merge([s for f in sp.folds for s in f.train] +
+-                      [s for f in sp.folds for un in f.valid for s in un], sp)
+-        what = "all non-test data (refit='all', gap included)"
+-    elif refit:
+-        segs = list(last.train) + [s for un in last.valid for s in un]
+-        what = "train + validation (" + {
+-            "trajectories": "held-out trajectories", "explicit": "validation= data",
+-            "rolling": "last fold, gap excluded", "block": "gap excluded"}[sp.kind] + ")"
+-    else:
+-        segs = list(last.train)
+-        what = "training block only (refit=False)"
++    segs, what = _refit_segments(sp, fallback, refit)
+     xf, samp, uf = _fit_kwargs(data, segs)
+     model.fit(xf, u=uf, feature_names=feature_names, control_names=control_names,
+               time_unit=time_unit, **samp)
+     n_fits += 1
+     # diagnostic (M6c smoke): the refit on more data can change the selected support, e.g. a
+     # coefficient at the threshold; selection itself saw the training-block support
+-    refit_changed = None
+-    if not fallback and coefs and coefs[chosen] and coefs[chosen][-1] is not None:
+-        before = np.abs(np.asarray(coefs[chosen][-1])) > 0
+-        after = np.abs(np.asarray(model.coefficients)) > 0
+-        if before.shape == after.shape:
+-            refit_changed = bool(np.any(before != after))
+-            if refit_changed and refit is not False:
+-                warn.append(f"the refit on {what} changed the selected support "
+-                            f"({int(before.sum())} -> {int(after.sum())} active "
+-                            "coefficients); some coefficients lie near the sparsity threshold")
++    refit_changed, n_before, n_after = _support_change(
++        coefs[chosen] if coefs else None, model.coefficients)       # no coefs: fallback
++    if refit_changed and refit is not False:
++        warn.append(f"the refit on {what} changed the selected support "
++                    f"({n_before} -> {n_after} active "
++                    "coefficients); some coefficients lie near the sparsity threshold")
+     split_d = sp.as_dict()
+     split_d["describe"] = sp.describe()
+     report = SelectionReport(
+@@ -1129,20 +1190,14 @@ def tune_context(context, *, kind, dt, u, lags, library, optimizer, differentiat
+             raise ValueError("horizons must be positive step counts")
+         horizons = tuple(int(h) for h in horizons)
+     if kind == "state":
+-        axes = {}
+-        if library is not None:
+-            axes["degrees"] = ()
+-        if differentiation is not None:
+-            axes["differentiations"] = [differentiation]
+-        if optimizer is not None:
+-            axes["thresholds"] = ()
++        axes = {k: v for k, v, given in (("degrees", (), library), ("thresholds", (), optimizer),
++                                         ("differentiations", [differentiation], differentiation))
++                if given is not None}                     # a given component fixes its axis
+         m = tune(context, dt=dt, u=u, objective="forecasting", refit="all", library=library,
+                  optimizer=optimizer, differentiation=differentiation, horizons=horizons,
+                  **axes, **fit_kw)
+-        rep = m.selection
+-        msg = next((w for w in rep.warnings if w.startswith("frozen-default")), "") \
+-            if rep.fallback else ""
+-        return m, rep, msg
++        rep = m.selection                     # only the fallback warns "frozen-default ..."
++        return m, rep, next((w for w in rep.warnings if w.startswith("frozen-default")), "")
+     if kind not in ("discrete", "history"):
+         raise ValueError(f"kind must be 'state', 'discrete' or 'history', got {kind!r}")
+     if differentiation is not None:
+@@ -1150,7 +1205,7 @@ def tune_context(context, *, kind, dt, u, lags, library, optimizer, differentiat
+     return _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons)
+ 
+ 
+-def _map_model(kind, c, lags_default=1):
++def _map_model(kind, c):
+     from .model import DiscreteSINDy
+     lib, opt = _build(c, "library"), _build(c, "optimizer")
+     if kind == "discrete":
+@@ -1159,6 +1214,10 @@ def _map_model(kind, c, lags_default=1):
+     return HistoryModel(int(c["lags"]), lib, opt)
+ 
+ 
++def _map_fit(model, kind, x, dt, u, fit_kw):
++    return model.fit(x, **({} if kind == "discrete" else {"dt": dt}), u=u, **fit_kw)
++
++
+ def _map_rows(kind, x, u, lags, library):
+     """(Θ, next-state targets) of one block for a discrete map or delay map (within the block)."""
+     if kind == "discrete":
+@@ -1171,97 +1230,71 @@ def _map_rows(kind, x, u, lags, library):
+     return library.transform(zu), y
+ 
+ 
+-def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons=None):
+-    t0 = time.perf_counter()
+-    x = as_states(context, "context")
+-    uu = None if u is None else as_states(u, "u")
+-    n, d = x.shape
+-    n_u = 0 if uu is None else uu.shape[1]
+-    lib0 = _lib.Polynomial(2) if library is None else library
+-    opt0 = _opt.STLSQ() if optimizer is None else optimizer
+-    if kind == "history":
+-        from .forecasting import DEFAULT_LAGS
+-        lag_axis = (1, 2, 4, 8) if lags is None else (int(lags),)
+-        base_l = DEFAULT_LAGS if lags is None else int(lags)
+-    else:
+-        lag_axis, base_l = (1,), 1
+-    purge = max(lag_axis) + 1                      # window length - 1 + target reach (1) + 1
+-    sp = split([n], valid_fraction=0.25, purge=purge)
+-    f = sp.folds[0]
+-    (tr,), ((va,),) = f.train, f.valid
+-    warn = []
+-    n_in = (base_l * d if kind == "history" else d) + n_u
+-    min_tr = max(MIN_TRAIN, 2 * len(lib0.terms(n_in)))
+-    hz_all = DEFAULT_HORIZONS if horizons is None else horizons
+-    min_va = max(MIN_VALID, base_l + min(hz_all) + 1)
+-    base = {"kind": kind, "lags": base_l if kind == "history" else None,
+-            "library": _params(lib0), "optimizer": _params(opt0),
+-            "sparsity": _sparsity_param(opt0), "base": True}
+-    split_d = sp.as_dict()
+-    split_d["describe"] = sp.describe()
+-    settings = {"objective": "forecasting", "criterion": "rollout", "kind": kind,
+-                "valid_fraction": 0.25, "max_error": MAX_ERROR, "refit": "all"}
++def _map_lags(kind, lags):
++    """(searched lag axis, base L): history with lags=None tunes L over (1, 2, 4, 8)."""
++    if kind != "history":
++        return (1,), 1
++    from .forecasting import DEFAULT_LAGS
++    return ((1, 2, 4, 8), DEFAULT_LAGS) if lags is None else ((int(lags),), int(lags))
+ 
+-    def finish(model, pool, table, chosen, info, n_fits, fallback, msg):
+-        model.fit(x, **({} if kind == "discrete" else {"dt": dt}), u=uu, **fit_kw)
+-        if kind == "history":       # review M6-R3: the history length searched and chosen
+-            settings["lags"] = sorted({int(c["lags"]) for c in pool})
+-            settings["lags_chosen"] = int(model.lags)
+-        rep = SelectionReport(
+-            objective="forecasting", criterion="rollout", rule=info.get("rule"), pool=pool,
+-            table=table, chosen=chosen, selection=info, split=split_d, n_fits=n_fits + 1,
+-            wall_time=time.perf_counter() - t0, failures=[r for r in table if r.get("failed")],
+-            warnings=warn, settings=settings,
+-            refit={"data": "whole context", "segments": [Segment(0, 0, n).as_dict()]},
+-            fallback=fallback)
+-        return model, rep, msg
+-
+-    if tr.n < min_tr or va.n < min_va:
+-        msg = (f"frozen-default fallback: context of {n} samples too short for a reliable "
+-               f"split (need >= {min_tr} training and >= {min_va} validation samples)")
+-        warn.append(msg)
+-        return finish(_map_model(kind, base), [base], [], 0, {"rule": "fallback"}, 0, True, msg)
+-    xt, ut = x[tr.start:tr.stop], None if uu is None else uu[tr.start:tr.stop]
+-    xv, uv = x[va.start:va.stop], None if uu is None else uu[va.start:va.stop]
+-    lag_axis = tuple(L for L in lag_axis if L == base_l or
+-                     2 * len(lib0.terms(L * d + n_u)) <= tr.n - L)
+-    # delay libraries grow fast (P ~ (L·D)^degree): degree <= 2 for history maps, and a
+-    # (L, library) pair is skipped unless the training block has >= 2 P windows
+-    degrees = () if library is not None else ((1, 2) if kind == "history" else (1, 2, 3))
+-    libs = [lib0] if not degrees else [_lib.Polynomial(g) for g in degrees]
+-    pool, seen = [base], {repr((base["lags"], base["library"], base["optimizer"]))}
++
++def _map_inputs(kind, L, d, n_u):
++    """Library input width of a map: L·D delayed states (history) or D states, plus controls."""
++    return (L * d if kind == "history" else d) + n_u
++
++
++def _map_entry(kind, L, lib, opt):
++    return {"kind": kind, "lags": L if kind == "history" else None, "library": _params(lib),
++            "optimizer": _params(opt), "sparsity": _sparsity_param(opt)}
++
++
++def _map_key(c):
++    return (c["lags"], c["library"], c["optimizer"])
++
++
++def _map_pool(kind, base, xt, ut, lag_axis, libs, opt0, fixed_optimizer, n_u):
++    """Base entry, then every (L, library) pair the training block can carry (>= 2 P windows)
++    with the data-scaled threshold grid of its training rows (or the given optimizer)."""
++    d, n_tr = xt.shape[1], xt.shape[0]
++    pool, seen = [base], {repr(_map_key(base))}
+     for L in lag_axis:
+         for lib in libs:
+-            if 2 * len(lib.terms(L * d + n_u if kind == "history" else d + n_u)) > tr.n - L:
++            if 2 * len(lib.terms(_map_inputs(kind, L, d, n_u))) > n_tr - L:
+                 continue
+-            if optimizer is not None:
+-                grid = [None]
+-            else:
+-                theta, y = _map_rows(kind, xt, ut, L, lib)
+-                grid = _grid(theta, y, opt0, 10)
++            grid = [None] if fixed_optimizer else _grid(*_map_rows(kind, xt, ut, L, lib), opt0, 10)
+             for thr in grid:
+                 opt = _with_sparsity(opt0, None if thr is None else float(thr), None)
+-                c = {"kind": kind, "lags": L if kind == "history" else None,
+-                     "library": _params(lib), "optimizer": _params(opt),
+-                     "sparsity": _sparsity_param(opt)}
+-                k = repr((c["lags"], c["library"], c["optimizer"]))
+-                if k not in seen:
+-                    seen.add(k)
+-                    pool.append(c)
+-    if len(pool) > DEFAULT_BUDGET:
+-        rest = pool[1:]
+-        idx = np.unique(np.round(np.linspace(0, len(rest) - 1, DEFAULT_BUDGET - 1)).astype(int))
+-        warn.append(f"pool truncated to {DEFAULT_BUDGET} candidates")
+-        pool = [pool[0]] + [rest[i] for i in idx]
+-    lmax = max(c["lags"] or 1 for c in pool)
+-    hz = tuple(h for h in hz_all if h <= va.n - lmax) or (va.n - lmax,)
+-    if hz != hz_all:
+-        warn.append(f"horizons {list(hz_all)} reduced to {list(hz)} by the validation length")
+-    settings["horizons_used"] = list(hz)
++                _add_new(pool, seen, _map_key, _map_entry(kind, L, lib, opt))
++    return pool
++
++
++def _map_scores(model, kind, L, xv, uv, hz, sx, bound):
++    """Rollout criteria of a fitted map on the validation block: up to 20 origins, each
++    forecasting max(hz) steps from its own window (history: the L samples ending there)."""
++    hmax = max(hz)
++    org = (L - 1) + _origins(xv.shape[0] - (L - 1), hmax, 20)
++    win = np.stack([xv[o - L + 1:o + 1] for o in org]) if kind == "history" else xv[org]
++    uf = None if uv is None else np.stack([uv[o:o + hmax] for o in org])
++    with warnings.catch_warnings(), np.errstate(all="ignore"):
++        warnings.simplefilter("ignore")
++        out = model.forecast(win, steps=hmax, u=uf)
++    paths = out.states
++    truth = np.stack([xv[o + 1:o + hmax + 1] for o in org])
++    bad = _bad_rows(paths, bound)
++    se, errs = _horizon_errors(paths, truth, sx, bad, hz)
++    by_h = [float(np.mean(e)) for e in errs]
++    return {"n_terms": int(model.complexity), "rollout": float(np.mean(by_h)),
++            "rollout_units": [float(np.mean(by_h))], "rollout_by_horizon": by_h,
++            "one_step": float(np.mean(np.minimum(se[:, 0], MAX_ERROR ** 2))),
++            "rollout_failures": int(np.sum(bad[:, -1])), "rollout_members": int(org.size)}
++
++
++def _map_table(kind, pool, train, valid, dt, fit_kw, hz):
++    """Fit every candidate on the training block, score it on the validation block."""
++    (xt, ut), (xv, uv) = train, valid
+     sx = np.std(xt, axis=0)
+     sx = np.maximum(sx, 1e-6 * np.max(sx) + 1e-12)
+     bound = 1e3 * max(float(np.max(np.abs(xt))), 1e-12)
+-    hmax = max(hz)
+     table, n_fits = [], 0
+     for i, c in enumerate(pool):
+         row = {"index": i, "sparsity": c.get("sparsity"), "derivative": float("nan"),
+@@ -1271,41 +1304,76 @@ def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons=N
+             m = _map_model(kind, c)
+             with warnings.catch_warnings():
+                 warnings.simplefilter("ignore")
+-                m.fit(xt, **({} if kind == "discrete" else {"dt": dt}), u=ut, **fit_kw)
++                _map_fit(m, kind, xt, dt, ut, fit_kw)
+             n_fits += 1
+-            L = c["lags"] or 1
+-            org = np.arange(L - 1, va.n - hmax)
+-            org = org[np.unique(np.round(np.linspace(0, org.size - 1, min(20, org.size)))
+-                                .astype(int))]
+-            win = np.stack([xv[o - L + 1:o + 1] for o in org]) if kind == "history" \
+-                else xv[org]
+-            uf = None if uv is None else np.stack([uv[o:o + hmax] for o in org])
+-            with warnings.catch_warnings(), np.errstate(all="ignore"):
+-                warnings.simplefilter("ignore")
+-                out = m.forecast(win, steps=hmax, u=uf)
+-            paths = out.states
+-            truth = np.stack([xv[o + 1:o + hmax + 1] for o in org])
+-            bad = _bad_rows(paths, bound)
+-            with np.errstate(all="ignore"):
+-                se = np.mean(((paths - truth) / sx) ** 2, axis=2)
+-            se = np.where(bad, MAX_ERROR ** 2, se)
+-            cs = np.cumsum(se, axis=1)
+-            by_h = []
+-            for hzz in hz:
+-                e = np.sqrt(cs[:, hzz - 1] / hzz)
+-                by_h.append(float(np.mean(np.where(bad[:, hzz - 1], MAX_ERROR,
+-                                                   np.minimum(e, MAX_ERROR)))))
+-            row.update({"n_terms": int(m.complexity), "rollout": float(np.mean(by_h)),
+-                        "rollout_units": [float(np.mean(by_h))], "rollout_by_horizon": by_h,
+-                        "one_step": float(np.mean(np.minimum(se[:, 0], MAX_ERROR ** 2))),
+-                        "rollout_failures": int(np.sum(bad[:, -1])),
+-                        "rollout_members": int(org.size)})
++            row.update(_map_scores(m, kind, c["lags"] or 1, xv, uv, hz, sx, bound))
+         except Exception as exc:                                      # noqa: BLE001
+             row.update({"failed": f"{type(exc).__name__}: {exc}", "n_terms": None,
+                         "rollout": float("inf"), "rollout_units": []})
+         table.append(row)
+-    chosen, info = select(table, "rollout")
+-    if chosen is None:
+-        warn.append("no candidate could be scored: base configuration kept")
+-        chosen = 0
+-    return finish(_map_model(kind, pool[chosen]), pool, table, chosen, info, n_fits, False, "")
++    return table, n_fits
++
++
++def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons=None):
++    t0 = time.perf_counter()
++    x = as_states(context, "context")
++    uu = None if u is None else as_states(u, "u")
++    n, d = x.shape
++    n_u = 0 if uu is None else uu.shape[1]
++    lib0 = _lib.Polynomial(2) if library is None else library
++    opt0 = _opt.STLSQ() if optimizer is None else optimizer
++    lag_axis, base_l = _map_lags(kind, lags)
++    purge = max(lag_axis) + 1                      # window length - 1 + target reach (1) + 1
++    sp = split([n], valid_fraction=0.25, purge=purge)
++    (tr,), ((va,),) = sp.folds[0].train, sp.folds[0].valid
++    warn, msg = [], ""
++    min_tr = max(MIN_TRAIN, 2 * len(lib0.terms(_map_inputs(kind, base_l, d, n_u))))
++    hz_all = DEFAULT_HORIZONS if horizons is None else horizons
++    min_va = max(MIN_VALID, base_l + min(hz_all) + 1)
++    base = {**_map_entry(kind, base_l, lib0, opt0), "base": True}
++    settings = {"objective": "forecasting", "criterion": "rollout", "kind": kind,
++                "valid_fraction": 0.25, "max_error": MAX_ERROR, "refit": "all"}
++    fallback = tr.n < min_tr or va.n < min_va
++    if fallback:
++        msg = (f"frozen-default fallback: context of {n} samples too short for a reliable "
++               f"split (need >= {min_tr} training and >= {min_va} validation samples)")
++        warn.append(msg)
++        pool, table, chosen, info, n_fits = [base], [], 0, {"rule": "fallback"}, 0
++    else:
++        xt, ut = x[tr.start:tr.stop], None if uu is None else uu[tr.start:tr.stop]
++        xv, uv = x[va.start:va.stop], None if uu is None else uu[va.start:va.stop]
++        lag_axis = tuple(L for L in lag_axis if L == base_l or
++                         2 * len(lib0.terms(L * d + n_u)) <= tr.n - L)
++        # delay libraries grow fast (P ~ (L·D)^degree): degree <= 2 for history maps, and a
++        # (L, library) pair is skipped unless the training block has >= 2 P windows
++        libs = [lib0] if library is not None else \
++            [_lib.Polynomial(g) for g in ((1, 2) if kind == "history" else (1, 2, 3))]
++        pool = _map_pool(kind, base, xt, ut, lag_axis, libs, opt0, optimizer is not None, n_u)
++        if len(pool) > DEFAULT_BUDGET:
++            warn.append(f"pool truncated to {DEFAULT_BUDGET} candidates")
++            pool = _thin(pool, DEFAULT_BUDGET)
++        lmax = max(c["lags"] or 1 for c in pool)
++        hz = tuple(h for h in hz_all if h <= va.n - lmax) or (va.n - lmax,)
++        if hz != hz_all:
++            warn.append(f"horizons {list(hz_all)} reduced to {list(hz)} by the validation length")
++        settings["horizons_used"] = list(hz)
++        table, n_fits = _map_table(kind, pool, (xt, ut), (xv, uv), dt, fit_kw, hz)
++        chosen, info = select(table, "rollout")
++        if chosen is None:
++            warn.append("no candidate could be scored: base configuration kept")
++            chosen = 0
++    model = _map_model(kind, pool[chosen])
++    _map_fit(model, kind, x, dt, uu, fit_kw)
++    if kind == "history":           # review M6-R3: the history length searched and chosen
++        settings["lags"] = sorted({int(c["lags"]) for c in pool})
++        settings["lags_chosen"] = int(model.lags)
++    split_d = sp.as_dict()
++    split_d["describe"] = sp.describe()
++    rep = SelectionReport(
++        objective="forecasting", criterion="rollout", rule=info.get("rule"), pool=pool,
++        table=table, chosen=chosen, selection=info, split=split_d, n_fits=n_fits + 1,
++        wall_time=time.perf_counter() - t0, failures=[r for r in table if r.get("failed")],
++        warnings=warn, settings=settings,
++        refit={"data": "whole context", "segments": [Segment(0, 0, n).as_dict()]},
++        fallback=fallback)
++    return model, rep, msg

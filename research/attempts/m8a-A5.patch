@@ -1,0 +1,116 @@
+diff --git a/src/sindy/differentiation.py b/src/sindy/differentiation.py
+index 1a84bd9b0..63c7f9d70 100644
+--- a/src/sindy/differentiation.py
++++ b/src/sindy/differentiation.py
+@@ -15,6 +15,7 @@ cancellation needs a uniform grid; upstream LD §4.1).
+ from __future__ import annotations
+ 
+ from dataclasses import dataclass, field, replace
++from functools import lru_cache
+ from math import factorial
+ from typing import Callable
+ 
+@@ -91,19 +92,29 @@ def finite_difference(x, dt=None, order: int = 2, d: int = 1,
+     out = np.full_like(x, np.nan)
+     for rows, offs in _stencils(x.shape[0], d, order, boundary):
+         if h is not None:                            # uniform: one weight vector per block
+-            w = np.broadcast_to(fornberg_weights(offs, d) / h ** d, (rows.size, offs.size))
++            w = np.broadcast_to(_int_weights(tuple(offs.tolist()), d) / h ** d,
++                                (rows.size, offs.size))
+         else:                                        # irregular: weights from actual offsets
+             idx = rows[:, None] + offs[None, :]
+             w = fornberg_weights(tt[idx] - tt[rows][:, None], d)
+-        acc = np.zeros((rows.size, x.shape[1]))
++        lo, hi = int(rows[0]), int(rows[-1]) + 1     # rows are consecutive: use slices
++        acc = out[lo:hi]
++        acc[...] = 0.0
+         for k, ok in enumerate(offs):
+             wk = w[:, k]
+             if h is None or wk[0] != 0.0:
+-                acc += wk[:, None] * x[rows + ok]
+-        out[rows] = acc
++                acc += wk[:, None] * x[lo + ok:hi + ok]
+     return out
+ 
+ 
++@lru_cache(maxsize=64)
++def _int_weights(offsets: tuple, d: int) -> np.ndarray:
++    """fornberg_weights on fixed integer offsets (read-only; reused by every uniform call)."""
++    w = fornberg_weights(np.array(offsets), d)
++    w.flags.writeable = False
++    return w
++
++
+ def _check_fd(order, d, boundary):
+     if isinstance(order, bool) or not isinstance(order, (int, np.integer)) or order < 1:
+         raise ValueError(f"order must be a positive integer, got {order!r}")
+diff --git a/src/sindy/libraries.py b/src/sindy/libraries.py
+index af8d7a453..5356e6857 100644
+--- a/src/sindy/libraries.py
++++ b/src/sindy/libraries.py
+@@ -64,21 +64,16 @@ def _cols(n_terms: int, columns):
+ def poly_exponents(d: int, degree: int, include_bias: bool = True,
+                    interaction_only: bool = False, include_interaction: bool = True) -> np.ndarray:
+     """Exponent matrix (P, d) in PySINDy / scikit-learn order (graded lexicographic)."""
+-    rows = []
++    blocks = [np.zeros((int(include_bias), d), dtype=int)]
+     if not include_interaction:
+-        if include_bias:
+-            rows.append((0,) * d)
+-        for e in range(1, degree + 1):
+-            for i in range(d):
+-                r = [0] * d
+-                r[i] = e
+-                rows.append(tuple(r))
++        blocks += [e * np.eye(d, dtype=int) for e in range(1, degree + 1)]
+     else:
+         it = combinations if interaction_only else combinations_with_replacement
+-        for deg in range(0 if include_bias else 1, degree + 1):
+-            for c in it(range(d), deg):
+-                rows.append(tuple(np.bincount(np.array(c, dtype=int), minlength=d)))
+-    return np.array(rows, dtype=int).reshape(len(rows), d)
++        for deg in range(1, degree + 1):
++            c = np.array(list(it(range(d), deg)), dtype=int).reshape(-1, deg)
++            flat = (np.arange(len(c))[:, None] * d + c).ravel()  # variable counts per row
++            blocks.append(np.bincount(flat, minlength=len(c) * d).reshape(len(c), d))
++    return np.concatenate(blocks)
+ 
+ 
+ def n_poly_terms(d: int, degree: int, include_bias: bool = True,
+@@ -138,24 +133,25 @@ def poly_name(exps, input_names) -> str:
+ 
+ 
+ def eval_monomials(x: np.ndarray, exps: np.ndarray) -> np.ndarray:
+-    """Columns prod_j x[:, j]**exps[k, j], with powers built by repeated multiplication."""
++    """Columns prod_j x[:, j]**exps[k, j], with powers built by repeated multiplication and
++    factors multiplied in increasing j. Powers are kept as contiguous rows (D, N)."""
+     n, d = x.shape
+     out = np.empty((n, exps.shape[0]))
+     if exps.shape[0] == 0:
+         return out
+     top = int(exps.max(initial=0))
+-    pw = [np.ones_like(x), x]
++    pw = [None, np.ascontiguousarray(x.T)]
+     for _ in range(2, top + 1):
+-        pw.append(pw[-1] * x)
+-    for k, row in enumerate(exps):
+-        nz = np.flatnonzero(row)
+-        if nz.size == 0:
+-            out[:, k] = 1.0
++        pw.append(pw[-1] * pw[1])
++    for k, row in enumerate(exps.tolist()):
++        f = [pw[e][j] for j, e in enumerate(row) if e]
++        col = out[:, k]
++        if len(f) < 2:
++            col[...] = f[0] if f else 1.0
+             continue
+-        col = pw[row[nz[0]]][:, nz[0]].copy()
+-        for j in nz[1:]:
+-            col *= pw[row[j]][:, j]
+-        out[:, k] = col
++        np.multiply(f[0], f[1], out=col)
++        for v in f[2:]:
++            col *= v
+     return out
+ 
+ 

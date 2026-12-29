@@ -1,0 +1,526 @@
+diff --git a/src/sindy/_validate.py b/src/sindy/_validate.py
+index 2d3f13637..6330b2bb3 100644
+--- a/src/sindy/_validate.py
++++ b/src/sindy/_validate.py
+@@ -58,32 +58,41 @@ def positive_scalar(v, name: str) -> float:
+     return f
+ 
+ 
+-def sample_times(n: int, dt=None, t=None):
+-    """Resolve the sampling of one trajectory of n samples: returns (h, t_array).
+-
+-    h is the uniform step (dt, or the step of a time array that is uniform to UNIFORM_RTOL) or
+-    None for an irregular grid; t_array is the validated time array (None when dt was given).
+-    Irregular grids are accepted and never treated as uniform (plan §6.2, PR-05)."""
++def _resolve_times(n, dt, t, need):
++    """Shared checks of sample_times / time_step: (dt, None, None) for a scalar dt, else
++    (mean step h, validated time array, max deviation of the steps from h)."""
+     if (dt is None) == (t is None):
+         raise ValueError("pass exactly one of dt (sampling interval) or t (sample times)")
+     if dt is not None:
+         if np.ndim(dt) != 0:
+             raise TypeError("dt must be a scalar; pass sample times as t=")
+-        return positive_scalar(dt, "dt"), None
++        return positive_scalar(dt, "dt"), None, None
+     tt = np.asarray(t, dtype=np.float64)
+     if tt.ndim == 0:
+         raise TypeError("t must be an array of sample times; pass a scalar interval as dt=")
+     if tt.ndim != 1 or tt.shape[0] != n:
+         raise ValueError(f"t must be 1-D with one time per sample ({n}), got shape {tt.shape}")
+     if n < 2:
+-        raise ValueError("at least two samples are needed to define the sampling")
++        raise ValueError(f"at least two samples are needed to {need}")
+     if not np.all(np.isfinite(tt)):
+         raise ValueError("t contains non-finite values")
+     d = np.diff(tt)
+     if np.any(d <= 0):
+         raise ValueError("t must be strictly increasing")
+     h = (tt[-1] - tt[0]) / (n - 1)
+-    return (float(h) if np.max(np.abs(d - h)) <= UNIFORM_RTOL * h else None), tt
++    return h, tt, np.max(np.abs(d - h))
++
++
++def sample_times(n: int, dt=None, t=None):
++    """Resolve the sampling of one trajectory of n samples: returns (h, t_array).
++
++    h is the uniform step (dt, or the step of a time array that is uniform to UNIFORM_RTOL) or
++    None for an irregular grid; t_array is the validated time array (None when dt was given).
++    Irregular grids are accepted and never treated as uniform (plan §6.2, PR-05)."""
++    h, tt, dev = _resolve_times(n, dt, t, "define the sampling")
++    if tt is None:
++        return h, None
++    return (float(h) if dev <= UNIFORM_RTOL * h else None), tt
+ 
+ 
+ def time_step(n: int, dt=None, t=None) -> float:
+@@ -92,28 +101,12 @@ def time_step(n: int, dt=None, t=None) -> float:
+     Exactly one of `dt` (positive scalar) or `t` (strictly increasing array of length n) is
+     required. A time array is accepted only if it is uniform to UNIFORM_RTOL; irregular grids
+     raise (DAT-03 / DIF-04, planned M4)."""
+-    if (dt is None) == (t is None):
+-        raise ValueError("pass exactly one of dt (sampling interval) or t (sample times)")
+-    if dt is not None:
+-        if np.ndim(dt) != 0:
+-            raise TypeError("dt must be a scalar; pass sample times as t=")
+-        return positive_scalar(dt, "dt")
+-    tt = np.asarray(t, dtype=np.float64)
+-    if tt.ndim == 0:
+-        raise TypeError("t must be an array of sample times; pass a scalar interval as dt=")
+-    if tt.ndim != 1 or tt.shape[0] != n:
+-        raise ValueError(f"t must be 1-D with one time per sample ({n}), got shape {tt.shape}")
+-    if n < 2:
+-        raise ValueError("at least two samples are needed to infer the sampling interval")
+-    if not np.all(np.isfinite(tt)):
+-        raise ValueError("t contains non-finite values")
+-    d = np.diff(tt)
+-    if np.any(d <= 0):
+-        raise ValueError("t must be strictly increasing")
+-    h = (tt[-1] - tt[0]) / (n - 1)
+-    if np.max(np.abs(d - h)) > UNIFORM_RTOL * h:
++    h, tt, dev = _resolve_times(n, dt, t, "infer the sampling interval")
++    if tt is None:
++        return h
++    if dev > UNIFORM_RTOL * h:
+         raise unsupported("DAT-03/DIF-04", "irregularly sampled t (max deviation "
+-                          f"{np.max(np.abs(d - h)) / h:.2e} of the mean step)", "M4")
++                          f"{dev / h:.2e} of the mean step)", "M4")
+     return float(h)
+ 
+ 
+diff --git a/src/sindy/model.py b/src/sindy/model.py
+index e2b3e5014..b99d6939a 100644
+--- a/src/sindy/model.py
++++ b/src/sindy/model.py
+@@ -124,34 +124,39 @@ def _times(xs, dt, t, multi):
+     if dt is None and t is None:
+         raise ValueError("the sampling interval is required: pass dt= or t= (PySINDy's "
+                          "silent default t=1 was removed upstream too)")
+-    n = len(xs)
+     if dt is not None:
+-        if np.ndim(dt) == 0:
+-            dts = [dt] * n
+-        elif multi and isinstance(dt, (list, tuple, np.ndarray)) and len(dt) == n:
+-            dts = list(dt)
+-        else:
+-            raise ValueError("dt must be a scalar, or (for a list of trajectories) a list with "
+-                             "one dt per trajectory; pass sample times as t=")
+-        return [sample_times(xi.shape[0], dt=h)[0] for xi, h in zip(xs, dts)]
+-    if multi and isinstance(t, (list, tuple)):
+-        if len(t) != n:
+-            raise ValueError("for a list of trajectories pass one t per trajectory")
+-        ts = list(t)
+-    elif multi and np.ndim(t) == 1 and len({xi.shape[0] for xi in xs}) == 1:
+-        ts = [t] * n                       # one shared grid for equally long trajectories
+-    elif multi:
+-        raise ValueError("for a list of trajectories pass a scalar dt, a list with one dt or t "
+-                         "per trajectory, or one time array shared by equally long trajectories")
+-    else:
+-        ts = [t]
++        return [sample_times(xi.shape[0], dt=h)[0] for xi, h in zip(xs, _dts(dt, len(xs), multi))]
+     out = []
+-    for xi, ti in zip(xs, ts):
++    for xi, ti in zip(xs, _ts(t, xs, multi)):
+         h, tt = sample_times(xi.shape[0], t=ti)
+         out.append(h if h is not None else tt)
+     return out
+ 
+ 
++def _dts(dt, n, multi):
++    """dt per trajectory: one scalar for all, or (for a list of trajectories) one each."""
++    if np.ndim(dt) == 0:
++        return [dt] * n
++    if multi and isinstance(dt, (list, tuple, np.ndarray)) and len(dt) == n:
++        return list(dt)
++    raise ValueError("dt must be a scalar, or (for a list of trajectories) a list with "
++                     "one dt per trajectory; pass sample times as t=")
++
++
++def _ts(t, xs, multi):
++    """Time array per trajectory: one each, or one shared by equally long trajectories."""
++    if not multi:
++        return [t]
++    if isinstance(t, (list, tuple)):
++        if len(t) != len(xs):
++            raise ValueError("for a list of trajectories pass one t per trajectory")
++        return list(t)
++    if np.ndim(t) == 1 and len({xi.shape[0] for xi in xs}) == 1:
++        return [t] * len(xs)               # one shared grid for equally long trajectories
++    raise ValueError("for a list of trajectories pass a scalar dt, a list with one dt or t "
++                     "per trajectory, or one time array shared by equally long trajectories")
++
++
+ def _controls(us, xs, multi):
+     """Validated controls (T_i, n_u) per trajectory, or None."""
+     if all(u is None for u in us):
+@@ -182,12 +187,62 @@ def _weights(sws, xs, multi):
+     return out
+ 
+ 
++def _check_controls(n_u, u):
++    """u must be given exactly when the model was fitted with controls."""
++    if not n_u and u is not None:
++        raise ValueError("the model was fitted without controls; u must be None")
++    if n_u and u is None:
++        raise ValueError(f"the model was fitted with {n_u} control input(s); pass u=")
++
++
++def _finite_rows(feats, z, ok, k):
++    """Θ (M, k) evaluated on the rows of z marked ok; the other rows are NaN."""
++    th = np.full((z.shape[0], k), np.nan)
++    if ok.any():
++        th[ok] = feats(z[ok])
++    return th
++
++
++def _member_controls(u, m):
++    """One control (callable, samples or None) per forecast member."""
++    return list(u) if _is_member_list(u, m) else [u] * m
++
++
+ def _is_member_list(u, m):
+     return (isinstance(u, (list, tuple)) and len(u) == m
+             and all(callable(v) or isinstance(v, np.ndarray) for v in u)) or \
+         (isinstance(u, np.ndarray) and u.ndim == 3)
+ 
+ 
++def _check_modes(thetas, mode, weights_mode):
++    if mode not in MODES:
++        raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
++    if weights_mode not in WEIGHTS:
++        raise ValueError(f"weights must be one of {WEIGHTS}, got {weights_mode!r}")
++    if weights_mode == "trajectories" and mode != "shared":
++        raise ValueError('weights="trajectories" applies to mode="shared" only')
++    if mode != "shared" and any(th.shape[0] == 0 for th in thetas):
++        raise ValueError("a trajectory has no samples left after dropping boundary rows")
++
++
++def _trajectory_weights(thetas, weights):
++    """Every trajectory's total weight is n_tot / B; sample weights only redistribute weight
++    within a trajectory (review M4 m-1)."""
++    b, n_tot = len(thetas), sum(th.shape[0] for th in thetas)
++    base = weights or [np.ones(th.shape[0]) for th in thetas]
++    if any(np.sum(w) <= 0 for w in base):
++        raise ValueError('weights="trajectories" needs a positive total sample weight '
++                         "in every trajectory")
++    return [w * (n_tot / b) / np.sum(w) for w in base]
++
++
++def _ensemble_info(res, mode):
++    c_list, incl = [r.coef_list for r in res], [r.inclusion for r in res]
++    if mode == "shared":
++        return {"coef_list": c_list[0], "inclusion": incl[0]}
++    return {"coef_list": np.array(c_list), "inclusion": np.array(incl)}
++
++
+ class _Model:
+     """Shared fitting, prediction and display; subclasses define the targets and forecasts."""
+     kind = ""
+@@ -222,48 +277,11 @@ class _Model:
+                   terms=None, term_names=None):
+         """Optimizer call(s) on the per-trajectory rows; store the fitted state. `terms` and
+         `term_names` override the library's (PDE libraries need the grid; sindy.pde)."""
+-        if mode not in MODES:
+-            raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
+-        if weights_mode not in WEIGHTS:
+-            raise ValueError(f"weights must be one of {WEIGHTS}, got {weights_mode!r}")
+-        if weights_mode == "trajectories" and mode != "shared":
+-            raise ValueError('weights="trajectories" applies to mode="shared" only')
+-        if mode != "shared" and any(th.shape[0] == 0 for th in thetas):
+-            raise ValueError("a trajectory has no samples left after dropping boundary rows")
+-        b = len(thetas)
++        _check_modes(thetas, mode, weights_mode)
+         if weights_mode == "trajectories":
+-            n_tot = sum(th.shape[0] for th in thetas)
+-            base = weights or [np.ones(th.shape[0]) for th in thetas]
+-            # every trajectory's total weight is n_tot / B; sample weights only redistribute
+-            # weight within a trajectory (review M4 m-1)
+-            if any(np.sum(w) <= 0 for w in base):
+-                raise ValueError('weights="trajectories" needs a positive total sample weight '
+-                                 "in every trajectory")
+-            weights = [w * (n_tot / b) / np.sum(w) for w in base]
++            weights = _trajectory_weights(thetas, weights)
++        res, coef, support, group = self._solve(thetas, targets, weights, mode)
+         opt_name = type(self.optimizer).__name__
+-        group = None
+-        if mode == "shared":
+-            theta, y = np.vstack(thetas), np.vstack(targets)
+-            if theta.shape[0] == 0:
+-                raise ValueError("no samples left after dropping boundary rows")
+-            if hasattr(self.optimizer, "fit_blocks"):    # resamples within trajectories (ENS-01)
+-                res = [self.optimizer.fit_blocks(thetas, targets, weights)]
+-            else:
+-                res = [self.optimizer.fit(theta, y) if weights is None else
+-                       self.optimizer.fit(theta, y, sample_weight=np.concatenate(weights))]
+-            coef, support = res[0].coef, res[0].support
+-        elif mode == "independent":
+-            res = [self.optimizer.fit(th, y) if weights is None else
+-                   self.optimizer.fit(th, y, sample_weight=w)
+-                   for th, y, w in zip(thetas, targets, weights or [None] * b)]
+-            coef, support = [r.coef for r in res], [r.support for r in res]
+-        else:
+-            if not hasattr(self.optimizer, "fit_group"):
+-                raise NotImplementedError(
+-                    f'mode="shared_support" needs a group-sparse optimizer and {opt_name} has '
+-                    "none (STLSQ provides a group threshold; FEATURE_MATRIX PR-02).")
+-            res, group = self.optimizer.fit_group(thetas, targets, weights)
+-            coef, support = [r.coef for r in res], [r.support for r in res]
+         for r in res:
+             _opt.warn_if_not_converged(opt_name, r.status, stacklevel=4)
+         coef = np.array(coef, dtype=np.float64)
+@@ -272,23 +290,46 @@ class _Model:
+             term_names = self.library.names(self._display_inputs(names, control_names))
+         if coef.shape[-2:] != (len(terms), n_state):
+             raise RuntimeError("optimizer returned coefficients of the wrong shape")
+-        status = FitStatus(res[0].status, sum(th.shape[0] for th in thetas), n_dropped, b,
+-                           supplied, smoothed, mode, tuple(r.status for r in res), weights_mode,
+-                           group, tuple(irregular))
++        status = FitStatus(res[0].status, sum(th.shape[0] for th in thetas), n_dropped,
++                           len(thetas), supplied, smoothed, mode, tuple(r.status for r in res),
++                           weights_mode, group, tuple(irregular))
+         self._fit = {"coef": coef, "support": np.array(support, dtype=bool),
+                      "feature_names": names, "control_names": control_names, "terms": terms,
+                      "term_names": list(term_names),
+                      "dt": time, "time_unit": time_unit, "status": status, "n_state": n_state,
+                      "n_control": len(control_names), "mode": mode, "grid": None}
+         if all(hasattr(r, "coef_list") for r in res):
+-            c_list, incl = [r.coef_list for r in res], [r.inclusion for r in res]
+-            self._fit["ensemble"] = {"coef_list": c_list[0] if mode == "shared" else
+-                                     np.array(c_list),
+-                                     "inclusion": incl[0] if mode == "shared" else np.array(incl)}
++            self._fit["ensemble"] = _ensemble_info(res, mode)
+         self._rhs_cache = {}
+         self.selection = None          # a new fit invalidates an earlier selection report
+         return self
+ 
++    def _solve(self, thetas, targets, weights, mode):
++        """(optimizer results, coefficients, support, group diagnostics) for one mode."""
++        opt = self.optimizer
++        if mode == "shared":
++            theta, y = np.vstack(thetas), np.vstack(targets)
++            if theta.shape[0] == 0:
++                raise ValueError("no samples left after dropping boundary rows")
++            if hasattr(opt, "fit_blocks"):    # resamples within trajectories (ENS-01)
++                res = [opt.fit_blocks(thetas, targets, weights)]
++            else:
++                res = [opt.fit(theta, y) if weights is None else
++                       opt.fit(theta, y, sample_weight=np.concatenate(weights))]
++            return res, res[0].coef, res[0].support, None
++        group = None
++        if mode == "independent":
++            res = [opt.fit(th, y) if weights is None else opt.fit(th, y, sample_weight=w)
++                   for th, y, w in zip(thetas, targets, weights or [None] * len(thetas))]
++        else:
++            if not hasattr(opt, "fit_group"):
++                raise NotImplementedError(
++                    f'mode="shared_support" needs a group-sparse optimizer and '
++                    f"{type(opt).__name__} has none (STLSQ provides a group threshold; "
++                    "FEATURE_MATRIX PR-02).")
++            res, group = opt.fit_group(thetas, targets, weights)
++        return res, [r.coef for r in res], [r.support for r in res], group
++
+     def _display_inputs(self, names, control_names):
+         return list(names) + list(control_names)
+ 
+@@ -420,12 +461,9 @@ class _Model:
+         if x.shape[1] != self._get("n_state"):
+             raise ValueError(f"model has {self._get('n_state')} state variables, got {x.shape[1]}")
+         n_u = self._get("n_control")
++        _check_controls(n_u, u)
+         if n_u == 0:
+-            if u is not None:
+-                raise ValueError("the model was fitted without controls; u must be None")
+             return x
+-        if u is None:
+-            raise ValueError(f"the model was fitted with {n_u} control input(s); pass u=")
+         u = as_states(u, "u")
+         if u.shape != (x.shape[0], n_u):
+             raise ValueError(f"u has shape {u.shape}, expected {(x.shape[0], n_u)}")
+@@ -496,10 +534,7 @@ class _Model:
+         need u: a callable u(t) (shape checked on every call; see sindy.controls)."""
+         self._refuse_field("rhs")
+         n_u = self._get("n_control")
+-        if n_u and u is None:
+-            raise ValueError(f"the model was fitted with {n_u} control input(s); pass u=")
+-        if not n_u and u is not None:
+-            raise ValueError("the model was fitted without controls; u must be None")
++        _check_controls(n_u, u)
+         if u is not None:
+             if not callable(u):
+                 raise TypeError("rhs(u=...) needs a callable u(t)")
+@@ -518,12 +553,8 @@ class _Model:
+         def f(t, x):
+             z = x if not n_u else np.hstack([x, np.array([uf(t) for uf in ufs])])
+             ok = np.all(np.isfinite(z), axis=1)
+-            if ok.all():
+-                th = feats(z)
+-            else:                              # dead/diverging members: NaN rows, others
+-                th = np.full((z.shape[0], cols.size), np.nan)   # unaffected (member isolation)
+-                if ok.any():
+-                    th[ok] = feats(z[ok])
++            # dead/diverging members: NaN rows, others unaffected (member isolation)
++            th = feats(z) if ok.all() else _finite_rows(feats, z, ok, cols.size)
+             return th @ c[0] if same else np.einsum("mk,mkd->md", th, c)
+         return f
+ 
+@@ -603,7 +634,21 @@ class _Model:
+             lines.append(f"shared support: {int(np.sum(st.group['support']))} (term, equation) "
+                          f"pairs; {len(st.group['weak_members'])} of them below the threshold "
+                          "in some trajectory (status.group)")
+-        solvers = st.solvers or (st.solver,)
++        lines += self._solver_lines(st.solvers or (st.solver,))
++        if st.solver.column_scale is not None:
++            lines.append("columns normalized for the solve; coefficients shown in physical units")
++        if self._get("n_control"):
++            lines.append(f"controls: {', '.join(self._get('control_names'))} (library inputs "
++                         "after the states)")
++        lines.append(self._data_line(st))
++        lines.append(self._target_line(st))
++        if getattr(self, "selection", None) is not None:      # validation selection (PR-15)
++            lines += self.selection.summary_lines()
++        return "\n".join(lines)
++
++    def _solver_lines(self, solvers):
++        """Solver state and conditioning of the first 10 statuses (summary)."""
++        lines = []
+         for i, s in enumerate(solvers[:10]):
+             tag = "" if len(solvers) == 1 else f" [{i}]"
+             lines += [
+@@ -618,16 +663,7 @@ class _Model:
+                              "coefficient(s)")
+         if len(solvers) > 10:
+             lines.append(f"... {len(solvers) - 10} more solver statuses in status.solvers")
+-        if st.solver.column_scale is not None:
+-            lines.append("columns normalized for the solve; coefficients shown in physical units")
+-        if self._get("n_control"):
+-            lines.append(f"controls: {', '.join(self._get('control_names'))} (library inputs "
+-                         "after the states)")
+-        lines.append(self._data_line(st))
+-        lines.append(self._target_line(st))
+-        if getattr(self, "selection", None) is not None:      # validation selection (PR-15)
+-            lines += self.selection.summary_lines()
+-        return "\n".join(lines)
++        return lines
+ 
+     def _data_line(self, st):
+         return (f"data: {st.n_trajectories} trajectory(ies), {st.n_samples} rows used"
+@@ -742,46 +778,54 @@ class SINDy(_Model):
+         if (steps is None) == (t is None):
+             raise ValueError("pass exactly one of steps or t")
+         if steps is not None:
+-            h = self._get("dt")
+-            if isinstance(h, list):
+-                if len(set(h)) != 1 or h[0] is None:
+-                    raise ValueError("trajectories had different or irregular sampling; pass t=")
+-                h = h[0]
+-            if h is None:
+-                raise ValueError("the model was fitted on irregularly sampled data; pass t=")
+-            if isinstance(steps, bool) or not isinstance(steps, (int, np.integer)) or steps < 1:
+-                raise ValueError("steps must be a positive integer")
+-            t = h * np.arange(steps + 1)
++            t = self._step_grid(steps)
+         kw = dict(method=method, rtol=rtol, atol=atol, max_abs=max_abs, control=control,
+                   solver_options=solver_options)
+         if isinstance(t, (list, tuple)) and len(t) and np.ndim(t[0]) == 1:
+             if len(t) != m:
+                 raise ValueError(f"got {len(t)} time grids for {m} initial states")
+-            us = list(u) if _is_member_list(u, m) else [u] * m
++            us = _member_controls(u, m)
+             return [self._one(x0m[i], coefs[i], np.asarray(ti, dtype=np.float64), us[i],
+                               include_initial, **kw) for i, ti in enumerate(t)]
+         t = np.asarray(t, dtype=np.float64)
+         if single:
+             return self._one(x0m[0], coefs[0], t, u, include_initial, **kw)
+-        us = list(u) if _is_member_list(u, m) else [u] * m
++        us = _member_controls(u, m)
+         if method == "rk4":
+-            if solver_options:
+-                raise ValueError(f"rk4 takes no solver options, got {sorted(solver_options)}")
+-            ufs = None if not self._get("n_control") else \
+-                [self._control(ui, t, control) for ui in us]
+-            hold = bool(ufs) and any(getattr(f, "kind", None) == "zoh" for f in ufs)
+-            if hold:
+-                _warn_off_grid(ufs, t)
+-                # zoh members hold their sample; the others see the grid time at the left-limit
+-                # stage that rk4 uses for the hold (review M4 re-review 3 nit)
+-                ufs = [_ctl.held_on(f, t) if getattr(f, "kind", None) == "zoh"
+-                       else _ctl.at_grid(f, t) for f in ufs]
+-            out = rk4_batch(self._batch_rhs(coefs, ufs), x0m, t, max_abs, left_end=hold)
++            out = self._rk4_members(x0m, coefs, t, us, control, max_abs, solver_options)
+         else:
+             fs = [self._one(x0m[i], coefs[i], t, us[i], True, **kw) for i in range(m)]
+             out = BatchForecast(t, np.stack([f.states for f in fs]), tuple(f.status for f in fs))
+         return out if include_initial else _drop_first(out)
+ 
++    def _step_grid(self, steps):
++        """Forecast times 0, dt, ..., steps·dt from the (common, uniform) fitted dt."""
++        h = self._get("dt")
++        if isinstance(h, list):
++            if len(set(h)) != 1 or h[0] is None:
++                raise ValueError("trajectories had different or irregular sampling; pass t=")
++            h = h[0]
++        if h is None:
++            raise ValueError("the model was fitted on irregularly sampled data; pass t=")
++        if isinstance(steps, bool) or not isinstance(steps, (int, np.integer)) or steps < 1:
++            raise ValueError("steps must be a positive integer")
++        return h * np.arange(steps + 1)
++
++    def _rk4_members(self, x0m, coefs, t, us, control, max_abs, solver_options):
++        """All members on one grid in a single vectorized rk4 loop."""
++        if solver_options:
++            raise ValueError(f"rk4 takes no solver options, got {sorted(solver_options)}")
++        ufs = None if not self._get("n_control") else \
++            [self._control(ui, t, control) for ui in us]
++        hold = bool(ufs) and any(getattr(f, "kind", None) == "zoh" for f in ufs)
++        if hold:
++            _warn_off_grid(ufs, t, stacklevel=4)
++            # zoh members hold their sample; the others see the grid time at the left-limit
++            # stage that rk4 uses for the hold (review M4 re-review 3 nit)
++            ufs = [_ctl.held_on(f, t) if getattr(f, "kind", None) == "zoh"
++                   else _ctl.at_grid(f, t) for f in ufs]
++        return rk4_batch(self._batch_rhs(coefs, ufs), x0m, t, max_abs, left_end=hold)
++
+     def _control(self, u, t, kind):
+         n_u = self._get("n_control")
+         if not n_u:
+@@ -966,10 +1010,8 @@ class DiscreteSINDy(_Model):
+ 
+         def step(k, x):
+             z = x if not n_u else np.hstack([x, uk(k)])
+-            ok = np.all(np.isfinite(z), axis=1)
+-            th = np.full((z.shape[0], cols.size), np.nan)      # stopped members stay NaN
+-            if ok.any():
+-                th[ok] = feats(z[ok])
++            # stopped members stay NaN
++            th = _finite_rows(feats, z, np.all(np.isfinite(z), axis=1), cols.size)
+             return th @ c[0] if same else np.einsum("mk,mkd->md", th, c)
+ 
+         states, status = iterate(step, x0m, int(steps), max_abs, stop)
+@@ -980,12 +1022,9 @@ class DiscreteSINDy(_Model):
+ 
+     @staticmethod
+     def _step_controls(u, m, steps, n_u):
++        _check_controls(n_u, u)
+         if not n_u:
+-            if u is not None:
+-                raise ValueError("the model was fitted without controls; u must be None")
+             return None
+-        if u is None:
+-            raise ValueError(f"the model was fitted with {n_u} control input(s); pass u=")
+         if callable(u):
+             return lambda k: np.tile(_ctl._check_u(u(k), n_u, f"step {k}"), (m, 1))
+         a = np.asarray(u, dtype=np.float64)
+@@ -1059,11 +1098,12 @@ def fit(x, dt=None, t=None, *, library=None, optimizer=None, differentiation=Non
+     return SINDy(library, optimizer, differentiation).fit(x, dt=dt, t=t, **fit_kw)
+ 
+ 
+-def _warn_off_grid(ufs, t):
++def _warn_off_grid(ufs, t, stacklevel=3):
+     """rk4 steps on the forecast grid; a held control that jumps inside a step is integrated
+     as given (first-order local error), so say so (review M4 N-R1)."""
+     n = max(_ctl.jumps_inside(f, t).size for f in ufs)
+     if n:
+         warnings.warn(f"{n} zero-order-hold control sample time(s) fall between forecast "
+                       "times; rk4 cannot respect those jumps (first-order error). Put them on "
+-                      "the forecast grid or use an adaptive method.", RuntimeWarning, stacklevel=3)
++                      "the forecast grid or use an adaptive method.", RuntimeWarning,
++                      stacklevel=stacklevel)
