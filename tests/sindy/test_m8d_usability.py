@@ -364,3 +364,13 @@ def test_r1_ragged_states_have_no_array_form():
     ragged[0], ragged[1] = np.zeros((2, 1)), np.zeros((3, 1))
     with pytest.raises(ValueError, match="ragged"):
         _as_array(ragged)
+
+
+def test_r2_out_of_range_sparse_ind_keeps_stlsq_error_and_zero_columns():
+    """Review N-1: the ridge check must not pre-empt STLSQ's own sparse_ind validation."""
+    x, t, u = _heat()
+    with pytest.raises(ValueError, match="sparse_ind"):
+        sindy.fit(u, t, grid=sindy.Grid(x, periodic=True), library=sindy.PDELibrary(),
+                  optimizer=sindy.STLSQ(sparse_ind=[99]))
+    r = _pde._ridge_ratios(sindy.STLSQ(alpha=1.0), [np.column_stack([np.zeros(5), np.ones(5)])])
+    assert r[0] == 0.0                                          # all-zero column: no ratio

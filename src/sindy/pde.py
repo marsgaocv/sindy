@@ -529,11 +529,14 @@ def _ridge_ratios(optimizer, thetas, targets=None):
         return None
     sq = sum(np.sum(np.asarray(th, dtype=np.float64) ** 2, axis=0) for th in thetas)
     with np.errstate(divide="ignore"):
-        r = np.where(sq > 0, float(alpha) / sq, np.inf)
+        r = np.where(sq > 0, float(alpha) / sq, 0.0)      # an all-zero column carries nothing
     penalized = getattr(optimizer, "sparse_ind", None)
     if penalized is not None:                 # unpenalized columns get no ridge (review m-2)
+        idx = np.asarray(penalized, dtype=int).ravel()
+        if idx.size and (idx.min() < -r.size or idx.max() >= r.size):
+            return None                       # STLSQ reports the bad index itself (review N-1)
         mask = np.zeros(r.size, dtype=bool)
-        mask[np.asarray(penalized, dtype=int)] = True
+        mask[idx] = True
         r = np.where(mask, r, 0.0)
     if targets is not None and np.any(r > RIDGE_RATIO):   # the solve only when needed (m-1)
         th, y = np.vstack(thetas), np.vstack(targets)
