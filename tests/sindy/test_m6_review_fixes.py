@@ -208,13 +208,19 @@ def test_m6rn3_context_failure_message_uses_absolute_time():
 
 
 @cap("C8")
-def test_m6rr_n2_saving_a_history_model_is_an_actionable_error(tmp_path):
+def test_m6rr_n2_saving_an_unsupported_forecaster_is_an_actionable_error(tmp_path):
+    # delay models (HistoryModel) are saved since format version 3; DirectForecaster is not
     import sindy
     rng = np.random.default_rng(0)
     x = np.cumsum(rng.standard_normal((200, 1)), axis=0) * 0.01
     m = sindy.forecasting.HistoryModel(lags=2).fit(x)
+    assert sindy.save(m, tmp_path / "m.json").exists()
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        d = sindy.forecasting.DirectForecaster(horizons=[1, 2], lags=2).fit(x)
     with pytest.raises(NotImplementedError, match="PR-17"):
-        sindy.save(m, tmp_path / "m.json")
+        sindy.save(d, tmp_path / "d.json")
 
 
 @pytest.mark.parametrize("kw", [{"valid_fraction": 0.3}, {"n_folds": 5}])

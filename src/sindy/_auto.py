@@ -64,7 +64,7 @@ def _replace(c, **kw):
 
 def fit(x, *, dt, t, u, x_dot, x_next, is_map, lags, library, optimizer, differentiation, mode,
         weights, sample_weight, state_names, control_names, time_unit, autotune, objective,
-        validation, tuning):
+        validation, tuning, lag_step=1):
     if autotune:
         if library is None:
             library = _lib.Polynomial(degree=AUTO)
@@ -82,7 +82,7 @@ def fit(x, *, dt, t, u, x_dot, x_next, is_map, lags, library, optimizer, differe
                              "or give a setting as \"auto\" / a list of candidates")
         return _plain(x, dt, t, u, x_dot, x_next, is_map, lags, library, optimizer,
                       differentiation, mode, weights, sample_weight, state_names, control_names,
-                      time_unit)
+                      time_unit, lag_step)
     if mode != "shared" or sample_weight is not None or weights != "samples":
         raise NotImplementedError(
             "tuning supports mode=\"shared\" without sample weights; for one setting per "
@@ -93,7 +93,7 @@ def fit(x, *, dt, t, u, x_dot, x_next, is_map, lags, library, optimizer, differe
     opts = {} if tuning is None else tuning.as_kwargs()
     if is_map:
         model = _tune_map(x, dt, t, u, x_next, lags, library, optimizer, state_names,
-                          control_names, validation, opts)
+                          control_names, validation, opts, lag_step)
     else:
         model = _tune_continuous(x, dt, t, u, x_dot, library, optimizer, differentiation,
                                  state_names, control_names, time_unit, objective, validation,
@@ -104,7 +104,7 @@ def fit(x, *, dt, t, u, x_dot, x_next, is_map, lags, library, optimizer, differe
 
 
 def _plain(x, dt, t, u, x_dot, x_next, is_map, lags, library, optimizer, differentiation, mode,
-           weights, sample_weight, state_names, control_names, time_unit):
+           weights, sample_weight, state_names, control_names, time_unit, lag_step=1):
     from .model import DiscreteSINDy, SINDy
     if not is_map:
         return SINDy(library, optimizer, differentiation).fit(
@@ -126,8 +126,8 @@ def _plain(x, dt, t, u, x_dot, x_next, is_map, lags, library, optimizer, differe
         raise NotImplementedError("delay models (lags > 1) support mode=\"shared\" without "
                                   "sample weights (FEATURE_MATRIX PR-09)")
     from .forecasting import HistoryModel
-    return HistoryModel(L, library, optimizer).fit(x, h, u=u, feature_names=state_names,
-                                                   control_names=control_names)
+    return HistoryModel(L, library, optimizer, lag_step).fit(
+        x, h, u=u, feature_names=state_names, control_names=control_names)
 
 
 def _map_step(x, dt, t):
@@ -210,7 +210,7 @@ def _expand(d, n_min):
 
 # --------------------------------------------------------------------------- maps
 def _tune_map(x, dt, t, u, x_next, lags, library, optimizer, state_names, control_names,
-              validation, opts):
+              validation, opts, lag_step=1):
     from . import select as _sel
     from .model import _is_multi
     if _is_multi(x):
@@ -252,7 +252,8 @@ def _tune_map(x, dt, t, u, x_next, lags, library, optimizer, state_names, contro
         x, kind, h, u, lag_arg, lib, _resolved(opt),
         {k: v for k, v in (("feature_names", state_names), ("control_names", control_names))
          if v is not None}, opts.get("horizons"), lag_list=lag_list, degrees=degrees,
-        thresholds=thresholds, raw=thresholds is not None and len(thresholds) > 0)
+        thresholds=thresholds, raw=thresholds is not None and len(thresholds) > 0,
+        lag_step=lag_step)
     if kind == "discrete":
         model._fit["dt"] = h
     model.selection = rep

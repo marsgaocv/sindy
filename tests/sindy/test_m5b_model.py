@@ -144,12 +144,10 @@ def test_unsupported_combinations_raise_actionable_errors():
     m = sindy.SINDy(sindy.PDELibrary(sindy.Polynomial(1, include_bias=False), 1,
                                      method="spectral"), sindy.STLSQ(threshold=0.01))
     m.fit(u, dt=0.1, grid=g)
-    with pytest.raises(NotImplementedError, match="method-of-lines"):
+    with pytest.raises(NotImplementedError, match="use simulate"):
         m._rollout(u[0], steps=3)
-    with pytest.raises(NotImplementedError, match="method-of-lines"):
+    with pytest.raises(NotImplementedError, match="use simulate"):
         m.rhs()
-    with pytest.raises(NotImplementedError, match="PDE"):
-        sindy.save(m, "/dev/null")
     with pytest.raises(NotImplementedError, match="controls"):
         m.fit(u, dt=0.1, grid=g, u=np.zeros((11, 1)))
     with pytest.raises(NotImplementedError, match="sample_weight"):

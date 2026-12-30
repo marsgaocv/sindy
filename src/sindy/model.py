@@ -398,8 +398,8 @@ class _Model:
     def _refuse_field(self, what):
         if self._fit is not None and self._fit.get("grid") is not None:
             raise NotImplementedError(
-                f"{what} is not supported for PDE models (method-of-lines integration of a "
-                "fitted PDE is not implemented; FEATURE_MATRIX PDE-07 note, docs/pde.md). Use "
+                f"{what} is not supported for PDE models: use simulate(u0, t) to integrate the "
+                "fitted PDE from an initial field (periodic grids; docs/pde.md) and "
                 "predict_derivative(field) for field-derivative predictions.")
 
     # ------------------------------------------------------------------ fitted attributes
@@ -425,10 +425,33 @@ class _Model:
         self._get("coef")
         return self._fit.get("field")
 
-    def coefficients(self) -> np.ndarray:
+    def coefficients(self, as_dict: bool = False):
         """A copy of Ξ, shape (P, D) (mode="shared") or (B, P, D) (per-trajectory modes): rows
-        follow `term_names`, columns follow `state_names`."""
-        return self._get("coef").copy()
+        follow `term_names`, columns follow `state_names`.
+        as_dict=True: {equation: {term: value}} with the nonzero coefficients only, keyed by
+        state name and term name as printed (e.g. {"y": {"x": 28.0, "y": -1.0, "x z": -1.0}}).
+        Per-trajectory models have one dictionary per trajectory: use model[i]."""
+        if not as_dict:
+            return self._get("coef").copy()
+        return coefficient_dict(self._lookup_coef(), self._get("feature_names"),
+                                self._get("term_names"))
+
+    def coefficient(self, equation: str, term: str) -> float:
+        """One coefficient by name: model.coefficient("y", "x z") is the coefficient of the
+        term "x z" in the equation for y (0.0 when the term was not selected). equation: a
+        state name, or the left-hand side as printed ("y'", or "y[k+1]" for discrete models);
+        term: a name from `term_names`, as equations() prints it. Unknown names raise a
+        ValueError listing the valid ones. Per-trajectory models: model[i].coefficient(...)."""
+        return lookup_coefficient(self._lookup_coef(), self._get("feature_names"),
+                                  self._get("term_names"), equation, term, self._lhs)
+
+    def _lookup_coef(self):
+        coef = self._get("coef")
+        if coef.ndim == 3:
+            raise ValueError(f"this model has one coefficient matrix per trajectory "
+                             f"({coef.shape[0]}): look up trajectory i with model[i].coefficient"
+                             "(...) or model[i].coefficients(as_dict=True)")
+        return coef
 
     def support(self) -> np.ndarray:
         """Selected (term, equation) pairs, same shape as `coefficients`. In shared_support mode
@@ -1026,8 +1049,8 @@ class SINDy(_Model):
         return self._predict(x, u, trajectory)
 
     def simulate(self, x0, t=None, *, steps=None, u=None, u_interp: str = "linear", stop=None,
-                 all_pairs: bool = False, method: str = "LSODA", rtol: float = 1e-12,
-                 atol: float = 1e-12, max_abs: float = 1e10, **solver_options):
+                 all_pairs: bool = False, method: str | None = None, rtol: float | None = None,
+                 atol: float | None = None, max_abs: float = 1e10, **solver_options):
         """Integrate from initial state(s): x0 (D,) → one trajectory, (M, D) → a batch. Give
         times `t` (t[0] is the time of x0; a list gives each member its own times) or `steps`
         (times 0, dt, ..., steps·dt with the fitted dt). Row 0 of the result is x0. u: a
@@ -1041,10 +1064,29 @@ class SINDy(_Model):
         model; M inputs with M = number of models are PAIRED, input i with model i (not crossed,
         even if every combination was meant); all_pairs=True evaluates every model on every
         input, giving (model, input, time, state). The result has .x, .t, .status and works
-        with np.asarray(result)."""
+        with np.asarray(result).
+        method, rtol, atol default to "LSODA", 1e-12, 1e-12 (ODE models) and "RK45", 1e-6,
+        1e-8 (PDE models).
+        PDE models (fitted with grid=): x0 is one initial field (*space, D) on the fitted grid
+        and the result's .x is the field (T, *space, D). Method of lines: the fitted right-hand
+        side, with the library's spatial derivatives, is integrated in time; every spatial axis
+        must be periodic (boundary conditions are not part of the fitted model). Weak-form
+        models are simulated with the identified strong-form equation (docs/pde.md)."""
         if stop is not None:
             raise ValueError("stop= applies to discrete models; a continuous simulation ends at "
                              "the last time or on divergence (max_abs)")
+        if self._grid() is not None:
+            for k, v in (("u", u), ("all_pairs", all_pairs or None)):
+                if v is not None:
+                    raise ValueError(f"{k}= does not apply to PDE models")
+            from . import pde as _pde
+            return _pde.simulate_field(self, x0, t, steps, method=method or "RK45",
+                                       rtol=1e-6 if rtol is None else rtol,
+                                       atol=1e-8 if atol is None else atol, max_abs=max_abs,
+                                       **solver_options)
+        method = method or "LSODA"
+        rtol = 1e-12 if rtol is None else rtol
+        atol = 1e-12 if atol is None else atol
         self._refuse_field("simulate")
         x0s, single = self._initial(x0)
 
@@ -1439,6 +1481,38 @@ class DiscreteSINDy(_Model):
         return {"library": self.library.params(), "optimizer": self.optimizer.params()}
 
 
+def _name_index(what, given, valid, alternatives=()):
+    """Position of `given` in `valid` (whitespace-normalized; `alternatives` are other spellings
+    with the same positions). Unknown or ambiguous names raise a ValueError naming the valid
+    ones."""
+    if not isinstance(given, str):
+        raise TypeError(f"{what} must be a name (str), got {type(given).__name__}")
+    key = " ".join(given.split())
+    for names in (list(valid), list(alternatives)):
+        if names.count(key) > 1:
+            raise ValueError(f"the {what} name {key!r} is not unique in this model "
+                             f"(positions {[i for i, n in enumerate(names) if n == key]}); "
+                             "index coefficients() by position instead")
+        if key in names:
+            return names.index(key)
+    raise ValueError(f"unknown {what} {given!r}; valid {what}s: {list(valid)}")
+
+
+def lookup_coefficient(coef, eq_names, term_names, equation, term, lhs="{}'"):
+    """coef[term, equation] by name (see _Model.coefficient)."""
+    j = _name_index("equation", equation, eq_names, [lhs.format(n) for n in eq_names])
+    i = _name_index("term", term, term_names)
+    return float(coef[i, j])
+
+
+def coefficient_dict(coef, eq_names, term_names):
+    """{equation: {term: value}} of the nonzero entries of a (P, D) coefficient matrix."""
+    for n in term_names:
+        _name_index("term", n, term_names)          # duplicate names cannot be dictionary keys
+    return {e: {n: float(coef[i, j]) for i, n in enumerate(term_names) if coef[i, j] != 0}
+            for j, e in enumerate(eq_names)}
+
+
 def _refuse_pde_library(lib):
     if hasattr(lib, "transform_field") or hasattr(lib, "weak_rows"):
         raise ValueError(f"{type(lib).__name__} needs PDE field data: pass the spatial grid, "
@@ -1465,7 +1539,7 @@ def _drop_first(out: BatchForecast) -> BatchForecast:
 
 
 def fit(x, t=None, *, u=None, x_dot=None, x_next=None, discrete=None, lags=None,
-        library=None, optimizer=None, differentiation=None, mode: str = "shared",
+        lag_step: int = 1, library=None, optimizer=None, differentiation=None, mode: str = "shared",
         balance_trajectories: bool = False, sample_weight=None, grid=None, state_names=None,
         control_names=None, time_unit=None, autotune: bool = False, objective=None,
         validation=None, tuning=None, **v1):
@@ -1478,7 +1552,8 @@ def fit(x, t=None, *, u=None, x_dot=None, x_next=None, discrete=None, lags=None,
     x_dot / x_next: measured derivatives (continuous) / next states (discrete) instead of
     differentiating / shifting x.
     discrete=True fits a map x[k+1] = f(x[k]); lags=L a delay model on the last L samples
-    (discrete implied). library, optimizer, differentiation: components (defaults
+    (discrete implied); lag_step=s spaces those samples s steps apart, x[k], x[k-s], ...,
+    x[k-(L-1)s] (default 1: consecutive samples; lags="auto" still tunes only L). library, optimizer, differentiation: components (defaults
     Polynomial(2), STLSQ(threshold=0.1, alpha=0.05), FiniteDifference(order=2); PDELibrary()
     when grid is given). mode: "shared" (one Ξ), "independent" (one Ξ per trajectory) or
     "shared_support" (common support, own values). balance_trajectories: equal total weight per
@@ -1492,10 +1567,19 @@ def fit(x, t=None, *, u=None, x_dot=None, x_next=None, discrete=None, lags=None,
     model.selection.checks are raised as UserWarnings (e.g. the discovery and forecasting
     criteria disagree; a tuned delay model diverges in a long rollout). See
     docs/guide/selection.md and docs/guide/trajectories.md."""
+    if isinstance(lag_step, bool) or not isinstance(lag_step, (int, np.integer)) or lag_step < 1:
+        raise ValueError(f"lag_step must be a positive integer, got {lag_step!r}")
+    if lag_step != 1 and (lags is None or (not isinstance(lags, (str, list, tuple)) and
+                                           int(lags) == 1)):
+        raise ValueError("lag_step applies to delay models: pass lags=L with L > 1 (or "
+                         "lags=\"auto\" / a list of lags)")
     if v1:
         t, state_names, balance_trajectories, legacy = _v1_arguments(
             v1, t, state_names, balance_trajectories)
         if legacy is not None:
+            if lag_step != 1:
+                raise ValueError("lag_step is not available with the v1 tune=True; use "
+                                 "sindy.fit(x, t, lags=\"auto\", lag_step=...)")
             from . import select as _sel
             return _sel.tune(x, legacy.pop("dt"), legacy.pop("t"), library=library,
                              optimizer=optimizer, differentiation=differentiation, u=u,
@@ -1540,7 +1624,7 @@ def fit(x, t=None, *, u=None, x_dot=None, x_next=None, discrete=None, lags=None,
             raise ValueError("continuous models need the sampling: sindy.fit(x, t) with t the "
                              "time step or the sample times (for a map pass discrete=True)")
     model = _auto.fit(x, dt=dt, t=tt, u=u, x_dot=x_dot, x_next=x_next, is_map=is_map, lags=lags,
-                      library=library, optimizer=optimizer, differentiation=differentiation,
+                      lag_step=int(lag_step), library=library, optimizer=optimizer, differentiation=differentiation,
                       mode=mode, weights=weights, sample_weight=sample_weight,
                       state_names=state_names, control_names=control_names,
                       time_unit=time_unit, autotune=autotune, objective=objective,

@@ -257,10 +257,9 @@ def test_u9_docstrings_and_delay_model_error(tmp_path):
     assert "probe" in " ".join(sindy.load.__doc__.split()) or "checked" in sindy.load.__doc__
     assert "Delay models" in sindy.save.__doc__
     t, x = oscillator(500)
-    h = sindy.fit(x[:, 0], 0.01, lags=3)
-    with pytest.raises(NotImplementedError, match=r"delay model \(fitted with lags=\)") as e:
-        sindy.save(h, tmp_path / "h.json")
-    assert "HistoryModel" not in str(e.value)
+    h = sindy.fit(x[:, 0], 0.01, lags=3)          # saved since format version 3
+    assert np.array_equal(sindy.load(sindy.save(h, tmp_path / "h.json")).forecast(steps=5).x,
+                          h.forecast(steps=5).x)
 
 
 # ------------------------------------------------------------------ U14 equation format

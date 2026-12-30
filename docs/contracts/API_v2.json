@@ -1544,14 +1544,26 @@
        },
        "signature": "(self, library=None, optimizer=None, differentiation=None)"
       },
+      "coefficient": {
+       "defined_in": "sindy.model._Model",
+       "doc": "One coefficient by name: model.coefficient(\"y\", \"x z\") is the coefficient of the",
+       "kind": "method",
+       "parameters": {
+        "equation": "POSITIONAL_OR_KEYWORD: <required>",
+        "self": "POSITIONAL_OR_KEYWORD: <required>",
+        "term": "POSITIONAL_OR_KEYWORD: <required>"
+       },
+       "signature": "(self, equation: 'str', term: 'str') -> 'float'"
+      },
       "coefficients": {
        "defined_in": "sindy.model._Model",
        "doc": "A copy of Ξ, shape (P, D) (mode=\"shared\") or (B, P, D) (per-trajectory modes): rows",
        "kind": "method",
        "parameters": {
+        "as_dict": "POSITIONAL_OR_KEYWORD: False",
         "self": "POSITIONAL_OR_KEYWORD: <required>"
        },
-       "signature": "(self) -> 'np.ndarray'"
+       "signature": "(self, as_dict: 'bool' = False)"
       },
       "complexity": {
        "defined_in": "sindy.model._Model",
@@ -1766,10 +1778,10 @@
        "kind": "method",
        "parameters": {
         "all_pairs": "KEYWORD_ONLY: False",
-        "atol": "KEYWORD_ONLY: 1e-12",
+        "atol": "KEYWORD_ONLY: None",
         "max_abs": "KEYWORD_ONLY: 10000000000.0",
-        "method": "KEYWORD_ONLY: 'LSODA'",
-        "rtol": "KEYWORD_ONLY: 1e-12",
+        "method": "KEYWORD_ONLY: None",
+        "rtol": "KEYWORD_ONLY: None",
         "self": "POSITIONAL_OR_KEYWORD: <required>",
         "solver_options": "VAR_KEYWORD: <required>",
         "steps": "KEYWORD_ONLY: None",
@@ -1779,7 +1791,7 @@
         "u_interp": "KEYWORD_ONLY: 'linear'",
         "x0": "POSITIONAL_OR_KEYWORD: <required>"
        },
-       "signature": "(self, x0, t=None, *, steps=None, u=None, u_interp: 'str' = 'linear', stop=None, all_pairs: 'bool' = False, method: 'str' = 'LSODA', rtol: 'float' = 1e-12, atol: 'float' = 1e-12, max_abs: 'float' = 10000000000.0, **solver_options)"
+       "signature": "(self, x0, t=None, *, steps=None, u=None, u_interp: 'str' = 'linear', stop=None, all_pairs: 'bool' = False, method: 'str | None' = None, rtol: 'float | None' = None, atol: 'float | None' = None, max_abs: 'float' = 10000000000.0, **solver_options)"
       },
       "simulation_error": {
        "defined_in": "sindy.model._Model",
@@ -2761,6 +2773,7 @@
       "differentiation": "KEYWORD_ONLY: None",
       "discrete": "KEYWORD_ONLY: None",
       "grid": "KEYWORD_ONLY: None",
+      "lag_step": "KEYWORD_ONLY: 1",
       "lags": "KEYWORD_ONLY: None",
       "library": "KEYWORD_ONLY: None",
       "mode": "KEYWORD_ONLY: 'shared'",
@@ -2779,7 +2792,7 @@
       "x_next": "KEYWORD_ONLY: None"
      },
      "qualname": "sindy.model.fit",
-     "signature": "(x, t=None, *, u=None, x_dot=None, x_next=None, discrete=None, lags=None, library=None, optimizer=None, differentiation=None, mode: 'str' = 'shared', balance_trajectories: 'bool' = False, sample_weight=None, grid=None, state_names=None, control_names=None, time_unit=None, autotune: 'bool' = False, objective=None, validation=None, tuning=None, **v1)"
+     "signature": "(x, t=None, *, u=None, x_dot=None, x_next=None, discrete=None, lags=None, lag_step: 'int' = 1, library=None, optimizer=None, differentiation=None, mode: 'str' = 'shared', balance_trajectories: 'bool' = False, sample_weight=None, grid=None, state_names=None, control_names=None, time_unit=None, autotune: 'bool' = False, objective=None, validation=None, tuning=None, **v1)"
     },
     "forecasting": {
      "doc": "History, direct multi-step and context forecasting (plan §7.1; PR-09, PR-10, PR-11, PR-20).",
@@ -2788,7 +2801,7 @@
      "name": "sindy.forecasting"
     },
     "load": {
-     "doc": "Read a model written by sindy.save. Pass library= (and differentiation=) when the model",
+     "doc": "Read a model written by sindy.save (format versions 1-3). Pass library= (and",
      "in_all": true,
      "kind": "function",
      "parameters": {
@@ -2903,6 +2916,12 @@
        },
        "signature": "(self, window, steps: 'int', *, max_abs: 'float' = 10000000000.0)"
       },
+      "lag_step": {
+       "defined_in": "sindy.forecasting._DelayForecaster",
+       "kind": "attribute",
+       "type": "int",
+       "value": "1"
+      },
       "lags": {
        "defined_in": "sindy.forecasting._DelayForecaster",
        "kind": "attribute",
@@ -2934,6 +2953,12 @@
       "term_names": {
        "defined_in": "sindy.baselines.LinearAR",
        "doc": null,
+       "kind": "property",
+       "settable": false
+      },
+      "window_rows": {
+       "defined_in": "sindy.forecasting._DelayForecaster",
+       "doc": "Raw samples a window spans, (lags - 1)·lag_step + 1: the rows that simulate(x0),",
        "kind": "property",
        "settable": false
       }
@@ -3008,6 +3033,12 @@
        },
        "signature": "(self, window, steps: 'int', *, max_abs: 'float' = 10000000000.0)"
       },
+      "lag_step": {
+       "defined_in": "sindy.forecasting._DelayForecaster",
+       "kind": "attribute",
+       "type": "int",
+       "value": "1"
+      },
       "lags": {
        "defined_in": "sindy.baselines.Persistence",
        "kind": "attribute",
@@ -3029,6 +3060,12 @@
         "self": "POSITIONAL_OR_KEYWORD: <required>"
        },
        "signature": "(self, precision: 'int' = 3) -> 'str'"
+      },
+      "window_rows": {
+       "defined_in": "sindy.forecasting._DelayForecaster",
+       "doc": "Raw samples a window spans, (lags - 1)·lag_step + 1: the rows that simulate(x0),",
+       "kind": "property",
+       "settable": false
       }
      },
      "qualname": "sindy.baselines.Persistence"
@@ -5685,6 +5722,12 @@
        },
        "signature": "(self, window, steps: 'int | None' = None, *, max_abs: 'float' = 10000000000.0)"
       },
+      "lag_step": {
+       "defined_in": "sindy.forecasting._DelayForecaster",
+       "kind": "attribute",
+       "type": "int",
+       "value": "1"
+      },
       "lags": {
        "defined_in": "sindy.forecasting._DelayForecaster",
        "kind": "attribute",
@@ -5718,6 +5761,12 @@
        "doc": null,
        "kind": "property",
        "settable": false
+      },
+      "window_rows": {
+       "defined_in": "sindy.forecasting._DelayForecaster",
+       "doc": "Raw samples a window spans, (lags - 1)·lag_step + 1: the rows that simulate(x0),",
+       "kind": "property",
+       "settable": false
       }
      },
      "parameters": {
@@ -5747,7 +5796,7 @@
      "members": {
       "__call__": {
        "defined_in": "sindy.forecasting.HistoryModel",
-       "doc": "Next states x[k+1] for every window of L consecutive rows of x: a trajectory (T, D)",
+       "doc": "Next states x[k+1] for every window of R = window_rows consecutive rows of x (R = L",
        "kind": "method",
        "parameters": {
         "all_pairs": "KEYWORD_ONLY: False",
@@ -5763,21 +5812,34 @@
        "doc": "Initialize self.  See help(type(self)) for accurate signature.",
        "kind": "method",
        "parameters": {
+        "lag_step": "POSITIONAL_OR_KEYWORD: 1",
         "lags": "POSITIONAL_OR_KEYWORD: <required>",
         "library": "POSITIONAL_OR_KEYWORD: None",
         "optimizer": "POSITIONAL_OR_KEYWORD: None",
         "self": "POSITIONAL_OR_KEYWORD: <required>"
        },
-       "signature": "(self, lags: 'int', library=None, optimizer=None)"
+       "signature": "(self, lags: 'int', library=None, optimizer=None, lag_step: 'int' = 1)"
+      },
+      "coefficient": {
+       "defined_in": "sindy.forecasting.HistoryModel",
+       "doc": "One coefficient by name, e.g. model.coefficient(\"y0\", \"y0[k-1]\"): equation is an",
+       "kind": "method",
+       "parameters": {
+        "equation": "POSITIONAL_OR_KEYWORD: <required>",
+        "self": "POSITIONAL_OR_KEYWORD: <required>",
+        "term": "POSITIONAL_OR_KEYWORD: <required>"
+       },
+       "signature": "(self, equation: 'str', term: 'str') -> 'float'"
       },
       "coefficients": {
        "defined_in": "sindy.forecasting.HistoryModel",
        "doc": "A copy of Ξ (P, D): rows follow term_names, columns the observed variables.",
        "kind": "method",
        "parameters": {
+        "as_dict": "POSITIONAL_OR_KEYWORD: False",
         "self": "POSITIONAL_OR_KEYWORD: <required>"
        },
-       "signature": "(self) -> 'np.ndarray'"
+       "signature": "(self, as_dict: 'bool' = False)"
       },
       "complexity": {
        "defined_in": "sindy.forecasting.HistoryModel",
@@ -5839,7 +5901,7 @@
       },
       "forecast": {
        "defined_in": "sindy.forecasting.HistoryModel",
-       "doc": "Continue observed trajectories from their last L raw rows (x=None: the trajectories",
+       "doc": "Continue observed trajectories from their last R = window_rows raw rows (R = L when",
        "kind": "method",
        "parameters": {
         "all_pairs": "KEYWORD_ONLY: False",
@@ -5851,6 +5913,12 @@
         "x": "POSITIONAL_OR_KEYWORD: None"
        },
        "signature": "(self, x=None, *, steps, t=None, u=None, all_pairs: 'bool' = False, max_abs: 'float' = 10000000000.0)"
+      },
+      "lag_step": {
+       "defined_in": "sindy.forecasting._DelayForecaster",
+       "kind": "attribute",
+       "type": "int",
+       "value": "1"
       },
       "lags": {
        "defined_in": "sindy.forecasting._DelayForecaster",
@@ -5878,7 +5946,7 @@
       },
       "predict_next": {
        "defined_in": "sindy.forecasting.HistoryModel",
-       "doc": "One-step predictions y_{k+1} for windows (L, D) or (M, L, D) (u: (n_u,) or (M, n_u)).",
+       "doc": "One-step predictions y_{k+1} for windows (R, D) or (M, R, D), R = window_rows (= L",
        "kind": "method",
        "parameters": {
         "self": "POSITIONAL_OR_KEYWORD: <required>",
@@ -5901,7 +5969,7 @@
       },
       "simulate": {
        "defined_in": "sindy.forecasting.HistoryModel",
-       "doc": "Iterate from an initial window x0 of the last L states in time order, (L, D) or a",
+       "doc": "Iterate from an initial window x0 of the last R = window_rows states in time order",
        "kind": "method",
        "parameters": {
         "all_pairs": "KEYWORD_ONLY: False",
@@ -5951,15 +6019,22 @@
        "doc": "Library terms of the delay inputs, e.g. '1', 'y0[k]', 'y0[k-1]', 'y0[k] y0[k-1]'.",
        "kind": "property",
        "settable": false
+      },
+      "window_rows": {
+       "defined_in": "sindy.forecasting._DelayForecaster",
+       "doc": "Raw samples a window spans, (lags - 1)·lag_step + 1: the rows that simulate(x0),",
+       "kind": "property",
+       "settable": false
       }
      },
      "parameters": {
+      "lag_step": "POSITIONAL_OR_KEYWORD: 1",
       "lags": "POSITIONAL_OR_KEYWORD: <required>",
       "library": "POSITIONAL_OR_KEYWORD: None",
       "optimizer": "POSITIONAL_OR_KEYWORD: None"
      },
      "qualname": "sindy.forecasting.HistoryModel",
-     "signature": "(lags: 'int', library=None, optimizer=None)"
+     "signature": "(lags: 'int', library=None, optimizer=None, lag_step: 'int' = 1)"
     },
     "Latency": {
      "bases": [
@@ -6028,10 +6103,11 @@
      "parameters": {
       "lags": "POSITIONAL_OR_KEYWORD: <required>",
       "reach": "POSITIONAL_OR_KEYWORD: 1",
+      "step": "POSITIONAL_OR_KEYWORD: 1",
       "y": "POSITIONAL_OR_KEYWORD: <required>"
      },
      "qualname": "sindy.forecasting.delay_windows",
-     "signature": "(y, lags: 'int', reach: 'int' = 1)"
+     "signature": "(y, lags: 'int', reach: 'int' = 1, step: 'int' = 1)"
     },
     "forecast": {
      "doc": "Context forecast (PR-10): identify a model on each context ONLY, then forecast `horizon`",
@@ -6475,6 +6551,23 @@
      },
      "qualname": "sindy.pde.score_fields",
      "signature": "(model, x, dt=None, t=None, x_dot=None, grid=None, trajectory=None) -> 'float'"
+    },
+    "simulate_field": {
+     "doc": "Method-of-lines integration of a fitted PDE model (SINDy.simulate on a grid model).",
+     "kind": "function",
+     "parameters": {
+      "atol": "KEYWORD_ONLY: 1e-08",
+      "max_abs": "KEYWORD_ONLY: 10000000000.0",
+      "method": "KEYWORD_ONLY: 'RK45'",
+      "model": "POSITIONAL_OR_KEYWORD: <required>",
+      "rtol": "KEYWORD_ONLY: 1e-06",
+      "solver_options": "VAR_KEYWORD: <required>",
+      "steps": "POSITIONAL_OR_KEYWORD: None",
+      "t": "POSITIONAL_OR_KEYWORD: None",
+      "u0": "POSITIONAL_OR_KEYWORD: <required>"
+     },
+     "qualname": "sindy.pde.simulate_field",
+     "signature": "(model, u0, t=None, steps=None, *, method='RK45', rtol=1e-06, atol=1e-08, max_abs=10000000000.0, **solver_options)"
     },
     "to_canonical": {
      "doc": "Reorder an array to the canonical layout. `layout` names the axes of `u` with the letters",
@@ -6990,6 +7083,16 @@
         "self": "POSITIONAL_OR_KEYWORD: <required>"
        },
        "signature": "(self) -> 'dict'"
+      },
+      "candidate_lines": {
+       "defined_in": "sindy.select.SelectionReport",
+       "doc": "A readable table of the chosen candidate and the n best by the criterion: one",
+       "kind": "method",
+       "parameters": {
+        "n": "POSITIONAL_OR_KEYWORD: 8",
+        "self": "POSITIONAL_OR_KEYWORD: <required>"
+       },
+       "signature": "(self, n: 'int' = 8) -> 'list'"
       },
       "chosen_config": {
        "defined_in": "sindy.select.SelectionReport",

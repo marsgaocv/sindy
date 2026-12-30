@@ -336,14 +336,18 @@ def test_v1_public_modules_stay_attributes():
     assert sindy.baselines.Persistence and sindy.ensemble and sindy.weak
 
 
-def test_pde_simulate_refuses_before_shape_checks():
+def test_pde_simulate_checks_the_initial_field():
+    # PDE simulation exists since API v2 amendment 2 (method of lines); before it this test
+    # checked the refusal. A wrong initial field is an actionable error, forecast still refuses.
     t = np.linspace(0, 1, 21)
     x = np.linspace(0, 1, 32, endpoint=False)
     u = (np.exp(-t[:, None]) * np.sin(2 * np.pi * x)[None])[..., None]
     m = sindy.fit(u, t, grid=sindy.Grid(x, periodic=True))
-    for bad in (u[0], np.zeros(3)):
-        with pytest.raises(NotImplementedError, match="not supported for PDE models"):
-            m.simulate(bad, steps=3)
+    assert m.simulate(u[0], steps=3).x.shape == (4, 32, 1)
+    with pytest.raises(ValueError, match="initial field of shape"):
+        m.simulate(np.zeros(3), steps=3)
+    with pytest.raises(NotImplementedError, match="not supported for PDE models"):
+        m.forecast(steps=3)
 
 
 def test_discrete_controls_pair_u_k_with_the_step_from_x_k():

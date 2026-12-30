@@ -634,3 +634,59 @@ def score_fields(model, x, dt=None, t=None, x_dot=None, grid=None, trajectory=No
         ys.append(y[keep])
         ps.append(p[keep])
     return _model.r2_score(np.vstack(ys), np.vstack(ps))
+
+
+def simulate_field(model, u0, t=None, steps=None, *, method="RK45", rtol=1e-6, atol=1e-8,
+                   max_abs=1e10, **solver_options):
+    """Method-of-lines integration of a fitted PDE model (SINDy.simulate on a grid model).
+
+    The right-hand side of the fitted model is evaluated on each snapshot with the library's
+    spatial derivatives (a weak-form library uses its strong form, `WeakPDELibrary.strong`) and
+    the flattened field is integrated with sindy.simulate.simulate (solve_ivp methods or "rk4",
+    with the same divergence and failure status as ODE models). Every spatial axis must be
+    periodic unless the library has no spatial derivatives: boundary conditions are not part of
+    the fitted model. Returns a Forecast whose states are fields (T, *space, D)."""
+    from .model import _uniform_step
+    from .simulate import Forecast, simulate
+    grid = model._grid()
+    lib = getattr(model.library, "strong", model.library)
+    pointwise = not _is_pde_library(lib)
+    coef = model._get("coef")
+    if coef.ndim == 3:
+        raise ValueError(f"this model has one coefficient matrix per trajectory "
+                         f"({coef.shape[0]}): simulate trajectory i with model[i].simulate(u0, t)")
+    if not pointwise and lib.derivatives(grid.ndim) and not all(grid.periodic):
+        bad = [n for n, p in zip(grid.names, grid.periodic) if not p]
+        raise ValueError(f"simulating a PDE model needs periodic boundaries on every spatial "
+                         f"axis, and axis {', '.join(bad)} of the fitted grid is not periodic: "
+                         "the fitted equation does not say what happens at the boundary. "
+                         "Integrate model(field) yourself with your boundary conditions "
+                         "(docs/pde.md)")
+    d = model._get("n_state")
+    a = np.asarray(u0, dtype=np.float64)
+    if d == 1 and a.shape == grid.shape:
+        a = a[..., None]
+    if a.shape != grid.shape + (d,):
+        raise ValueError(f"u0 must be one initial field of shape {grid.shape + (d,)} "
+                         f"(*space, channels) on the fitted grid, got {np.shape(u0)}")
+    if (steps is None) == (t is None):
+        raise ValueError("pass exactly one of t or steps")
+    if steps is not None:
+        if isinstance(steps, bool) or not isinstance(steps, (int, np.integer)) or steps < 1:
+            raise ValueError("steps must be a positive integer")
+        h = _uniform_step(model._get("dt"))
+        if h is None:
+            raise ValueError("the model was fitted on irregular or differing time steps; pass t=")
+        t = h * np.arange(steps + 1)
+    shape, n_terms = (1,) + grid.shape + (d,), coef.shape[0]
+
+    def rhs(_t, v):
+        if not np.all(np.isfinite(v)):          # diverged: let the integrator report it
+            return np.full(v.size, np.nan)
+        th = lib.transform(v.reshape(-1, d)) if pointwise else \
+            lib.transform_field(v.reshape(shape), grid)
+        return (th.reshape(-1, n_terms) @ coef).ravel()
+
+    out = simulate(rhs, a.ravel(), t, method=method, rtol=rtol, atol=atol, max_abs=max_abs,
+                   **solver_options)
+    return Forecast(out.t, out.states.reshape((out.t.size,) + grid.shape + (d,)), out.status)
