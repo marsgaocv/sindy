@@ -9,12 +9,21 @@ validation-based tuning of its settings. It uses NumPy and SciPy only, in float6
 
 ## Install
 
-```text
-pip install .                  # the package: numpy>=2.0, scipy>=1.11
-pip install matplotlib          # only for the scripts in examples/
+```bash
+pip install git+https://github.com/marsgaocv/sindy.git     # needs numpy>=2.0, scipy>=1.11
 ```
 
-Coming from API v1: `docs/MIGRATION_v2.md`.
+To run the tutorials locally in a reproducible environment (tested with Python 3.11):
+
+```bash
+git clone https://github.com/marsgaocv/sindy.git && cd sindy
+python -m venv .venv && source .venv/bin/activate
+pip install numpy==2.4.6 scipy==1.17.1 matplotlib==3.11.2 jupyter
+pip install .
+jupyter notebook examples/
+```
+
+Coming from API v1: [docs/MIGRATION_v2.md](docs/MIGRATION_v2.md).
 
 ## Quick start
 
@@ -72,55 +81,51 @@ Other forms of `fit`: `sindy.fit(x, discrete=True)` for a map x[k+1] = f(x[k]);
 trajectory, `model[i]`); `grid=sindy.Grid(...)` for PDE fields. Building blocks: `Polynomial`,
 `Fourier`, `Custom`, `lib1 + lib2`; `STLSQ`, `SR3`, `ConstrainedSR3`, `Lasso`, `Ensemble`;
 `FiniteDifference`, `SmoothedFiniteDifference`, `SavitzkyGolay`. Unsupported features raise an
-error naming their FEATURE_MATRIX capability ID. A PySINDy-v2.1.0-shaped layer is in
-`sindy.compat.pysindy`.
+error that says so. A PySINDy-v2.1.0-compatible layer is in `sindy.compat.pysindy`.
 
-## Common tasks
+## Tutorials
 
-Each example is a standalone script that prints its results, checks them against the truth
-and saves a figure (`python examples/01_lorenz.py`, after `pip install matplotlib`).
+Seven notebooks walk through the main workflows, each with the scientific question, a short
+derivation, plots against the ground truth and an honest discussion of limitations. They are
+saved with their outputs, so they can be read directly on GitHub; the Colab button runs them in
+the browser with nothing to install. Each also exists as a plain Python script that checks its
+own results.
 
-| task | example | guide |
+<p align="center"><img src="examples/figures/nb_01_lorenz_attractor.png" width="720"
+alt="Lorenz attractor: ground truth (left) and the SINDy model simulated from the same initial
+state (right)"></p>
+
+### Getting started
+
+| Notebook | Colab | Script |
 |---|---|---|
-| Discover the Lorenz equations and forecast | `examples/01_lorenz.py` | `docs/guide/forecasting.md` |
-| One model from 100 trajectories | `examples/02_multi_trajectory.py` | `docs/guide/trajectories.md` |
-| 100 models × 20 initial conditions (`all_pairs=True`) | `examples/03_all_pairs.py` | `docs/guide/trajectories.md` |
-| Only x of Lorenz observed: delay model, `lags="auto"` | `examples/04_partial_lorenz.py` | `docs/guide/forecasting.md` |
-| Automatic tuning on noisy data | `examples/05_autotune_noisy.py` | `docs/guide/selection.md` |
-| Burgers PDE, strong and weak form | `examples/06_burgers_pde.py` | `docs/pde.md` |
-| Save, reload, keep forecasting | `examples/07_save_load_forecast.py` | `docs/guide/saving.md` |
+| [1. Discover the Lorenz equations and forecast](examples/01_lorenz.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/marsgaocv/sindy/blob/main/examples/01_lorenz.ipynb) | [`01_lorenz.py`](examples/01_lorenz.py) |
+| [2. One model from 100 short trajectories](examples/02_multi_trajectory.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/marsgaocv/sindy/blob/main/examples/02_multi_trajectory.ipynb) | [`02_multi_trajectory.py`](examples/02_multi_trajectory.py) |
 
-Other guides: `docs/guide/controls.md` (inputs), `docs/guide/variants.md` (constrained and
-weighted SR3, ensembles, parameterized libraries). `docs/tutorials/` holds ten more scripts
-that check their own claims (index: `docs/tutorials/README.md`).
+### Advanced tutorials
 
-## Notebooks
+| Notebook | Colab | Script |
+|---|---|---|
+| [4. Only x observed: delay models and lag selection](examples/04_partial_lorenz.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/marsgaocv/sindy/blob/main/examples/04_partial_lorenz.ipynb) | [`04_partial_lorenz.py`](examples/04_partial_lorenz.py) |
+| [5. Automatic tuning on noisy data](examples/05_autotune_noisy.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/marsgaocv/sindy/blob/main/examples/05_autotune_noisy.ipynb) | [`05_autotune_noisy.py`](examples/05_autotune_noisy.py) |
+| [6. Burgers' PDE in strong and weak form](examples/06_burgers_pde.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/marsgaocv/sindy/blob/main/examples/06_burgers_pde.ipynb) | [`06_burgers_pde.py`](examples/06_burgers_pde.py) |
 
-Each of the seven examples is also a standalone Jupyter notebook with background, plots and
-discussion, saved with its outputs: `examples/01_lorenz.ipynb`, `02_multi_trajectory.ipynb`,
-`03_all_pairs.ipynb`, `04_partial_lorenz.ipynb`, `05_autotune_noisy.ipynb`,
-`06_burgers_pde.ipynb`, `07_save_load_forecast.ipynb`. To run them: `pip install . matplotlib
-jupyter`, then `jupyter notebook` from `examples/` (figures go to `examples/figures/nb_*.png`).
+### Practical usage
 
-## Research repository
+| Notebook | Colab | Script |
+|---|---|---|
+| [3. Simulate 100 models × 20 initial conditions](examples/03_all_pairs.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/marsgaocv/sindy/blob/main/examples/03_all_pairs.ipynb) | [`03_all_pairs.py`](examples/03_all_pairs.py) |
+| [7. Save a model, reload it, keep forecasting](examples/07_save_load_forecast.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/marsgaocv/sindy/blob/main/examples/07_save_load_forecast.ipynb) | [`07_save_load_forecast.py`](examples/07_save_load_forecast.py) |
 
-This repository is also the research record of the package: status **M8** on
-`rsi/continuous`, M7 the last pushed checkpoint. Governing plan: `MASTER_PLAN.md`; agent
-rules: `AGENTS.md`; milestone ledger: `research/PROGRESS.md`; environments and recovery:
-`docs/reproducibility.md`; tests: `docs/TESTING.md` (`tests/docs` runs every code block of
-this README and of `docs/guide/`).
+Guides: [forecasting](docs/guide/forecasting.md), [many trajectories](docs/guide/trajectories.md),
+[tuning](docs/guide/selection.md), [inputs](docs/guide/controls.md),
+[saving](docs/guide/saving.md), [PDEs](docs/pde.md), [variants](docs/guide/variants.md)
+(constrained and weighted SR3, ensembles, parameterized libraries). More self-checking scripts:
+[docs/tutorials](docs/tutorials/README.md).
 
-`./h` runs the research harness (`python -m harness`) inside the `sindy-dev` conda env:
+## Development
 
-| Plan command | Actual |
-|---|---|
-| `python -m harness doctor` | `./h doctor [--write-locks]` — env probes with module provenance, lock drift, GPUs, sandbox, journal validation |
-| `python -m harness status` | `./h status` — ledger, runs (flags `stale`/`interrupted`), NEXT.md |
-| `python -m harness test --suite quick` | `./h test --suite quick\|standard\|full` |
-| `python -m harness bench --protocol P --adapter A` | `./h bench --protocol experiments/X.yaml --adapter A` (adapters: `harness/adapters.yaml`) |
-| `python -m harness compare --base B --candidate C` | `./h compare --base B --candidate C` |
-| `python -m harness resume --run R` | `./h resume --run R`; unresumable runs: `./h abandon --run R --reason ...` |
-| `python -m harness report --run R` | `./h report --run R` |
-| (CI) | `./h ci` = `./h validate` + quick tests |
-
-Exit codes for `bench`/`resume`: 0 all cases completed, 1 some failed, 2 rejected config, 3 interrupted.
+Tests: `docs/TESTING.md` (`tests/docs` runs every Python block of this README and of
+`docs/guide/`). Reproducibility and environments: `docs/reproducibility.md`. This repository also
+keeps the full research record of how the package was built and evaluated (`MASTER_PLAN.md`,
+`research/`, the `./h` research harness described in `docs/reproducibility.md`).
