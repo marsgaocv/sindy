@@ -131,3 +131,16 @@ Outcome:
   - in a fresh venv following the README's pinned install: 7/7 notebooks and 9/9 scripts run;
   - tests/docs 19 passed; `./h ci` passes; links checked.
 - M8f proposal: docs/reviews/M8f_PROPOSAL.md (not implemented).
+
+## D-0044 — M8f authorized: Phase A implementation; Phase B and C evaluations (2026-12-30)
+User scope:
+- Phase A: implement coefficient lookup, save/load for delay and PDE models, `lag_step`, and PDE simulation, keeping defaults.
+- Phase B: evaluate the simulation-error criterion, longer horizons with non-chaotic controls, a wider delay search at matched budget, and the tuning report.
+- Phase C: weak-form ridge scaling across noise levels and feature scales.
+- New comparisons are preregistered, on development data only. No default changes and no re-freeze yet.
+- Local commits only; no push, sealed data, RSI-I, release or M9.
+
+Lead decisions:
+- Three parallel workstreams in separate worktrees.
+- Fresh development seeds: 6301–6330 for B, 6401–6430 for C. Smoke tests use throwaway seeds 9901–9906.
+- The tuning-report improvement in Phase A is display-only. `as_dict()` and the warnings stay unchanged, because frozen adapters record them.
