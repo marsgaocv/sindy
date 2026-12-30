@@ -116,3 +116,18 @@ User request: diagnose the two GitHub-only bitwise failures, fix CI without skip
     - Quick suite under the Haswell kernel passes, except the intended reference-host guard;
     - GitHub Actions green (runs 52799789320 and 52802467437 on earlier commits, 52808057077 on
       this one).
+
+## D-0043 — M8e: tutorial notebooks published; M8f proposed (2026-12-30)
+User request: publish the seven notebooks as official tutorials. Requirements:
+- README sections Getting started, Advanced tutorials and Practical usage; Colab buttons; reproducible install;
+- review for accuracy, readability and limitations; no model selection on test data; no internal terminology;
+- verify, then push; prepare an M8f proposal without implementing it.
+
+Outcome:
+- Test-data leak fixed in example 04: the delay variant is now chosen on a validation block inside the training data, and test data are used once, for the final report. Honest result: the validated model is useful for 0.74 Lyapunov times (the earlier figure, chosen by looking at the test stretch, was 1.13); 17 of 53 test forecasts diverge, and the tutorial says so. No other notebook selected on test data.
+- Internal terminology removed from the notebooks, examples and linked user guides. The `frozen-default fallback` warning text in the source is kept as quoted.
+- Independent review: ready to publish after fixes. Major M1 (internal terms in the linked docs) and all minor findings fixed.
+- Verification at da8c90649d:
+  - in a fresh venv following the README's pinned install: 7/7 notebooks and 9/9 scripts run;
+  - tests/docs 19 passed; `./h ci` passes; links checked.
+- M8f proposal: docs/reviews/M8f_PROPOSAL.md (not implemented).
