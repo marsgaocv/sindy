@@ -289,3 +289,78 @@ def test_u16_pyproject_version_matches_package():
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text())
     assert meta["project"]["version"] == sindy.__version__
     assert re.fullmatch(r"\d+\.\d+\.\d+(\.dev\d+)?", sindy.__version__)
+
+
+# ------------------------------------------------------------------ review M8d (round 1) fixes
+def test_r1_checks_stay_out_of_as_dict_but_show_in_summary():
+    """M-1: the frozen adapters serialize as_dict(); checks must not appear there."""
+    rep = _sel.SelectionReport(objective="discovery", criterion="derivative", rule="1se",
+                               pool=[], table=[], chosen=None, selection={}, split={}, n_fits=0,
+                               wall_time=0.0, failures=[], warnings=[], settings={},
+                               checks=["something"])
+    assert "checks" not in rep.as_dict()
+    assert "  check: something" in rep.summary_lines()
+
+
+class _Recorder:
+    """Records what _long_rollout_check passes to the model; returns a flat path."""
+    def __init__(self, lags):
+        self.lags, self.calls = lags, []
+
+    def _rollout(self, win, steps, u=None):
+        self.calls.append((np.array(win), steps, None if u is None else np.array(u)))
+        return type("R", (), {"states": np.zeros((1, steps, 1))})()
+
+
+@pytest.mark.parametrize("kind,L", [("history", 3), ("discrete", 1)])
+def test_r1_long_rollout_window_controls_and_steps(kind, L):
+    xv = np.arange(40.0)[:, None]
+    uv = 100 + np.arange(40.0)[:, None]
+    rec = _Recorder(L)
+    assert _sel._long_rollout_check(rec, kind, xv, xv, uv, (10,)) == []
+    win, steps, u = rec.calls[0]
+    assert steps == 40 - L
+    np.testing.assert_array_equal(win, xv[None, :L] if kind == "history" else xv[None, 0])
+    np.testing.assert_array_equal(u, uv[None, L - 1:L - 1 + steps])
+    # the guard: nothing is simulated when the block adds nothing beyond the scored horizons
+    rec2 = _Recorder(L)
+    assert _sel._long_rollout_check(rec2, kind, xv, xv, uv, (40 - L,)) == [] and not rec2.calls
+    _sel._long_rollout_check(rec2, kind, xv, xv, uv, (40 - L - 1,))
+    assert len(rec2.calls) == 1
+
+
+def test_r1_criteria_disagree_different_libraries_compares_term_counts():
+    pool = [{"library": {"type": "polynomial", "degree": 2},
+             "optimizer": {"type": "stlsq", "threshold": 0.1}}] * 2
+    table = [_row(0, 6, 1.00, 0.9), _row(1, 6, 1.01, 0.2)]
+    coefs = [[np.ones((10, 3))], [np.ones((20, 3))]]            # shapes differ
+    assert _sel._criteria_disagree(table, coefs, 0, pool, "tolerance", 0.05) == []
+    table[1]["n_terms"] = 7
+    msg = _sel._criteria_disagree(table, coefs, 0, pool, "tolerance", 0.05)
+    assert len(msg) == 1 and "preference for fewer terms" in msg[0]
+    table[1]["n_terms"] = 5                                     # rollout prefers the sparser one
+    msg = _sel._criteria_disagree(table, coefs, 0, pool, "tolerance", 0.05)
+    assert len(msg) == 1 and "fewer terms" not in msg[0] and "different terms" in msg[0]
+
+
+def test_r1_ridge_threshold_value_dtype_sparse_ind_and_skip():
+    th, y = [np.column_stack([np.ones(100), np.arange(100.0)])], [np.ones((100, 1))]
+    sq0 = 100.0                                                 # ||column 0||²
+    for alpha, warns in ((0.99 * sq0 * _pde.RIDGE_RATIO, False),
+                         (1.01 * sq0 * _pde.RIDGE_RATIO, True)):
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            _pde._ridge_check(sindy.STLSQ(alpha=alpha), th, y, ["1", "x"])
+        assert any("ridge penalty" in str(m.message) for m in w) is warns, alpha
+    r = _pde._ridge_ratios(sindy.STLSQ(alpha=np.float32(2.0)), th, y)
+    assert r is not None and r[0] > _pde.RIDGE_RATIO            # numpy scalars count (m-2)
+    r = _pde._ridge_ratios(sindy.STLSQ(alpha=2.0, sparse_ind=[1]), th, y)
+    assert r[0] == 0.0                                          # unpenalized column 0 (m-2)
+
+
+def test_r1_ragged_states_have_no_array_form():
+    from sindy.simulate import _as_array
+    ragged = np.empty(2, dtype=object)
+    ragged[0], ragged[1] = np.zeros((2, 1)), np.zeros((3, 1))
+    with pytest.raises(ValueError, match="ragged"):
+        _as_array(ragged)

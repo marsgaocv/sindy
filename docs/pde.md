@@ -38,8 +38,10 @@ model**: in M8c, the weak form on clean Burgers data (true u_t = −u u_x + 0.1 
 `u' = -1.02 u u_x - 0.96 u^2 u_x + 1.24 u^3 u_x`, with no u_xx term. Choose α small relative to
 the column scale of your library (the examples use `alpha=1e-5`) and check that the result does
 not change much when α is lowered further. `sindy.fit` warns on PDE fits when α exceeds 1 % of
-the squared norm of some library column (the default weak-form fit above triggers it; the
-examples' `alpha=1e-5` does not). Tuning (`"auto"`,
+the squared norm of a ridge-penalized library column that carries at least 1 % of the target
+in an unpenalized least-squares fit (the default weak-form fit above triggers it; the examples'
+`alpha=1e-5` does not). The warning can also appear when the result is still right; it does
+not apply with `normalize_columns=True` or to optimizers wrapped in an ensemble. Tuning (`"auto"`,
 `autotune=True`) is not available for PDE fields.
 
 **Noisy data.** The weak form is the robust choice: in M8c (`examples/06_burgers_pde.py`) it

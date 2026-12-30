@@ -53,7 +53,7 @@ x1' = -2.000 x0 - 0.100 x1
 **Caution: tuning on noisy data.** With noisy data, the default tuning objective
 (`autotune=True`, which means `objective="discovery"`) can drop true terms. In our tests
 `objective="forecasting"` was more reliable; compare both. `sindy.fit` warns when the two
-criteria disagree on the number of terms (`docs/guide/selection.md`).
+criteria select different terms (`docs/guide/selection.md`).
 
 Use the model:
 ```python

@@ -39,7 +39,8 @@ After tuning, `model.selection.checks` lists diagnostic messages. They also appe
 selected model.
 
 - **Criteria disagree** (`objective="discovery"`): the rollout (forecasting) criterion,
-  evaluated on the same candidates, prefers a model with a different number of terms. Refit
+  evaluated on the same candidates, prefers a model with different terms (for candidates
+  with different libraries, a different number of terms). Refit
   with `objective="forecasting"` and compare the two models.
 - **Long rollout diverges** (delay and discrete models): validation scores only short
   rollouts (10, 25 and 50 steps by default), but the selected model diverges when simulated

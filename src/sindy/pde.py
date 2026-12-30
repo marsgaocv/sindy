@@ -523,13 +523,19 @@ def _ridge_ratios(optimizer, thetas, targets=None):
     columns that contribute less than CONTRIB_MIN of the target norm in the unpenalized
     least-squares fit get ratio 0: shrinking a negligible column changes nothing."""
     alpha = getattr(optimizer, "alpha", None)
-    if not isinstance(alpha, (int, float)) or isinstance(alpha, bool) or alpha <= 0 or \
-            getattr(optimizer, "normalize_columns", False) or not hasattr(optimizer, "threshold"):
+    if isinstance(alpha, bool) or not isinstance(alpha, (int, float, np.integer, np.floating)) \
+            or not alpha > 0 or getattr(optimizer, "normalize_columns", False) or \
+            not hasattr(optimizer, "threshold"):
         return None
     sq = sum(np.sum(np.asarray(th, dtype=np.float64) ** 2, axis=0) for th in thetas)
     with np.errstate(divide="ignore"):
         r = np.where(sq > 0, float(alpha) / sq, np.inf)
-    if targets is not None:
+    penalized = getattr(optimizer, "sparse_ind", None)
+    if penalized is not None:                 # unpenalized columns get no ridge (review m-2)
+        mask = np.zeros(r.size, dtype=bool)
+        mask[np.asarray(penalized, dtype=int)] = True
+        r = np.where(mask, r, 0.0)
+    if targets is not None and np.any(r > RIDGE_RATIO):   # the solve only when needed (m-1)
         th, y = np.vstack(thetas), np.vstack(targets)
         xi = np.linalg.lstsq(th, y, rcond=None)[0]
         contrib = np.abs(xi) * np.sqrt(sq)[:, None] / np.maximum(np.linalg.norm(y, axis=0),

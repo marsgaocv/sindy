@@ -156,9 +156,10 @@ C1–C8 are unchanged by this version.
 - **C5 status (diagnostics):** a `SelectionReport` gains `checks` (diagnostic messages, distinct from
   `warnings`): the discovery and rollout criteria prefer different supports (U1); a tuned
   discrete/delay map diverges when simulated across the whole validation block (U3). `sindy.fit`
-  raises each as a `UserWarning`. Checks never change the selection. PDE fits warn when an
-  unscaled ridge `alpha` exceeds 1 % of the squared norm of a library column that contributes at
-  least 1 % of the target norm (U2); the fit is unchanged.
+  raises each as a `UserWarning`. Checks never change the selection and are not part of
+  `as_dict()` (frozen adapters serialize it). PDE fits warn when an unscaled ridge `alpha`
+  exceeds 1 % of the squared norm of a penalized library column that contributes at least 1 % of
+  the target norm (U2); the fit is unchanged.
 - **C8 serialization:** documents may carry the optional key `library_probe` (library values on a
   fixed probe input); `load(..., library=)` refuses a library whose values differ. Format version
   stays 2; documents without the key load unchecked.

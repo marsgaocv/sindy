@@ -502,8 +502,9 @@ class SelectionReport:
             "chosen": self.chosen, "chosen_config": self.chosen_config,
             "selection": self.selection, "split": self.split, "n_fits": self.n_fits,
             "wall_time": self.wall_time, "failures": self.failures, "warnings": self.warnings,
-            "settings": self.settings, "refit": self.refit, "fallback": self.fallback,
-            "checks": self.checks})
+            "settings": self.settings, "refit": self.refit, "fallback": self.fallback})
+        # `checks` stays out of as_dict(): the frozen M7 adapters serialize as_dict() (review
+        # M8d M-1); read report.checks or summary() instead
 
     def summary_lines(self) -> list:
         sel = self.selection
@@ -1137,13 +1138,15 @@ def _criteria_disagree(table, coefs, chosen, pool, rule, tolerance):
         if not np.any((np.asarray(a) != 0) != (np.asarray(b) != 0)):
             return []
     elif table[chosen].get("n_terms") == table[alt].get("n_terms"):
-        return []
-    return [f"the discovery criterion chose #{chosen} ({table[chosen].get('n_terms')} active "
-            f"coefficients: {_short(_config_dict(pool[chosen]))}); the forecasting (rollout) "
-            f"criterion on the same candidates prefers #{alt} ({table[alt].get('n_terms')}: "
-            f"{_short(_config_dict(pool[alt]))}). On noisy data the discovery rule's "
-            "preference for fewer terms can drop true terms: compare objective=\"forecasting\" "
-            "and model.selection.table"]
+        return []                # different libraries: supports are compared by size only
+    na, nb = table[chosen].get("n_terms"), table[alt].get("n_terms")
+    why = ("On noisy data the discovery rule's preference for fewer terms can drop true terms"
+           if isinstance(na, int) and isinstance(nb, int) and na < nb else
+           "The two criteria select different terms on this data")
+    return [f"the discovery criterion chose #{chosen} ({na} active coefficients: "
+            f"{_short(_config_dict(pool[chosen]))}); the forecasting (rollout) criterion on the "
+            f"same candidates prefers #{alt} ({nb}: {_short(_config_dict(pool[alt]))}). {why}: "
+            "compare objective=\"forecasting\" and model.selection.table"]
 
 
 def _merge(segs, sp):
