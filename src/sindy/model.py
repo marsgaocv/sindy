@@ -27,7 +27,7 @@ from . import controls as _ctl
 from . import differentiation as _diff
 from . import libraries as _lib
 from . import optimizers as _opt
-from ._validate import as_states, names as _names, sample_times
+from ._validate import UNIFORM_RTOL, as_states, names as _names, sample_times
 from .simulate import BatchForecast, Forecast, RolloutStatus, iterate, rk4_batch, simulate
 
 MODES = ("shared", "independent", "shared_support")
@@ -258,11 +258,21 @@ def _positive_steps(steps):
     return int(steps)
 
 
+def _same_step(a, b) -> bool:
+    """Two steps agree to the package's uniformity tolerance (UNIFORM_RTOL, as sample_times)."""
+    return a is not None and b is not None and abs(a - b) <= UNIFORM_RTOL * abs(b)
+
+
 def _uniform_step(h):
     """The fitted uniform step: a float, None (irregular), or one per trajectory."""
     if isinstance(h, list):
-        return h[0] if len(set(h)) == 1 else None
+        return h[0] if all(_same_step(v, h[0]) for v in h) else None
     return h
+
+
+def _array_steps(xs, ts):
+    """The uniform step of each time array (None where irregular), validated by sample_times."""
+    return [sample_times(xi.shape[0], t=ti)[0] for xi, ti in zip(xs, ts)]
 
 
 def _map_controls(u, steps):
@@ -773,7 +783,7 @@ class _Model:
             _times(xs, None, t, multi)                       # validates the time arrays
             ts = list(t) if multi and isinstance(t, (list, tuple)) else [t] * len(xs)
             last = [float(np.asarray(ti, dtype=np.float64)[-1]) for ti in ts]
-            steps = [float(v) for ti in ts for v in np.diff(np.asarray(ti, dtype=np.float64))]
+            steps = _array_steps(xs, ts)                     # None where a t is irregular
         h = self._forecast_step(steps)
         last = [(xi.shape[0] - 1) * h if v is None else v for xi, v in zip(xs, last)]
         return [xi[-lags:] for xi in xs], last, h, not multi
@@ -781,9 +791,10 @@ class _Model:
     def _forecast_step(self, given):
         """Spacing of forecast times: the fitted uniform step; for a continuous model fitted on
         irregular samples, the uniform step of the t given with x. A discrete model is valid
-        only at its fitted step."""
+        only at its fitted step. `given`: one step per given time array (None if irregular);
+        steps agree within UNIFORM_RTOL, the tolerance under which fit calls t uniform."""
         h = _uniform_step(self._get("dt"))
-        same = bool(given) and all(np.isclose(g, given[0], rtol=1e-9, atol=0) for g in given)
+        same = bool(given) and all(_same_step(g, given[0]) for g in given)
         if self.kind == "continuous":
             if h is not None:
                 return h
@@ -793,7 +804,7 @@ class _Model:
                              "pass uniformly sampled t with x, or use simulate(x0, t) with "
                              "explicit times")
         if h is not None:
-            if given and any(not np.isclose(g, h, rtol=1e-9, atol=0) for g in given):
+            if given and any(not _same_step(g, h) for g in given):
                 raise ValueError(f"a discrete model is valid only at its fitted step dt={h}, "
                                  f"got t with step {given[0]}")
             return h
@@ -1287,7 +1298,7 @@ class DiscreteSINDy(_Model):
             tt = np.asarray(t, dtype=np.float64)
             if tt.ndim != 1 or tt.size < 2:
                 raise ValueError("t must be a 1-D array of at least two times")
-            h = self._forecast_step([float(v) for v in np.diff(tt)])
+            h = self._forecast_step([sample_times(tt.size, t=tt)[0]])
             steps, t0 = tt.size - 1, float(tt[0])
         else:
             h = self._forecast_step([])

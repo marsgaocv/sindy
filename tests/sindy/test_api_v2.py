@@ -392,6 +392,8 @@ def test_trajectories_with_time_arrays_of_different_lengths():
     np.testing.assert_array_equal(m.coefficients(), v1.coefficients())
     f = m.forecast([X, X[:100]], steps=2, t=[T, T[:100] + 5.0])
     np.testing.assert_allclose(f[1].t, T[99] + 5.0 + DT * np.array([1, 2]))
+    m100 = sindy.fit([X, X[:100]], [T, T[:100] + 5.0])      # review R3-2: steps differ by 1 ulp
+    np.testing.assert_allclose(m100.forecast(steps=1)[1].t, [T[99] + 5.0 + DT])
     md = sindy.fit([_map(), _map()[:80]], [np.arange(200.0), np.arange(80.0) + 3], discrete=True)
     np.testing.assert_allclose(md.forecast(steps=1)[1].t, [83.0])
 
@@ -403,3 +405,19 @@ def test_irregular_t_is_refused_by_discrete_and_delay_models_without_dt():
     mh = sindy.fit(_map()[:, :1], lags=2)
     with pytest.raises(ValueError, match="uniformly spaced"):
         mh.simulate(_map()[:2, :1], t=[0.0, 0.5, 2.0])
+
+
+def test_time_arrays_at_a_large_offset_count_as_uniform_everywhere():
+    # review M8b-R3 R3-1: forecast uses the same uniformity tolerance as fit (UNIFORM_RTOL)
+    tt = 3e5 + DT * np.arange(X.shape[0])
+    rng = np.random.default_rng(4)
+    ti = np.sort(T + rng.uniform(0, 0.3 * DT, T.size))
+    mc = sindy.fit(X, ti)                                    # fitted on irregular samples
+    np.testing.assert_allclose(mc.forecast(X, steps=1, t=tt).t, [tt[-1] + DT], rtol=1e-12)
+    xd = _map(X.shape[0])
+    for md in (sindy.fit(xd, DT, discrete=True), sindy.fit(xd, tt, discrete=True)):
+        np.testing.assert_allclose(md.forecast(xd, steps=1, t=tt).t, [tt[-1] + DT],
+                                   rtol=1e-12)
+    mh = sindy.fit(xd[:, :1], tt, lags=2)
+    np.testing.assert_allclose(mh.forecast(xd[:, :1], steps=1, t=tt).t, [tt[-1] + DT],
+                               rtol=1e-12)

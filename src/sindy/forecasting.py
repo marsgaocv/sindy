@@ -31,7 +31,7 @@ from . import libraries as _lib
 from . import optimizers as _opt
 from ._validate import as_states, names as _names, sample_times
 from .model import (DiscreteSINDy, NotFittedError, SINDy, _assemble, _is_multi, _is_step,
-                    _map_controls, _positive_steps, _retime, _controls, _per_trajectory,
+                    _map_controls, _same_step, _positive_steps, _retime, _controls, _per_trajectory,
                     _trajectories)
 from .simulate import BatchForecast, Forecast, RolloutStatus, iterate
 
@@ -88,7 +88,7 @@ def _regular_step(ys, dt, t, multi):
             raise ValueError(
                 f"delay coordinates need a regular time grid, but t{f'[{i}]' if multi else ''} "
                 "is irregularly sampled. Resample onto a uniform grid first, or use the state "
-                "path (sindy.fit(x, t=t) and model.forecast(x0, t=target_times)), which accepts "
+                "path (sindy.fit(x, t) and model.simulate(x0, target_times)), which accepts "
                 "irregular sampling.")
         hs.append(h)
     if max(hs) - min(hs) > 1e-8 * hs[0]:
@@ -357,12 +357,10 @@ class HistoryModel(_DelayForecaster):
         return _assemble(outs, (len(xs),) if multi else None, isinstance(x, (list, tuple)))
 
     def _step(self, given):
-        h = self._m("dt")
-        if h is not None and given and any(not np.isclose(g, h, rtol=1e-9, atol=0)
-                                           for g in given):
+        h = self._m("dt")                 # given: one step per time array, None if irregular
+        if h is not None and given and any(not _same_step(g, h) for g in given):
             raise ValueError(f"a discrete model is valid only at its fitted step dt={h}")
-        if h is None and given and any(not np.isclose(g, given[0], rtol=1e-9, atol=0)
-                                       for g in given):
+        if h is None and given and any(not _same_step(g, given[0]) for g in given):
             raise ValueError("t must be uniformly spaced: a delay model steps once per interval")
         return h if h is not None else (given[0] if given else 1.0)
 
@@ -377,7 +375,7 @@ class HistoryModel(_DelayForecaster):
             raise ValueError("pass exactly one of t or steps")
         if t is not None:
             tt = np.asarray(t, dtype=np.float64)
-            h = self._step([float(v) for v in np.diff(tt)])
+            h = self._step([sample_times(tt.size, t=tt)[0]])
             steps, t0 = tt.size - 1, float(tt[0])
         else:
             steps, t0, h = _positive_steps(steps), 0.0, self._step([])
@@ -416,7 +414,7 @@ class HistoryModel(_DelayForecaster):
                 given = [float(t)]
             elif t is not None:
                 ts = list(t) if multi and isinstance(t, (list, tuple)) else [t] * len(xs)
-                given = [float(v) for ti in ts for v in np.diff(np.asarray(ti, dtype=float))]
+                given = [sample_times(xi.shape[0], t=ti)[0] for xi, ti in zip(xs, ts)]
             h = self._step(given)
             for xi in xs:
                 if xi.shape[0] < self.lags:
@@ -702,7 +700,7 @@ def _context_step(n, dt, t, kind):
     if h is None:
         raise ValueError("a context forecast counts its horizon in steps and needs a regular "
                          "grid, but t is irregular; fit with sindy.fit(context, t=t) and call "
-                         "model.forecast(x0, t=target_times) instead")
+                         "model.simulate(x0, target_times) instead")
     return h, float(tt[-1])
 
 
