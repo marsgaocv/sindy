@@ -6,7 +6,10 @@
   Numbers: results/reports/m7_registry_verification.json (sindy-bench/tools/m7_registry_verify.py).
 * Every system that existed at checkpoint/m6-verified generates bit-identical data:
   tests/bench/data/registry_hashes_m6.json was computed from a checkout of that tag with
-  sindy-bench/tools/registry_hashes.py.
+  sindy-bench/tools/registry_hashes.py. Bitwise equality is required where the numerical
+  environment matches the reference host (tests/bench/_numerics.py); on any other libm/BLAS the
+  same data are checked against the frozen seed-0 arrays with the cross-platform criteria of
+  research/m8d/CI_NUMERICS_DIAGNOSIS.md (M8d follow-up; never skipped).
 """
 import importlib.util
 import json
@@ -15,6 +18,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _numerics  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sindy-bench"))
@@ -30,6 +36,42 @@ NEW = ("lorenz96", "fitzhugh_nagumo", "forced_duffing", "henon_heiles", "kdv",
        "kuramoto_sivashinsky")
 EXPECTED = json.loads((ROOT / "tests" / "bench" / "data" / "registry_hashes_m6.json").read_text())
 FAST_OLD = ("oscillator", "henon", "forced_oscillator", "pendulum", "hopf_mu")
+FIXTURE = np.load(ROOT / "tests" / "bench" / "data" / "registry_fast_seed0_m6.npz")
+REFERENCE_NUMERICS = _numerics.is_reference()
+# Cross-platform criteria (research/m8d/CI_NUMERICS_DIAGNOSIS.md). Non-chaotic ODE data: max
+# |difference| / channel scale <= 1e-12, 20-40x below the generators' own integration error
+# (2.3e-11..3.6e-11 against rtol=atol=1e-14 solutions) and ~90x above the largest platform
+# difference observed (1.1e-14, glibc 2.43 runner). The chaotic Henon map: pointwise agreement is
+# not a meaningful requirement (a 1-ulp libm difference grows ~e^0.42 per step), so every stored
+# state and next-state must be an orbit of the exact map to rounding (observed 4.4e-16).
+CROSS_RTOL = 1e-12
+ORBIT_ATOL = 1e-14
+
+
+def fixture(name):
+    return {k.split("/", 1)[1]: FIXTURE[k] for k in FIXTURE.files if k.startswith(name + "/")}
+
+
+def assert_cross_platform(name, got, ref):
+    got = {k: v for k, v in got.items() if isinstance(v, np.ndarray)}
+    assert sorted(got) == sorted(ref)
+    for k, r in ref.items():
+        assert got[k].dtype == r.dtype and got[k].shape == r.shape, k
+    if name == "henon":
+        p = systems.REGISTRY["henon"].defaults
+        np.testing.assert_array_equal(got["t"], ref["t"])
+
+        def step(z):
+            return np.stack([1.0 - p["a"] * z[..., 0] * z[..., 0] + z[..., 1],
+                             p["b"] * z[..., 0]], axis=-1)
+        for s in ("train", "valid", "test"):
+            x, dx = got[f"x_{s}"], got[f"dx_{s}"]
+            np.testing.assert_allclose(x[:, 1:], step(x[:, :-1]), rtol=0, atol=ORBIT_ATOL)
+            np.testing.assert_allclose(dx, step(x), rtol=0, atol=ORBIT_ATOL)
+        return
+    for k, r in ref.items():
+        scale = systems.channel_scale(r) if r.ndim >= 2 else max(np.abs(r).max(), 1.0)
+        assert np.max(np.abs(got[k] - r) / scale, initial=0.0) <= CROSS_RTOL, k
 
 
 # ----------------------------------------------------------------------------- existing systems
@@ -40,9 +82,36 @@ def test_existing_registry_names_are_all_present():
 
 
 @pytest.mark.parametrize("name", FAST_OLD)
-def test_existing_fast_systems_bit_identical_to_m6_tag(name):
-    got = registry_hashes.array_hash(systems.generate(name, 0))
-    assert got == EXPECTED["hashes"][name]["seed=0"]
+def test_existing_fast_systems_bit_identical_to_m6_tag(name, record_property):
+    data = systems.generate(name, 0)
+    if REFERENCE_NUMERICS:
+        assert registry_hashes.array_hash(data) == EXPECTED["hashes"][name]["seed=0"]
+        return
+    record_property("numerics", "cross-platform")
+    assert_cross_platform(name, data, fixture(name))
+
+
+@pytest.mark.parametrize("name", FAST_OLD)
+def test_fast_seed0_fixture_is_the_frozen_data(name):
+    """The cross-platform reference arrays hash to the frozen M6 values (no drift possible)."""
+    assert registry_hashes.array_hash(fixture(name)) == EXPECTED["hashes"][name]["seed=0"]
+
+
+@pytest.mark.parametrize("name", [n for n in FAST_OLD if n != "henon"])
+def test_cross_platform_check_rejects_a_coefficient_scale_error(name):
+    """Negative control: the tolerance branch fails on data that are wrong by 1e-9 relative."""
+    ref = fixture(name)
+    bad = {k: (v * (1 + 1e-9) if k.startswith("x_") else v) for k, v in ref.items()}
+    with pytest.raises(AssertionError):
+        assert_cross_platform(name, bad, ref)
+
+
+def test_cross_platform_henon_check_rejects_a_wrong_map_parameter():
+    ref = fixture("henon")
+    p = {**systems.REGISTRY["henon"].defaults, "a": 1.4 * (1 + 1e-9)}
+    bad = {k: v for k, v in systems.REGISTRY["henon"].generate(p, 0).items()}
+    with pytest.raises(AssertionError):
+        assert_cross_platform("henon", bad, ref)
 
 
 @pytest.mark.slow
