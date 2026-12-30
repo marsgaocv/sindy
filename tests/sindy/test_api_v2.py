@@ -421,3 +421,20 @@ def test_time_arrays_at_a_large_offset_count_as_uniform_everywhere():
     mh = sindy.fit(xd[:, :1], tt, lags=2)
     np.testing.assert_allclose(mh.forecast(xd[:, :1], steps=1, t=tt).t, [tt[-1] + DT],
                                rtol=1e-12)
+
+
+def test_jitter_below_the_uniformity_tolerance_is_accepted_and_irregular_t_is_named():
+    # review M8b-R4 nits: pin each half of the R3-1 fix (tolerance and per-array steps)
+    rng = np.random.default_rng(5)
+    # step deviations up to 4e-9 relative: above the old 1e-9, below UNIFORM_RTOL = 1e-8
+    tj = DT * (np.arange(X.shape[0]) + 2e-9 * rng.uniform(-1, 1, X.shape[0]))
+    xd = _map(X.shape[0])
+    md = sindy.fit(xd, DT, discrete=True)
+    np.testing.assert_allclose(md.forecast(xd, steps=1, t=tj).t, [tj[-1] + DT], rtol=1e-12)
+    mh = sindy.fit(xd[:, :1], DT, lags=2)
+    np.testing.assert_allclose(mh.forecast(xd[:, :1], steps=1, t=tj).t, [tj[-1] + DT],
+                               rtol=1e-12)
+    with pytest.raises(ValueError, match="not uniformly spaced"):
+        md.forecast(xd[:5], steps=1, t=[0.0, 0.01, 0.03, 0.04, 0.05])
+    ts = DT * (1 + 5e-9) * np.arange(X.shape[0])            # uniform, step within 1e-8 of dt
+    np.testing.assert_allclose(md.forecast(xd, steps=1, t=ts).t, [ts[-1] + DT], rtol=1e-12)

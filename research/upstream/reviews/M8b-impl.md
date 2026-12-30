@@ -51,3 +51,16 @@ rejected; intended refusals fire; 38 v2 tests pass; all 23 earlier mutations kil
 tuned fits bitwise equal to v1 on all 19 differential keys. Nits: (1) the message "got t with
 step None" for an irregular t on a discrete model with a fitted dt; (2) each half of the R3-1
 fix can be reverted alone without failing a test (the large-offset test needs both reverted).
+
+## After verification: nits (lead, commit after 184ea701a)
+
+- Nit 1 fixed: an irregular t on a discrete model with a fitted dt now reports "got t not
+  uniformly spaced".
+- Nit 2: test_jitter_below_the_uniformity_tolerance_is_accepted_and_irregular_t_is_named added
+  (step jitter 4e-9 relative; a uniform t whose step is within 1e-8 of dt). Of the reviewer's
+  mutate4b.py partial reverts, "same_step 1e-9" and "array_steps raw diffs" are now killed on
+  their own. "delay step 1e-9 diffs" still survives: under the UNIFORM_RTOL comparison, checking
+  each difference against the fitted step accepts essentially the same arrays as the per-array
+  step, so the lead treats it as an equivalent mutant.
+- Only an error message changed in src/sindy; the identity gate, Full suite and CI evidence is
+  for 184ea701a. Quick tiers of tests/sindy and tests/docs on the nit commit: 777 passed, 1 skipped.

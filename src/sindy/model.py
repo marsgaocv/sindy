@@ -804,9 +804,11 @@ class _Model:
                              "pass uniformly sampled t with x, or use simulate(x0, t) with "
                              "explicit times")
         if h is not None:
-            if given and any(not _same_step(g, h) for g in given):
+            bad = [g for g in given if not _same_step(g, h)]
+            if bad:
+                got = "t not uniformly spaced" if bad[0] is None else f"t with step {bad[0]}"
                 raise ValueError(f"a discrete model is valid only at its fitted step dt={h}, "
-                                 f"got t with step {given[0]}")
+                                 f"got {got}")
             return h
         if given and not same:
             raise ValueError("t must be uniformly spaced: a discrete model steps once per interval")
