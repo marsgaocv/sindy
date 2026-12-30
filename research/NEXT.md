@@ -1,5 +1,16 @@
 # Next
 
+**M8b implementation (D-0039): API v2 implemented, verified (independent review round 4 at
+184ea701a), not pushed.** Branch `rsi/continuous`. Identity gate 4540/4540 bitwise vs M7
+(results/m8b/identity/final), Full suite 1157 passed 1 skipped, CI PASS, review record
+research/upstream/reviews/M8b-impl.md, migration guide docs/MIGRATION_v2.md, contracts v0.6.
+Post-verification nit commit d05c72684 (one error message + tests). Paired timing vs parent
+(dd1cd203b) and M7: results/m8b/perf/. STOPPED for discussion. Do not push, start E1, run
+controlled experiments or touch sealed data. F1 stays unmerged. Identity worktree
+.claude/worktrees/m8b-identity holds the uncommitted v2 registry entries (patch in
+results/m8b/identity/final/adapters_registry_v2.patch); remove it with `git worktree remove` once
+no longer needed.
+
 **M8b final design (D-0038): delivered, design only.** docs/reviews/M8b_API_V2_FINAL.md (API v2,
 architecture, SLOC budget, gates, phases 0–6) and docs/reviews/M8b_EXECUTIVE_REPORT.md. Waiting for
 the user's decisions E1 (tuning defaults), E2 (v2 freeze) and E3 (authorization of phases 0–3).
