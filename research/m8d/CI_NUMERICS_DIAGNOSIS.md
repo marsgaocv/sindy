@@ -118,6 +118,26 @@ never recomputes it. Chaotic data on another libm are an equally valid sample of
 - **Review:** independent review of 9a48bf782b verified the diagnosis. Its one major finding (M-1,
   the weak Hénon branch) and minor findings m-1 to m-5 are addressed above. Re-review of d35ebf894a: verified; minor n-1 (scale check made exactly equal), n-3 (docstring wording) fixed, n-2 (the scale negative control tests the comparison, not the branch) accepted, because the always-run exact table test carries the guarantee.
 
+## Third observation: the BLAS layer became active (run 52803013101, commit 212cece38a)
+After the review fixes were verified, one GitHub run failed a test that had passed on the three
+runs before it: `test_case_catalog::test_data_hashes_reproducible[oscillator/.../noise=0.05-7001]`.
+Forcing the Haswell/Zen kernel on the reference host reproduces exactly this failure, and it is
+the only data failure that kernel causes in the whole Quick suite. GitHub assigns runners with and
+without AVX-512, so the latent OpenBLAS layer described above is real on CI.
+
+The fix uses the same pattern. `tests/bench/data/catalog_quick_clean.npz` stores the reference
+clean generator output of the two Quick-suite sample cases.
+- **Every platform:** those arrays, through the unchanged `prepare` pipeline, must reproduce the
+  catalog's `data_hash` and `input_hash` bit for bit. This ties the fixture to the catalog.
+- **Non-reference platforms:** the local generator must match the stored arrays, within 1e-12 of
+  the channel scale for the oscillator and through the exact spec route for Hénon. The pipeline
+  then reproduces both hashes from them.
+
+The Standard-only sample cases have no stored arrays, so off the reference environment they fail
+with an explicit message (never skipped). The Standard and Full suites are reference-environment
+suites; the Quick suite (CI) is the cross-platform one. A negative control rejects clean data
+off by 1e-9 relative.
+
 ## Alternatives considered
 - **Skip on the runner (the earlier patch, `results/m8d/proposed_ci_deselect_host_bound.patch`):**
   rejected; it removes the check instead of adapting it.

@@ -46,7 +46,7 @@ REFERENCE_NUMERICS = _numerics.is_reference()
 # equal, bit for bit, an independent re-implementation of its spec using the same libm
 # (tests/bench/_henon_spec.py), and that spec with platform-independent z*z must hash to the frozen
 # data (test_henon_spec_with_ieee_square_is_the_frozen_data, every platform).
-CROSS_RTOL = 1e-12
+CROSS_RTOL = _numerics.CROSS_RTOL
 
 
 def fixture(name):
@@ -62,9 +62,7 @@ def assert_cross_platform(name, got, ref):
         want = _henon_spec.data(0, _henon_spec.pow2)
         assert registry_hashes.array_hash(got) == registry_hashes.array_hash(want)
         return
-    for k, r in ref.items():
-        scale = systems.channel_scale(r) if r.ndim >= 2 else max(np.abs(r).max(), 1.0)
-        assert np.max(np.abs(got[k] - r) / scale, initial=0.0) <= CROSS_RTOL, k
+    _numerics.assert_close_to_scale(got, ref)
 
 
 # ----------------------------------------------------------------------------- existing systems

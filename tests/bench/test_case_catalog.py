@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
 
@@ -14,6 +15,16 @@ sys.path[:0] = [str(ROOT), str(ROOT / "sindy-bench"), str(ROOT / "sindy-bench" /
 import case_catalog as C  # noqa: E402
 from harness import runs  # noqa: E402
 from sindy_bench import systems  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "tests" / "bench"))
+import _henon_spec  # noqa: E402
+import _numerics  # noqa: E402
+
+REFERENCE_NUMERICS = _numerics.is_reference()
+# Clean generator output of the Quick-suite SAMPLE cases on the reference host (M8d follow-up):
+# the cross-platform branch below runs the unchanged prepare pipeline on these arrays (must
+# reproduce the catalog hashes bit for bit) and checks this platform's generator against them.
+CLEAN = np.load(ROOT / "tests" / "bench" / "data" / "catalog_quick_clean.npz")
 
 SPEC = C.load_spec()
 ROWS = [json.loads(line) for line in C.CATALOG.read_text().splitlines()]
@@ -130,16 +141,82 @@ SAMPLE = [("oscillator/forecasting/core-correct/noise=0.05", 7001),
                        marks=_std)]
 
 
-@pytest.mark.parametrize("cid,seed", SAMPLE)
-def test_data_hashes_reproducible(cid, seed):
+def _sample_case(cid, seed):
     row = next(r for r in CASES if r["case_id"] == cid)
     setting = "history" if "history" in row["protocols"] else "default"
     pid = SPEC["settings"][setting]["protocol"]
     hid = row["protocols"][setting]["case_ids"][str(seed)]
     proto = runs.load_protocol(ROOT / "experiments" / f"{pid}.yaml")
     proto = {**proto, "systems": [row["system"]], "tasks": [row["task"]], "seeds": [seed]}
-    case = next(c for c in runs.expand_cases(proto) if c["case_id"] == hid)
-    h = C.hash_case(case)
+    return row, next(c for c in runs.expand_cases(proto) if c["case_id"] == hid)
+
+
+def _stored_clean(cid, seed):
+    pre = f"{cid}|{seed}/"
+    return {k[len(pre):]: CLEAN[k] for k in CLEAN.files if k.startswith(pre)}
+
+
+def _hash_with_clean(case, clean, monkeypatch):
+    """hash_case with the generator's clean output replaced by `clean` (pipeline only)."""
+    monkeypatch.setattr(systems, "_clean", lambda *a, **k: {k2: v for k2, v in clean.items()})
+    try:
+        return C.hash_case(case)
+    finally:
+        monkeypatch.undo()
+
+
+@pytest.mark.parametrize("cid,seed", SAMPLE)
+def test_data_hashes_reproducible(cid, seed, monkeypatch, record_property):
+    row, case = _sample_case(cid, seed)
+    if REFERENCE_NUMERICS:
+        h = C.hash_case(case)
+        assert {k: h[k] for k in ("data_hash", "input_hash")} == row["data"][str(seed)]
+    else:
+        # Cross-platform (research/m8d/CI_NUMERICS_DIAGNOSIS.md): defined for the Quick-suite
+        # cases, whose reference clean data are stored; fails (never skips) for the others.
+        record_property("numerics", "cross-platform")
+        ref = _stored_clean(cid, seed)
+        assert ref, f"{cid}/{seed}: no stored reference data; reference environment only"
+        captured = {}
+        real = systems._clean
+        def spy(sysm, p, s, cache):
+            captured.update(sysm=sysm, p=p, seed=s)
+            return real(sysm, p, s, cache)
+        monkeypatch.setattr(systems, "_clean", spy)
+        h = C.hash_case(case)
+        monkeypatch.undo()
+        got = captured["sysm"].generate(captured["p"], captured["seed"])
+        if row["system"] == "henon":
+            p = captured["p"]
+            n = (p["n_train"], p["n_valid"], p["n_test"])
+            want = _henon_spec.raw(seed, _henon_spec.pow2, n)
+            assert all(np.array_equal(got[k], want[k]) for k in want) and sorted(got) == sorted(want)
+            assert all(np.array_equal(_henon_spec.raw(seed, _henon_spec.mul, n)[k], ref[k])
+                       for k in ref)
+        else:
+            _numerics.assert_close_to_scale(got, ref)
+        h = _hash_with_clean(case, ref, monkeypatch)
     assert {k: h[k] for k in ("data_hash", "input_hash")} == row["data"][str(seed)]
     if row["truth"]["status"] == "available" and "terms" in row["truth"]:
         assert h["truth"] == row["truth"]["terms"]
+
+
+@pytest.mark.parametrize("cid,seed", [s for s in SAMPLE if not hasattr(s, "marks")])
+def test_stored_clean_data_reproduce_the_catalog_hashes(cid, seed, monkeypatch):
+    """Every platform: the stored reference clean data, through the unchanged prepare pipeline,
+    give the catalog's data and input hashes bit for bit (ties the fixture to the catalog)."""
+    row, case = _sample_case(cid, seed)
+    h = _hash_with_clean(case, _stored_clean(cid, seed), monkeypatch)
+    assert {k: h[k] for k in ("data_hash", "input_hash")} == row["data"][str(seed)]
+
+
+def test_cross_platform_catalog_check_rejects_scaled_clean_data(monkeypatch):
+    """Negative control: clean data off by 1e-9 relative fail both the tolerance and the hashes."""
+    cid, seed = SAMPLE[0]
+    row, case = _sample_case(cid, seed)
+    ref = _stored_clean(cid, seed)
+    bad = {k: (v * (1 + 1e-9) if k.startswith("x_") else v) for k, v in ref.items()}
+    with pytest.raises(AssertionError):
+        _numerics.assert_close_to_scale(bad, ref)
+    h = _hash_with_clean(case, bad, monkeypatch)
+    assert {k: h[k] for k in ("data_hash", "input_hash")} != row["data"][str(seed)]

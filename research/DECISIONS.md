@@ -101,3 +101,8 @@ User request: diagnose the two GitHub-only bitwise failures, fix CI without skip
     check was too weak) is fixed by the exact spec route. Minor findings m-1 to m-5 (wording, an
     opt-in guard, fingerprint coverage, a reference-only slow test, measured margins) are
     addressed.
+  - A later GitHub run (52803013101) landed on a runner whose OpenBLAS kernel differs and failed
+    the case-catalog hash test. The Haswell kernel reproduces this locally, and it is the only
+    data failure that kernel causes in the Quick suite. Fixed with the same pattern: stored
+    reference clean data reproduce the catalog hashes through the unchanged pipeline on every
+    platform, and the local generator is checked against them on non-reference platforms.
