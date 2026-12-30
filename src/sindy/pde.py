@@ -527,7 +527,7 @@ def _ridge_ratios(optimizer, thetas, targets=None):
             or not alpha > 0 or getattr(optimizer, "normalize_columns", False) or \
             not hasattr(optimizer, "threshold"):
         return None
-    sq = sum(np.sum(np.asarray(th, dtype=np.float64) ** 2, axis=0) for th in thetas)
+    sq = sum(np.einsum("ij,ij->j", th, th) for th in thetas)     # no n×P temporary (M8d perf)
     with np.errstate(divide="ignore"):
         r = np.where(sq > 0, float(alpha) / sq, 0.0)      # an all-zero column carries nothing
     penalized = getattr(optimizer, "sparse_ind", None)
