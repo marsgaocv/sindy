@@ -45,7 +45,7 @@ for lvl in (0.01, 0.05):
     data[f"{lvl:.0%} noise"] = u + lvl * u.std() * rng.standard_normal(u.shape)
 
 grid = sindy.Grid(x, periodic=True)
-opt = sindy.STLSQ(threshold=0.05, alpha=1e-5)          # small ridge, as docs/pde.md advises
+opt = sindy.STLSQ(threshold=0.05, alpha=1e-5)          # small ridge, taken from docs/pde.md
 libraries = {"strong": sindy.PDELibrary(),             # cubic in u, derivatives up to u_xx
              "weak": sindy.WeakPDELibrary(n_windows=200, window=(31, 51))}
 models = {}
@@ -53,6 +53,13 @@ for form, lib in libraries.items():
     for label, field in data.items():
         models[form, label] = sindy.fit(field, t, grid=grid, library=lib, optimizer=opt)
         print(f"{form:6s} {label:9s} u' = {models[form, label].equations(precision=4)[0]}")
+
+# ---- truth-free check of alpha: lowering it further must not change the weak-form equations ----
+opt_small = sindy.STLSQ(threshold=0.05, alpha=1e-6)
+for label, field in data.items():
+    m = sindy.fit(field, t, grid=grid, library=libraries["weak"], optimizer=opt_small)
+    same = m.equations(precision=3) == models["weak", label].equations(precision=3)
+    print(f"weak {label:9s} alpha=1e-6: u' = {m.equations(precision=3)[0]}   (unchanged: {same})")
 
 # ---- coefficient checks against the true PDE ----
 truth = {"u u_x": -1.0, "u_xx": NU}
@@ -93,7 +100,7 @@ labels = list(data)
 w = 0.2
 for i, (form, term) in enumerate([(f, n) for f in libraries for n in truth]):
     errs = [results[form, lab][1][list(truth).index(term)] for lab in labels]
-    ax[3].bar(np.arange(3) + (i - 1.5) * w, np.maximum(errs, 1e-6), w, label=f"{form}: {term}")
+    ax[3].bar(np.arange(3) + (i - 1.5) * w, np.maximum(errs, 1e-9), w, label=f"{form}: {term}")
 ax[3].set(yscale="log", xticks=range(3), xticklabels=labels, ylabel="relative coefficient error",
           title="coefficient error (1 = term missed)")
 ax[3].legend(fontsize=8)

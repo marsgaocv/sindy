@@ -1,4 +1,4 @@
-# PDEs on gridded data (M5b)
+# PDEs on gridded data
 
 `sindy` identifies PDEs u_t = Θ(u, ∂u) Ξ from fields sampled on rectilinear grids, in strong
 form (pointwise spatial derivatives) or weak form (integrals against test functions). Runnable
@@ -26,15 +26,15 @@ u_t = model(u)                                          # grid-shaped, same layo
 
 With `grid=` and no `library=`, `sindy.fit` uses `PDELibrary()` (strong form, cubic
 polynomial of u, derivatives up to second order). Before API v2 it used a pointwise
-`Polynomial(2)`, which fits no spatial derivative (defect D1). `SINDy(...).fit(u, dt, grid=grid)`
-still defaults to the pointwise library (DAT-10).
+`Polynomial(2)`, which fits no spatial derivative. `SINDy(...).fit(u, dt, grid=grid)`
+still defaults to the pointwise library.
 
 **Set the ridge `alpha` yourself.** The examples set `alpha=1e-5` on purpose. The default STLSQ
 ridge (α = 0.05) is not scaled to the magnitude of the library columns, and PDE features
 (especially weak-form integrals) are often small. With the default the fit can return an
 **empty model**: with a weak library on clean heat data (‖u_t‖ ≈ 0.07) every coefficient is
-shrunk below the threshold (M6 review n-10). Worse, it can return a **wrong but plausible
-model**: in M8c, the weak form on clean Burgers data (true u_t = −u u_x + 0.1 u_xx) gave
+shrunk below the threshold. Worse, it can return a **wrong but plausible
+model**: in the Burgers tutorial (`examples/06_burgers_pde.ipynb`), the weak form on clean Burgers data (true u_t = −u u_x + 0.1 u_xx) gave
 `u' = -1.02 u u_x - 0.96 u^2 u_x + 1.24 u^3 u_x`, with no u_xx term. Choose α small relative to
 the column scale of your library (the examples use `alpha=1e-5`) and check that the result does
 not change much when α is lowered further. `sindy.fit` warns on PDE fits when α exceeds 1 % of
@@ -44,7 +44,8 @@ in an unpenalized least-squares fit (the default weak-form fit above triggers it
 not apply with `normalize_columns=True` or to optimizers wrapped in an ensemble. Tuning (`"auto"`,
 `autotune=True`) is not available for PDE fields.
 
-**Noisy data.** The weak form is the robust choice: in M8c (`examples/06_burgers_pde.py`) it
+**Noisy data.** The weak form is the robust choice: in the Burgers tutorial
+(`examples/06_burgers_pde.ipynb`) it
 recovered Burgers exactly at 0, 1 and 5 % noise (≤ 0.3 % coefficient error), while the strong
 form with finite differences lost the u_xx term as soon as there was noise. If you use the
 strong form on a periodic uniform grid, spectral derivatives are more accurate than finite
@@ -67,14 +68,14 @@ The time derivative of a single snapshot is never needed here: `model(field)` ev
 the spatial terms. For periodic grids the spatial derivatives wrap around the period; on
 non-periodic grids you must impose boundary conditions yourself.
 
-## Data layout and grid metadata (DAT-09, PR-04)
+## Data layout and grid metadata
 
 * One trajectory is a field `u` of shape **(T, *space, D)**: time first, then one axis per
   spatial dimension in grid order, channels last. Several trajectories: a (B, T, *space, D)
   array or a list of (T_i, *space, D) fields (time lengths may differ; the spatial grid is
   shared). A single channel still needs its channel axis (`u[..., None]`).
 * Fields are declared by `grid=`. Shape alone never makes data spatial: without a grid a 3-D
-  array is a batch of ODE trajectories (B, T, D), exactly as before M5.
+  array is a batch of ODE trajectories (B, T, D).
 * `Grid(*coords, periodic=..., names=...)`: strictly increasing coordinates per axis (uniform or
   not), a periodic flag per axis (a periodic axis must be uniform; its period is n·h, the
   endpoint is not repeated), axis names (default x, y, z; used in term names).
@@ -86,7 +87,7 @@ non-periodic grids you must impose boundary conditions yourself.
 * Time sampling: `t` is the time step or the sample times (uniform or irregular; irregular time grids use Fornberg
   weights on the actual times, as for ODEs).
 
-## Spatial derivatives (DIF-08, DIF-10)
+## Spatial derivatives
 
 `sindy.pde.derivative_along(f, grid, axis, d, method, order)` and `sindy.pde.partial(f, grid,
 alpha)` differentiate along any spatial axis:
@@ -98,11 +99,11 @@ alpha)` differentiate along any spatial axis:
 | `"spectral"` | periodic, uniform | FFT (i k)^d; the Nyquist mode of odd derivatives is dropped; refuses non-periodic axes |
 
 Mixed derivatives are applied axis by axis (the full order along one axis at once).
-Verification (`results/reports/m5b_verification.json`): observed refinement orders match the
+In our convergence tests, observed refinement orders match the
 nominal order (2, 4, 6 periodic; 2, 4 with boundaries; 2 on stretched grids), spectral error
 4e-15 at n = 32, axis permutations reproduce derivatives exactly.
 
-## Strong form: `PDELibrary` (PDE-01..04, PDE-06/07)
+## Strong form: `PDELibrary`
 
 `PDELibrary(function_library=Polynomial(3, include_bias=False), derivative_order=2,
 include_bias=False, include_interaction=True, multiindices=None, method="finite_difference",
@@ -114,7 +115,7 @@ terms are `("pde", f, (α, c))`. The function library is any `sindy` library app
 the channels. Coefficients are in physical units of the grid coordinates and time (scaling x by
 s scales the u_xx coefficient by s²).
 
-## Weak form: `WeakPDELibrary` (PDE-08/09/11, PDE-M1/M2)
+## Weak form: `WeakPDELibrary`
 
 Same terms, names and coefficients as `PDELibrary`, plus `n_windows` (windows per trajectory,
 PySINDy `K`), `window` (points per window along (t, *space)), `p` (test-function exponent) and
@@ -138,10 +139,9 @@ cross trajectory or split boundaries; equally shaped trajectories get the same w
 otherwise the boundary terms would not vanish (an error).
 
 Deviations from PySINDy 2.1.0 `WeakPDELibrary` (by design): windows come from an explicit seed at
-fit time (not the global RNG in `__init__`, LD-H2) and are sized in grid points (not half-widths
+fit time (not the global RNG in `__init__`) and are sized in grid points (not half-widths
 `H_xt`); `p` below the derivative order is an error (upstream silently raises p; p = 0 gives a
-zero target, LD-C10); trapezoid quadrature on the window points (upstream O(h²) weights,
-LD §4.5); u^a u_x is integrated exactly in conservative form (upstream differentiates u
+zero target); trapezoid quadrature on the window points (upstream O(h²) weights); u^a u_x is integrated exactly in conservative form (upstream differentiates u
 pointwise). `predict_derivative` of a weak model evaluates the strong form of the same terms
 pointwise (upstream `predict` returns weak-form features), and `score` is the pointwise field
 R² with the model's time differentiation.
@@ -151,7 +151,7 @@ R² with the model's time differentiation.
 `mode="shared" | "independent" | "shared_support"` work on fields as on ODE trajectories: rows
 are formed per trajectory (derivatives, weak integrals), then pooled, fitted separately, or
 fitted with a common group-thresholded support (STLSQ). `balance_trajectories=True` is available
-in shared mode. A non-PDE library given explicitly with `grid=` (DAT-10) applies the library pointwise and pools
+in shared mode. A non-PDE library given explicitly with `grid=` applies the library pointwise and pools
 every grid point as a sample. `model(u)` (or `predict_derivative(u, grid=None)`) returns (T, *space, D) for one
 field, a (B, ...) array for a batch array and a list for a list; the output follows the input
 grid (pass `grid=` for a different resolution). `model.grid`, `model.field_info` describe the fit.
@@ -178,19 +178,19 @@ grid (pass `grid=` for a different resolution). `model.grid`, `model.field_info`
 | weak window with fewer than 2p+1 points along an axis (incl. a default on an axis shorter than 2p+1) | `ValueError` (lower `p` or pass more points) |
 | `mode="shared_support"` with an optimizer without `fit_group` (SR3, Lasso) | `NotImplementedError` |
 | implicit PDE terms (temporal derivatives in the library, SINDy-PI for PDEs) | not provided (no parameter) |
-| PySINDy-compatible `PDELibrary`, `WeakPDELibrary`, `SpectralDerivative` in `sindy.compat.pysindy` | supported as thin wrappers (M5 replay 20261227-190323); a PDE or weak library inside a composite library (`GeneralizedLibrary`, PDE-01/PDE-08 with LIB-05) raises `NotImplementedError` |
+| PySINDy-compatible `PDELibrary`, `WeakPDELibrary`, `SpectralDerivative` in `sindy.compat.pysindy` | supported as thin wrappers; a PDE or weak library inside a composite library (`GeneralizedLibrary`) raises `NotImplementedError` |
 | controls with fields (compat `ParameterizedLibrary` on fields) | `NotImplementedError` |
 | mixed weak terms other than u_c^a ∂_k u_c | supported, but keep pointwise derivatives ("semi-weak"; noise-sensitive) |
 
 **Weak-form accuracy.** Each window is integrated per axis by a composite trapezoid rule with a
 least-norm moment correction: the weights integrate Legendre polynomials up to a degree K ≤
 min((n-1)//2, 2p+1) exactly against the test-function derivative (`sindy.weak.axis_vector`).
-Plain trapezoid (the M5b rule up to the M5 review) breaks the moments ∫ s^k ∂^m ψ = 0 on short
+Plain trapezoid breaks the moments ∫ s^k ∂^m ψ = 0 on short
 windows, so the constant part of u leaked into derivative columns: with the default windows
 (2p+1 = 9 points on axes under about 95 points) a ∂²ψ column had O(1) relative error and clean data
-gave spurious terms (review finding M5-R1). With the correction, the exact-equation residual of the
+gave spurious terms. With the correction, the exact-equation residual of the
 weak rows on clean data is about 1e-7 relative at the default windows and below 1e-10 at 21 points.
-Since M6 (second re-review R2-1) ∂^m ψ is evaluated by Rodrigues' formula with Jacobi polynomials
+∂^m ψ is evaluated by Rodrigues' formula with Jacobi polynomials
 (rounding-level for every p and m; the power basis lost all digits at p = 48), and K is the
 largest degree for which the corrected weights' norm stays within 4× trapezoid's (`GROWTH`) and
 the Legendre basis on the nodes is well conditioned. With m ≤ 4 the full degree is kept up to
@@ -200,17 +200,8 @@ up to 1e4× (p = 48) and about 90× (random 23-point windows) to at most 4×. Th
 residual at p = 24 and p = 32 is about 1e-14. If no degree satisfies the bound, the rule is plain
 trapezoid and `weak_rows` warns (`info["quadrature_degrees"]` reports the degrees used). On
 irregular grids with few points per window the corrected rule is still less accurate than on
-uniform ones, so prefer windows of 41 points or more there. **Default behaviour change in M6 (irregular grids
-only; D-0027):** at the default p = 4 the cap engages on some short irregular windows, which
-trades clean accuracy for bounded noise amplification. Measured by the M6 review: on a 101×128
-irregular heat problem the exact clean residual went from 6.1e-6 to 1.7e-4; on a separate
-problem (12 seeds, irregular t and x, 200 windows, 0.1 % noise) the median coefficient error
-went from 0.003 to 0.001 and the mean F1 from 0.72 to 1.00. At p = 4, uniform grids are
-unchanged to ≤ 3e-12 relative; at large p (e.g. 24) they change by design (R2-1, 1.3e-6). The weights are cached by window
-shape in a byte-bounded LRU (32 MB; R2-2). Windows need at least 2p+1 points per axis (an error below).
-
-## Evidence
-
-`research/m5/M5B_PROTOCOL.md` (preregistration), `results/reports/m5b_pde.md` (Burgers and
-λ–ω, strong vs weak at 0/1/5 % noise, three trajectory modes, PySINDy 2.1.0 parity),
-`results/reports/m5b_verification.json`, tests `tests/sindy/test_m5b_*.py`.
+uniform ones, so prefer windows of 41 points or more there. On irregular grids at the default
+p = 4 the cap engages on some short windows, which trades a little clean accuracy for bounded
+noise amplification (in our tests on a noisy irregular heat problem this improved coefficient
+accuracy and support recovery). The weights are cached by window shape in a byte-bounded LRU
+(32 MB). Windows need at least 2p+1 points per axis (an error below).

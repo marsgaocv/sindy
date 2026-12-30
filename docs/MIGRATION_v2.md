@@ -1,6 +1,6 @@
 # Migrating from API v1 to v2
 
-API v2 (M8b) keeps the numerical algorithms and defaults; it changes names and call shapes.
+API v2 keeps the numerical algorithms and defaults; it changes names and call shapes.
 v1 names still work for one release and emit a `FutureWarning` that names the replacement,
 except where the table says "changed" (those behave differently and do not warn). To find
 remaining v1 calls, run your code with `python -W error::FutureWarning`.
@@ -17,7 +17,7 @@ remaining v1 calls, run your code with `python -W error::FutureWarning`.
 | `budget=`, `horizons=`, `refit=`, `n_bootstrap=` (with `tune=True`) | `tuning=sindy.select.Options(max_fits=, horizons=, refit=, n_bootstrap=)` |
 | `sindy.DiscreteSINDy().fit(x)` | `sindy.fit(x, discrete=True)` (`x_next=` for explicit next states) |
 | `sindy.HistoryModel(lags=L).fit(y, dt=dt)` | `sindy.fit(y, dt, lags=L)`; `lags="auto"` tunes L |
-| `SINDy(...).fit(u, dt=dt, grid=g)` without a library: pointwise `Polynomial(2)` | changed for `sindy.fit(u, t, grid=g)`: the default library is `PDELibrary()` (defect D1) |
+| `SINDy(...).fit(u, dt=dt, grid=g)` without a library: pointwise `Polynomial(2)` | changed for `sindy.fit(u, t, grid=g)`: the default library is `PDELibrary()` (the old default fitted no spatial derivative) |
 
 ## Using a model
 

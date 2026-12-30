@@ -27,11 +27,10 @@ again = sindy.fit(X_valid, dt, **model.settings)          # refit the chosen set
 ```
 
 **Caution on noisy data.** With the default `objective="discovery"`, tuning can drop true
-terms on noisy data. In M8c (Lorenz, 2 % noise, `examples/05_autotune_noisy.py`)
+terms on noisy data. In the noisy-Lorenz tutorial (2 % noise, `examples/05_autotune_noisy.ipynb`)
 `autotune=True` lost the −y term and returned ρ ≈ 25.5, while `objective="forecasting"`
 recovered all seven terms. In our tests the forecasting objective was the more reliable of the
-two on noisy data (§9). Compare both, and read the diagnostics below. The defaults have not
-changed; a change is under study.
+two on noisy data (§9). Compare both, and read the diagnostics below.
 
 ### Diagnostics after tuning
 After tuning, `model.selection.checks` lists diagnostic messages. They also appear in
@@ -85,9 +84,8 @@ Explicit values are never changed. Without anything to tune, `sindy.fit` is the 
 | `refit` (True) | §5 |
 
 `sindy.select.tune(x, dt, ...)` is the underlying function; it also takes `test_fraction`
-(sealed tail), `reference=` (the reference differentiation) and an explicit `pool=`, which
-`sindy.fit` does not expose. Plan: MASTER_PLAN §7.2; capability PR-15; tests
-`tests/sindy/test_m6b_selection.py`.
+(held-out test tail), `reference=` (the reference differentiation) and an explicit `pool=`, which
+`sindy.fit` does not expose.
 
 ### Threshold units (`STLSQ(threshold_units=)`)
 This setting matters only with `normalize_columns=True`, where every library column is scaled
@@ -117,14 +115,14 @@ across a boundary.
 
 | data | split (`kind`) | validation units |
 |---|---|---|
-| several trajectories | hold out complete trajectories (`"trajectories"`): the last `round(test_fraction·B)` are sealed test, the `max(1, round(valid_fraction·B))` before them validate, the rest train. The input order decides. | one per held-out trajectory |
+| several trajectories | hold out complete trajectories (`"trajectories"`): the last `round(test_fraction·B)` are held-out test, the `max(1, round(valid_fraction·B))` before them validate, the rest train. The input order decides. | one per held-out trajectory |
 | one trajectory | chronological `train | gap | valid [| gap | test]` (`"block"`). `Options(n_validation_blocks=k)` cuts the validation range into k units separated by gaps. | 1, or k |
 | one trajectory, `Options(split="rolling")` | `n_folds` rolling origins: fold j trains on `[0, a_j)` and validates on the j-th of `n_folds` equal blocks of the validation range | one per fold |
 | `validation=` given | `"explicit"`: all of X trains, every validation trajectory is one unit | one per trajectory |
 
 With `split="rolling"` the purge gap is applied **per fold**. The gap and the validation block of
 fold j lie inside the training prefix of fold j+1. Perturbing a "gap" sample can therefore change
-later folds' training fits, and so the selection. This is by design (review M6 n-1). The sealed
+later folds' training fits, and so the selection. This is by design. The held-out
 test tail is never read by any fold.
 
 `validation=` takes an array or a list of arrays sampled with the training step, or a dict
@@ -134,7 +132,7 @@ a non-default `test_fraction`, `split` (`scheme`) or `n_validation_blocks` raise
 and the report's `settings` records the split options (`valid_fraction`, `test_fraction`,
 `scheme`, `n_folds`, `n_valid_blocks`) as `null` for an explicit split.
 
-**Sealed tail.** `test_fraction` (default 0; `sindy.select.tune` only) reserves the end of the data (or the last
+**Held-out test tail.** `test_fraction` (default 0; `sindy.select.tune` only) reserves the end of the data (or the last
 trajectories). Fitting, selection and the refit never read it. It is preceded by a purge gap.
 
 **Purge.** The gap is `max over the pool and the reference of reach(differentiation) + 1`,
@@ -155,7 +153,8 @@ validation block's first rows from being near-duplicates.
 **Fallback.** The split is unreliable if a training block has fewer than `max(20, 2P)` samples
 (P = base library size) or a validation unit has fewer than `max(10, 2·reach(reference) + 3)`.
 In that case nothing is selected: the base configuration is fitted on all non-test data, and
-the report carries `fallback=True` and the warning "frozen-default fallback".
+the report carries `fallback=True` and a warning that starts with "frozen-default fallback"
+(the defaults are used unchanged).
 
 ## 2. Candidate pool (training data only)
 
@@ -218,17 +217,17 @@ that did not fail.
 - `"1se"` (auto when the best candidate has ≥ 2 independent validation units: held-out
   trajectories, validation blocks or rolling folds): eligible if
   L_i ≤ L_best + max(SE, 1e-8), with SE = std(unit losses of best, ddof = 1)/√n_units.
-- `"tolerance"` (auto otherwise; frozen `TOLERANCE = 0.05`): eligible if
+- `"tolerance"` (auto otherwise; fixed `TOLERANCE = 0.05`): eligible if
   L_i ≤ L_best + max(0.05·|L_best|, 1e-8).
 - `"min"` (auto for AIC/BIC): eligible if L_i ≤ L_best.
 - Among eligible candidates take the fewest active (term, equation) pairs, then the largest
   sparsity parameter (threshold / lam / alpha), then the pool order.
 
 The absolute floor 1e-8 treats numerically indistinguishable losses (clean data) as ties. It
-is an addition to the plan's rule.
+is a safeguard added to the standard rule.
 
 `sindy.select.select(report_or_table, criterion, rule, tolerance)` applies any rule to a
-saved pool. This lets selectors be compared on equal pools and matched budgets (the M6c pilot).
+saved pool. This lets selectors be compared on equal pools and matched budgets.
 
 **Noise floor caveat.** On noisy data every derivative loss includes the reference's noise
 floor. A relative tolerance then allows proportionally more model error, so weak terms whose
@@ -243,7 +242,7 @@ plus validation trajectories (`validation=` data included). `refit=False` keeps 
 block (last fold). The report's `refit` gives the data used.
 
 `refit="all"` refits on every non-test sample of each trajectory as one contiguous
-segment, gap included. The v1 context hook uses this mode.
+segment, gap included. `sindy.forecasting.forecast(..., tune=True)` uses this mode.
 
 The two context-forecasting paths therefore differ by default:
 `sindy.fit(context, dt, autotune=True, objective="forecasting")` refits on train + validation
@@ -254,8 +253,8 @@ context. Pass `tuning=sindy.select.Options(refit="all")` to the first to reprodu
 The report records whether the refit changed the selected support
 (`model.selection.refit["support_changed"]`, with a warning). Selection compares the candidates'
 training-block fits; the returned model is the refit, and a coefficient near the threshold can
-switch on or off when data are added. In the M6c pilot this happened in up to 80 % of the noisy
-Lorenz cases and never on clean data.
+switch on or off when data are added. In our tests on simulated systems this happened in up to
+80 % of the noisy Lorenz cases and never on clean data.
 
 ## 6. Discrete and delay models; context forecasting
 
@@ -294,13 +293,12 @@ tolerance, number of eligible candidates, pool truncation), `split` (kind, index
 every train / valid / gap / test segment, purge, description), `n_fits`, `wall_time`,
 `failures`, `warnings`, `settings`, `refit`, `fallback`. `as_dict()` is JSON-serializable
 (non-finite numbers become `null`). `coefficients[i][f]` holds candidate i's training
-coefficients in fold f. It is used by the leakage tests and is not serialized. A refit drops a stale report. The report is not saved by `sindy.save`.
+coefficients in fold f. It is kept for inspection and is not serialized. A refit drops a stale report. The report is not saved by `sindy.save`.
 
 ## 8. What is not done
 
-- **No ground truth.** No argument accepts true equations or supports. The *oracle* pick from
-  the saved pool (MASTER_PLAN §8.3) is a post hoc diagnostic in the benchmark
-  (`sindy-bench/`), never in `src/`.
+- **No ground truth.** No argument accepts true equations or supports; selection uses only the
+  training and validation data.
 - PDE fields (`grid=`) and weak libraries are refused when anything is tuned
   (`NotImplementedError`), and so are `mode` other than `"shared"`, `sample_weight`,
   `balance_trajectories=True` and supplied `x_dot`. For one model per trajectory, tune each
@@ -309,17 +307,16 @@ coefficients in fold f. It is used by the leakage tests and is not serialized. A
 - Rollout scoring uses fixed-step RK4 on the sample grid. It is not the adaptive integrator
   of `simulate()`, so it can differ for stiff candidates.
 
-## 9. Measured limitations (M6c development pilot)
+## 9. Measured limitations
 
-These are from `results/reports/m6c_findings.md`. Scope: one development pilot, 10 seeds, 4 ODE
-systems plus 2 partially observed views, one sample size per system, noise 0/1/5 %, one validation
-trajectory. They are observations, not general guarantees. The rules above are unchanged;
-changing them needs a preregistered comparison on fresh data.
+These come from our tests on simulated systems: 10 seeds, 4 ODE systems plus 2 partially
+observed views, one sample size per system, noise 0/1/5 %, one validation trajectory. They are
+observations, not general guarantees.
 
 - **Discovery at high noise.** With one validation unit, `objective="discovery"` (derivative
   criterion, 5 % tolerance, fewest-terms tie-break) underfit clearly at 5 % noise: on average
   2.0, 1.8 and 2.2 of 4 true terms on the oscillator, Van der Pol and Duffing. At 1 % it underfit
-  only on the oscillator. In the pilot, the forecasting objective had the higher support F1 on
+  only on the oscillator. In these tests, the forecasting objective had the higher support F1 on
   average. With noisy data, compare both objectives, inspect `model.selection.table`, and prefer
   several validation units so that the 1-SE rule applies (several validation trajectories, or the
   internal split with `Options(n_validation_blocks=k)`).

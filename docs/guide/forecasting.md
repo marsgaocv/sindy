@@ -1,6 +1,6 @@
 # Simulation and forecasting
 
-A fitted model offers two ways to look ahead (FEATURE_MATRIX PR-08..PR-12, PR-20):
+A fitted model offers two ways to look ahead:
 
 - `model.simulate(x0, t)` or `model.simulate(x0, steps=N)` starts from an initial condition.
   Row 0 of the result is `x0`; there are N + 1 rows.
@@ -55,9 +55,9 @@ predicate that ends a discrete member), `max_abs=`. For large batches see `docs/
 (`method="rk4"`, `all_pairs=True` and the pairing rule).
 
 ### Continuous models
-`simulate` integrates the fitted right-hand side (only active terms are evaluated). Tests compare
-it with an independent `solve_ivp` integration of the fitted coefficients, with and without
-controls (`tests/sindy/test_m6a_forecasting.py`). A model fitted on irregular samples has no
+`simulate` integrates the fitted right-hand side (only active terms are evaluated). It agrees
+with an independent `solve_ivp` integration of the fitted coefficients, with and without
+controls. A model fitted on irregular samples has no
 uniform step: `forecast` then needs new observations with a uniform `t`, or use
 `simulate(x0, t)` with explicit times.
 

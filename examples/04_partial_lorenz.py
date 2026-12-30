@@ -66,8 +66,9 @@ def sindy_forecaster(m, data):
 
 # ---- default fit: delay model, number of lags chosen automatically ----------------------------
 model = sindy.fit(train, dt, lags="auto", state_names=["x"])
-print(model.summary())
+print(model)
 L = model.lags
+print(f"L = {L} lags, {model.complexity} active terms")
 print(f"\nlags='auto' chose L = {L}. Validation rollout error per candidate "
       f"(criterion '{model.selection.criterion}', rule '{model.selection.rule}'):")
 for row in model.selection.table:

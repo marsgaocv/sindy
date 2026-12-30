@@ -100,9 +100,10 @@ data continues each model's own training trajectory.
 
 The default integrator is LSODA with `rtol = atol = 1e-12`. It is accurate but slow when
 there are thousands of runs, because each run is integrated separately. `method="rk4"`
-integrates the whole batch in one vectorized fixed-step loop on the sample grid; in M8c
-example 3 it was about 13× faster for 2,000 runs. It is fixed-step: the step is the fitted
-`dt` (or the spacing of `t`), so check that this step is small enough for your dynamics, for
+integrates the whole batch in one vectorized fixed-step loop on the sample grid; in our tests
+it was about 13× faster for 2,000 runs (100 models × 20 initial conditions, as in
+`examples/03_all_pairs.ipynb`). It is fixed-step: the step is the fitted `dt` (or the spacing
+of `t`), so check that this step is small enough for your dynamics, for
 example by comparing a few runs with the default method.
 
 ```python

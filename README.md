@@ -89,7 +89,8 @@ Seven notebooks walk through the main workflows, each with the scientific questi
 derivation, plots against the ground truth and an honest discussion of limitations. They are
 saved with their outputs, so they can be read directly on GitHub; the Colab button runs them in
 the browser with nothing to install. Each also exists as a plain Python script that checks its
-own results.
+own results. Numbers follow the files in `examples/`; the sections below group the notebooks by
+purpose.
 
 <p align="center"><img src="examples/figures/nb_01_lorenz_attractor.png" width="720"
 alt="Lorenz attractor: ground truth (left) and the SINDy model simulated from the same initial
@@ -125,7 +126,6 @@ Guides: [forecasting](docs/guide/forecasting.md), [many trajectories](docs/guide
 
 ## Development
 
-Tests: `docs/TESTING.md` (`tests/docs` runs every Python block of this README and of
-`docs/guide/`). Reproducibility and environments: `docs/reproducibility.md`. This repository also
-keeps the full research record of how the package was built and evaluated (`MASTER_PLAN.md`,
-`research/`, the `./h` research harness described in `docs/reproducibility.md`).
+How to run the tests is described in `docs/TESTING.md`, and environments and reproducibility in
+`docs/reproducibility.md`. The repository also contains the development record of how the
+package was built and evaluated.
