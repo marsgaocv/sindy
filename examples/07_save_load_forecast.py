@@ -43,25 +43,19 @@ X_obs, X_obs_future = X_new_all[:250], X_new_all[250:]
 workdir = os.environ.get("SINDY_EXAMPLE_TMP") or tempfile.mkdtemp(prefix="sindy_07_")
 path = os.path.join(workdir, "lorenz_model.json")
 
-# [sindy]
 model = sindy.fit(X, dt, state_names=["x", "y", "z"])
 sindy.save(model, path)
-# [/sindy]
 
 # keep what we want to compare, then drop the original object
 eq_orig, coef_orig = model.equations(), model.coefficients().copy()
-# [sindy]
 fc_orig = model.forecast(steps=horizon)
 fc_new_orig = model.forecast(X_obs, steps=horizon, t=t_new[:250])
-# [/sindy]
 del model
 
-# [sindy]
 reloaded = sindy.load(path)                                 # same process, no training data
 print(reloaded)
 fc = reloaded.forecast(steps=horizon)                       # continue the fitted trajectory
 fc_new = reloaded.forecast(X_obs, steps=horizon, t=t_new[:250])   # continue new observations
-# [/sindy]
 
 # ---- reload in a brand-new Python process and forecast there ----
 child = f"""

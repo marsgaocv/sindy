@@ -32,12 +32,10 @@ X_all = solve_ivp(lorenz, (0, t_all[-1]), [-8.0, 8.0, 27.0], t_eval=t_all, metho
                   rtol=1e-12, atol=1e-12).y.T
 X, X_future = X_all[:n_train], X_all[n_train:]
 
-# [sindy]
 model = sindy.fit(X, dt, state_names=["x", "y", "z"])
 print(model)
 sim = model.simulate(X[0], steps=n_train + n_test - 1)     # from the true initial condition
 fc = model.forecast(steps=n_test)                          # continue past the training data
-# [/sindy]
 
 # ---- checks against ground truth ----
 true = np.zeros_like(model.coefficients())

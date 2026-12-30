@@ -44,7 +44,6 @@ TRUE = {("x", 0): -SIGMA, ("y", 0): SIGMA, ("x", 1): RHO, ("y", 1): -1.0, ("x z"
         ("z", 2): -BETA, ("x y", 2): 1.0}            # (term, equation) -> coefficient
 
 # ---- four ways to fit -----------------------------------------------------------------------
-# [sindy]
 names = ["x", "y", "z"]
 configs = {
     "default": {},
@@ -59,9 +58,7 @@ models = {}
 for label, kw in configs.items():
     t0 = time.perf_counter()
     models[label] = sindy.fit(X_noisy, dt, state_names=names, **kw)
-    # [/sindy]
     print(f"\n=== {label}  ({time.perf_counter() - t0:.1f} s)")
-    # [sindy]
     print(models[label])
     m = models[label]
     if m.selection is not None:
@@ -69,7 +66,6 @@ for label, kw in configs.items():
         print(f"chosen: degree {s['library'].degree}, threshold {s['optimizer'].threshold:.3g}, "
               f"differentiation {type(s['differentiation']).__name__}; "
               f"rule {m.selection.rule}, {m.selection.n_fits} fits")
-    # [/sindy]
 
 
 # ---- scoring against the truth --------------------------------------------------------------
@@ -95,9 +91,7 @@ def valid_time(model):
     times = []
     for x0 in ics:
         truth = integrate(x0, H + 1)
-        # [sindy]
         sim = model.simulate(x0, steps=H)
-        # [/sindy]
         err = np.linalg.norm((sim.x - truth) / sx, axis=1) / np.sqrt(3)
         bad = np.flatnonzero(~(err < 0.2))
         times.append(dt * (bad[0] if len(bad) else H))

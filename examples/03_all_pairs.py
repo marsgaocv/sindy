@@ -35,10 +35,8 @@ X0_new = rng.uniform(-2.0, 2.0, size=(n_ic, 2))          # 20 new initial states
 steps = 500                                              # 5 time units ahead
 
 t0 = time.perf_counter()
-# [sindy]
 models = sindy.fit(trajs, dt, mode="independent", state_names=["x", "v"])
 pred = models.simulate(X0_new, steps=steps, all_pairs=True)
-# [/sindy]
 t_sim = time.perf_counter() - t0
 print(f"{len(models)} models; all_pairs simulation: x shape {pred.x.shape}, "
       f"ok = {pred.ok}, fit + simulate {t_sim:.1f} s")

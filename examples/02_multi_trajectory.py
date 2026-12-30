@@ -32,12 +32,10 @@ clean = [solve_ivp(lorenz, (0, t[-1]), x0, t_eval=t, method="DOP853",
                    rtol=1e-12, atol=1e-12).y.T for x0 in x0s]
 trajs = [c + noise * rng.standard_normal(c.shape) for c in clean]
 
-# [sindy]
 joint = sindy.fit(trajs, dt, state_names=["x", "y", "z"])
 single = sindy.fit(trajs[0], dt, state_names=["x", "y", "z"])
 print("joint model (100 trajectories):\n", joint, sep="")
 print("single-trajectory model:\n", single, sep="")
-# [/sindy]
 
 # ---- coefficient accuracy ----
 names = joint.term_names
@@ -60,9 +58,7 @@ ok_joint, rel_joint = report("joint", joint.coefficients())
 ok_single, rel_single = report("single", single.coefficients())
 
 # Per-trajectory variability: fit each of the first 20 trajectories alone.
-# [sindy]
 singles = [sindy.fit(trajs[i], dt).coefficients() for i in range(20)]
-# [/sindy]
 single_ok = [np.array_equal(c != 0, true != 0) for c in singles]
 print(f"single-trajectory fits with correct support: {sum(single_ok)}/20")
 
@@ -70,10 +66,8 @@ print(f"single-trajectory fits with correct support: {sum(single_ok)}/20")
 x0_new = np.array([3.0, -6.0, 25.0])
 truth = solve_ivp(lorenz, (0, 1.0), x0_new, t_eval=dt * np.arange(201), method="DOP853",
                   rtol=1e-12, atol=1e-12).y.T
-# [sindy]
 p_joint = joint.simulate(x0_new, steps=200)
 p_single = single.simulate(x0_new, steps=200)
-# [/sindy]
 e_joint = np.max(np.abs(p_joint.x - truth)) / truth.std()
 e_single = np.max(np.abs(p_single.x - truth)) / truth.std()
 print(f"1-time-unit simulation from a new state, max error / std: joint {e_joint:.2e}, "

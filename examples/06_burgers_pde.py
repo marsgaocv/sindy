@@ -44,7 +44,6 @@ data = {"clean": u}
 for lvl in (0.01, 0.05):
     data[f"{lvl:.0%} noise"] = u + lvl * u.std() * rng.standard_normal(u.shape)
 
-# [sindy]
 grid = sindy.Grid(x, periodic=True)
 opt = sindy.STLSQ(threshold=0.05, alpha=1e-5)          # small ridge, as docs/pde.md advises
 libraries = {"strong": sindy.PDELibrary(),             # cubic in u, derivatives up to u_xx
@@ -54,7 +53,6 @@ for form, lib in libraries.items():
     for label, field in data.items():
         models[form, label] = sindy.fit(field, t, grid=grid, library=lib, optimizer=opt)
         print(f"{form:6s} {label:9s} u' = {models[form, label].equations(precision=4)[0]}")
-# [/sindy]
 
 # ---- coefficient checks against the true PDE ----
 truth = {"u u_x": -1.0, "u_xx": NU}
@@ -71,9 +69,7 @@ for (form, label), m in models.items():
 # The package cannot simulate PDE models (NotImplementedError; docs/pde.md). Workaround: use
 # the field-derivative prediction model(field) as the right-hand side of solve_ivp.
 best = models["weak", "5% noise"]
-# [sindy]
 rhs = lambda _, v: best(v[None, :, None])[0, :, 0]     # u_t on a single snapshot (1, X, 1)
-# [/sindy]
 mol = solve_ivp(rhs, (0, t_all[-1]), U_all[0], t_eval=t_all, method="RK45", rtol=1e-6, atol=1e-8)
 U_model = mol.y.T
 rel = np.linalg.norm(U_model - U_all, axis=1) / np.linalg.norm(U_all, axis=1)
