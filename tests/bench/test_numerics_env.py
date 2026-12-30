@@ -1,5 +1,6 @@
 """Numerical-environment fingerprint (tests/bench/_numerics.py; M8d follow-up)."""
 import json
+import os
 import socket
 import sys
 from pathlib import Path
@@ -16,8 +17,10 @@ def test_fingerprint_record_has_all_fields():
 
 
 def test_reference_host_is_recognised_as_reference():
-    """On the reference host the bitwise branches must run; a fingerprint drift there fails."""
-    if socket.gethostname() == REFERENCE_HOST:
+    """On the reference host (or with SINDY_REQUIRE_REFERENCE_NUMERICS=1 on a machine meant to be
+    reference-equivalent) the bitwise branches must run; a fingerprint drift there fails."""
+    required = os.environ.get("SINDY_REQUIRE_REFERENCE_NUMERICS") == "1"
+    if required or socket.gethostname() == REFERENCE_HOST:
         assert _numerics.is_reference(), _numerics.fingerprint()
     else:
         print(f"numerics: {'reference' if _numerics.is_reference() else 'cross-platform'}")

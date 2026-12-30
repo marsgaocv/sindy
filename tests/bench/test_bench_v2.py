@@ -21,6 +21,7 @@ from harness import runs  # noqa: E402
 from sindy_bench import bench, bench2, evaluate, evaluate_v2, refscale, systems  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "tests" / "bench"))
+import _henon_spec  # noqa: E402
 import _numerics  # noqa: E402
 
 REFERENCE_NUMERICS = _numerics.is_reference()
@@ -30,14 +31,10 @@ METHOD = {"optimizer": {"type": "stlsq", "threshold": 0.1, "alpha": 0.05, "max_i
 
 
 # ------------------------------------------------------------------ reference scale (R6)
-# Cross-platform criterion for the chaotic reference scales (research/m8d/CI_NUMERICS_DIAGNOSIS.md):
-# another libm re-draws part of the 256 chaotic reference trajectories, so the scale is a new Monte
-# Carlo estimate of the same attractor statistic; tolerance 4 bootstrap standard errors (Henon:
-# SE 1.30e-3 relative, 2000 resamples of the reference trajectories; observed 2.1e-4 on glibc 2.43).
-# Non-chaotic scales keep rtol 1e-12. Bitwise reproduction stays required on the reference host.
-CHAOTIC_SCALE_RTOL = {"henon": 4 * 1.30e-3}
-
-
+# Cross-platform (research/m8d/CI_NUMERICS_DIAGNOSIS.md): another libm re-draws part of the chaotic
+# Henon reference ensemble. Instead of a tolerance, the scale must equal bit for bit the scale of an
+# independent spec implementation using the same libm, and that spec with z*z must reproduce the
+# stored table (test_henon_reference_scale_is_reproduced_by_the_ieee_spec, every platform).
 def test_reference_scale_table_reproduces_and_covers_the_catalog(record_property):
     tab = refscale.load_table()
     assert tab["ref_seed"] == refscale.REF_SEED == 9999
@@ -47,27 +44,24 @@ def test_reference_scale_table_reproduces_and_covers_the_catalog(record_property
     for system, ov in (("oscillator", {}), ("henon", {}), ("oscillator", {"damping": 0.0})):
         got = refscale.compute(system, ov)
         ref = np.asarray(tab["entries"][refscale.key(system, ov)]["scale"])
-        rtol = 1e-12
-        if not REFERENCE_NUMERICS and system in CHAOTIC_SCALE_RTOL:
+        if not REFERENCE_NUMERICS and system == "henon":
             record_property("numerics", "cross-platform")
-            rtol = CHAOTIC_SCALE_RTOL[system]
-        np.testing.assert_allclose(got, ref, rtol=rtol, atol=0)
+            ref = _henon_spec.reference_scale(_henon_spec.pow2, refscale.REF_SPLITS)
+        np.testing.assert_allclose(got, ref, rtol=1e-12, atol=0)
 
 
-@pytest.mark.slow
-def test_chaotic_scale_tolerance_is_four_bootstrap_standard_errors():
-    """Recomputes the Henon standard error behind CHAOTIC_SCALE_RTOL from the reference ensemble."""
-    p = {**systems.REGISTRY["henon"].defaults}
-    p.update(n_train=refscale.REF_SPLITS[0], n_valid=refscale.REF_SPLITS[1],
-             n_test=refscale.REF_SPLITS[2])
-    d = systems.REGISTRY["henon"].generate(p, refscale.REF_SEED)
-    x = np.concatenate([d["x_train"], d["x_valid"], d["x_test"]])
-    rng = np.random.default_rng(1)
-    boot = np.array([systems.channel_scale(x[rng.integers(0, len(x), len(x))])
-                     for _ in range(2000)])
-    se = (boot.std(axis=0) / systems.channel_scale(x)).max()
-    assert 0.9 * 1.30e-3 <= se <= 1.1 * 1.30e-3
-    assert CHAOTIC_SCALE_RTOL["henon"] == pytest.approx(4 * 1.30e-3)
+def test_henon_reference_scale_is_reproduced_by_the_ieee_spec():
+    ref = refscale.load_table()["entries"][refscale.key("henon", {})]["scale"]
+    got = _henon_spec.reference_scale(_henon_spec.mul, refscale.REF_SPLITS)
+    assert got.tolist() == ref
+
+
+def test_henon_scale_cross_platform_branch_rejects_a_wrong_scale():
+    """Negative control for the branch above: a different ensemble (seed) does not match."""
+    good = _henon_spec.reference_scale(_henon_spec.pow2, refscale.REF_SPLITS)
+    other = _henon_spec.reference_scale(_henon_spec.pow2, refscale.REF_SPLITS, seed=9998)
+    with pytest.raises(AssertionError):
+        np.testing.assert_allclose(other, good, rtol=1e-12, atol=0)
 
 
 def test_reference_scale_is_seed_noise_and_split_independent():

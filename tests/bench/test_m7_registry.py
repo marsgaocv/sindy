@@ -20,6 +20,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _henon_spec  # noqa: E402
 import _numerics  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,11 +42,11 @@ REFERENCE_NUMERICS = _numerics.is_reference()
 # Cross-platform criteria (research/m8d/CI_NUMERICS_DIAGNOSIS.md). Non-chaotic ODE data: max
 # |difference| / channel scale <= 1e-12, 20-40x below the generators' own integration error
 # (2.3e-11..3.6e-11 against rtol=atol=1e-14 solutions) and ~90x above the largest platform
-# difference observed (1.1e-14, glibc 2.43 runner). The chaotic Henon map: pointwise agreement is
-# not a meaningful requirement (a 1-ulp libm difference grows ~e^0.42 per step), so every stored
-# state and next-state must be an orbit of the exact map to rounding (observed 4.4e-16).
+# difference observed (1.1e-14, glibc 2.43 runner). Henon needs no tolerance: the generator must
+# equal, bit for bit, an independent re-implementation of its spec using the same libm
+# (tests/bench/_henon_spec.py), and that spec with platform-independent z*z must hash to the frozen
+# data (test_henon_spec_with_ieee_square_is_the_frozen_data, every platform).
 CROSS_RTOL = 1e-12
-ORBIT_ATOL = 1e-14
 
 
 def fixture(name):
@@ -58,16 +59,8 @@ def assert_cross_platform(name, got, ref):
     for k, r in ref.items():
         assert got[k].dtype == r.dtype and got[k].shape == r.shape, k
     if name == "henon":
-        p = systems.REGISTRY["henon"].defaults
-        np.testing.assert_array_equal(got["t"], ref["t"])
-
-        def step(z):
-            return np.stack([1.0 - p["a"] * z[..., 0] * z[..., 0] + z[..., 1],
-                             p["b"] * z[..., 0]], axis=-1)
-        for s in ("train", "valid", "test"):
-            x, dx = got[f"x_{s}"], got[f"dx_{s}"]
-            np.testing.assert_allclose(x[:, 1:], step(x[:, :-1]), rtol=0, atol=ORBIT_ATOL)
-            np.testing.assert_allclose(dx, step(x), rtol=0, atol=ORBIT_ATOL)
+        want = _henon_spec.data(0, _henon_spec.pow2)
+        assert registry_hashes.array_hash(got) == registry_hashes.array_hash(want)
         return
     for k, r in ref.items():
         scale = systems.channel_scale(r) if r.ndim >= 2 else max(np.abs(r).max(), 1.0)
@@ -106,16 +99,29 @@ def test_cross_platform_check_rejects_a_coefficient_scale_error(name):
         assert_cross_platform(name, bad, ref)
 
 
-def test_cross_platform_henon_check_rejects_a_wrong_map_parameter():
-    ref = fixture("henon")
-    p = {**systems.REGISTRY["henon"].defaults, "a": 1.4 * (1 + 1e-9)}
-    bad = {k: v for k, v in systems.REGISTRY["henon"].generate(p, 0).items()}
+@pytest.mark.parametrize("change", [{"a": 1.4 * (1 + 1e-9)}, {"burn_in": 99}, {"seed": 1}])
+def test_cross_platform_henon_check_rejects_wrong_data(change):
+    """Negative controls: wrong map parameter, burn-in or seed stream."""
+    change = dict(change)
+    seed = change.pop("seed", 0)
+    bad = systems.generate("henon", seed, change or None)
     with pytest.raises(AssertionError):
-        assert_cross_platform("henon", bad, ref)
+        assert_cross_platform("henon", bad, fixture("henon"))
+
+
+def test_henon_spec_with_ieee_square_is_the_frozen_data():
+    """Platform-independent bitwise check of the frozen Henon data (pure IEEE-754 arithmetic)."""
+    got = registry_hashes.array_hash(_henon_spec.data(0, _henon_spec.mul))
+    assert got == EXPECTED["hashes"]["henon"]["seed=0"]
 
 
 @pytest.mark.slow
 def test_every_existing_system_bit_identical_to_m6_tag():
+    """Reference numerical environment only: the frozen hashes of all systems and seeds cannot be
+    checked elsewhere without stored arrays (fails, never skips, on another libm/BLAS)."""
+    assert REFERENCE_NUMERICS, ("not the reference numerical environment; this exhaustive bitwise "
+                                "check is defined on the reference host only: "
+                                f"{_numerics.fingerprint()}")
     got = registry_hashes.compute(systems, sorted(EXPECTED["hashes"]))
     assert got == EXPECTED["hashes"]
 

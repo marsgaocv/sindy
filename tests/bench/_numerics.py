@@ -24,6 +24,8 @@ def fingerprint() -> dict:
     for v in x:                                   # scalar paths used by the generators
         libm.update(np.float64(np.float64(v) ** 2).tobytes())
         libm.update(np.float64(math.pow(abs(v), 1.5)).tobytes())
+        libm.update(np.float64(np.sin(np.float64(v))).tobytes())
+        libm.update(np.float64(np.cos(np.float64(v))).tobytes())
     for f in (np.sin, np.cos, np.exp):            # array paths
         libm.update(f(x / (10.0 if f is np.exp else 1.0)).tobytes())
     blas = hashlib.sha256()

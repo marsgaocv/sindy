@@ -31,10 +31,16 @@ the runner (`ci_diag/*.py`, run on the temporary branch `diag/ci-numerics`; the 
    is not**. For x = -24.435271468597154, 2.27 returns x² with an error of 0.49995 ulp and 2.43
    with 0.50005 ulp. glibc 2.28 replaced the correctly rounded IBM `pow`/`exp`/`log`/`sin`
    implementations with faster ones accurate to about 0.52 ulp.
-   - Hénon (exact polynomial map, chaotic): reference-ensemble trajectory train k=0 first differs
-     at iteration 189, in `sq = z0**2` (here `0x1.70f47fcbb69b4p+0`, reference
-     `0x1.70f47fcbb69b3p+0`; the correctly rounded `z0*z0` gives `...b3`). With Lyapunov exponent
-     about 0.42 per step, the trajectory then decorrelates.
+   - Hénon (exact polynomial map, chaotic): a 1-ulp difference in `z0**2` can be absorbed by the
+     next rounding or survive and grow (Lyapunov exponent about 0.42 per step). Example of the
+     first kind, seed-0 train k=0, iteration 189: `sq` = `0x1.70f47fcbb69b4p+0` on the runner and
+     `...b3p+0` here, but `1 - a*sq` rounds to the same value, and that trajectory stays
+     bit-identical. Example of the second kind: seed-0 train k=1 differs from row 112 onward. The
+     reference-ensemble (seed 9999) scale moves by 2.1e-4. (Corrected after review m-1: an earlier
+     draft attributed the divergence to the step-189 example.)
+   - Confirmation without libm: a re-implementation of the Hénon spec that squares with `z0*z0`
+     (pure IEEE-754 arithmetic) reproduces the frozen seed-0 hash and the stored reference scale
+     bitwise. The frozen Hénon data are therefore exactly the correctly rounded orbit.
    - ODEs with `**2`, `sin` or `cos` in the right-hand side (hopf_mu, pendulum, forced_oscillator)
      change bits. `lorenz` (multiplications only) and `oscillator` do not.
 2. **OpenBLAS kernel (latent).** SciPy's DOP853 stage sums call BLAS. OpenBLAS picks its kernels
@@ -63,30 +69,54 @@ than the generators' own accuracy. Benchmark scoring reads the stored reference-
 never recomputes it. Chaotic data on another libm are an equally valid sample of the same system.
 
 ## Fix (tests only; nothing frozen changed)
-- `tests/bench/_numerics.py` fingerprints the numerical environment: NumPy/SciPy versions, a hash
-  of libm results on the scalar and array paths the generators use, and a hash of BLAS products
-  plus a short DOP853 integration. `tests/bench/data/numerics_reference.json` holds the reference
-  host's fingerprint. The fingerprint detects both layers: a forced Haswell or Zen kernel and
-  glibc 2.43 are each reported as non-reference.
+- `tests/bench/_numerics.py` fingerprints the numerical environment:
+  - NumPy/SciPy versions;
+  - libm results on the scalar paths (`np.float64**2`, `math.pow`, scalar `np.sin`/`np.cos`) and
+    array paths (sin, cos, exp) the generators use;
+  - BLAS products plus a short DOP853 integration.
+
+  `tests/bench/data/numerics_reference.json` holds the reference host's fingerprint. Both layers
+  are detected: a forced Haswell or Zen kernel and glibc 2.43 each count as non-reference.
 - **Reference environment:** both tests assert exactly what they asserted before (bitwise hash;
   rtol 1e-12).
 - **Any other environment:** a cross-platform check runs instead of being skipped. It is recorded
   as `numerics=cross-platform` in the JUnit properties.
-  - Non-chaotic data: max |difference| / channel scale ≤ 1e-12 against the frozen seed-0 arrays.
-    That is 20–40 times below the generators' own integration error and about 90 times above the
-    largest platform difference observed.
-  - Hénon data: every stored state and next state must be an orbit of the exact map
-    (a=1.4, b=0.3) to 1e-14, with the time axis exact. Pointwise agreement is not a meaningful
-    requirement for a chaotic map under a 1-ulp perturbation.
-  - Chaotic reference scale (Hénon): rtol = 4 bootstrap SE = 5.2e-3. Another libm re-draws part
-    of the chaotic ensemble, so the scale is a new Monte Carlo estimate of the same attractor
-    statistic. Non-chaotic scales keep rtol 1e-12.
-- The cross-platform reference arrays (`tests/bench/data/registry_fast_seed0_m6.npz`) are tied to
-  the frozen data: a test asserts that they hash to the frozen M6 hashes.
-- **Negative controls:** the cross-platform branch rejects ODE data scaled by 1 + 1e-9, and Hénon
-  data generated with a = 1.4(1 + 1e-9). A slow test recomputes the 1.30e-3 standard error.
-- **Guard:** on the reference host (`rackjesh`) the fingerprint must match, so the bitwise branch
-  cannot silently turn into the tolerance branch there.
+  - **Non-chaotic ODE data:** max |difference| / channel scale ≤ 1e-12 against the frozen seed-0
+    arrays. That is 20–40 times below the generators' own integration error. Measured platform
+    differences:
+
+    | Platform | Largest difference |
+    |---|---|
+    | glibc 2.43 | 1.1e-14 |
+    | Haswell/Zen kernel | 3.6e-14 |
+    | Sandybridge kernel (pendulum) | 4.1e-13 |
+
+    The Sandybridge margin is only 2.4×, but any miss fails loudly, never silently.
+  - **Hénon data, no tolerance** (review M-1). `tests/bench/_henon_spec.py` re-implements the spec
+    independently: a, b, burn-in, IC streams, split layout and the `generate()` wrapper are written
+    out, not imported.
+    1. With `z0*z0` it must hash to the frozen seed-0 data, on every platform.
+    2. On non-reference platforms the generator must equal, bit for bit, the spec with `z0**2`,
+       which uses the same libm.
+
+    A wrong parameter, burn-in or seed stream is rejected.
+  - **Hénon reference scale, no tolerance.** On every platform, the `z0*z0` spec must reproduce the
+    stored table exactly. On non-reference platforms, `refscale.compute` must equal the `z0**2`
+    spec's scale to 1e-12. The oscillator scales keep rtol 1e-12.
+- **Fixture:** the reference arrays (`tests/bench/data/registry_fast_seed0_m6.npz`) are tied to
+  the frozen data; a test asserts they hash to the frozen M6 hashes.
+- **Negative controls:**
+  - ODE data scaled by 1 + 1e-9;
+  - Hénon with a perturbed, a burn-in of 99, or seed 1;
+  - a Hénon reference scale from another ensemble.
+- **Guard:** on the reference host (`rackjesh`), or wherever `SINDY_REQUIRE_REFERENCE_NUMERICS=1`
+  is set, the fingerprint must match, so the bitwise branch cannot silently turn into the
+  cross-platform branch.
+- **Reference-only test:** the slow exhaustive check (`test_every_existing_system_bit_identical_to_m6_tag`,
+  all systems and seeds) is defined on the reference environment only. Elsewhere it fails with an
+  explicit message and is never skipped. The GitHub CI job runs the Quick suite, which excludes it.
+- **Review:** independent review of 9a48bf782b verified the diagnosis. Its one major finding (M-1,
+  the weak Hénon branch) and minor findings m-1 to m-5 are addressed above.
 
 ## Alternatives considered
 - **Skip on the runner (the earlier patch, `results/m8d/proposed_ci_deselect_host_bound.patch`):**

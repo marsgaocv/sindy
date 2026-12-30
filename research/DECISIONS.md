@@ -90,9 +90,14 @@ Format: `D-NNNN · date · status · decision · rationale · evidence`.
 
 ## D-0042 — M8d follow-up: cross-machine numerics in CI (2026-12-30)
 User request: diagnose the two GitHub-only bitwise failures, fix CI without skipping tests or weakening verification, keep bitwise reproducibility on the reference environment, have any tolerance justified and independently reviewed, then push to main with a verified checkpoint tag.
-- Root cause (research/m8d/CI_NUMERICS_DIAGNOSIS.md): system libm glibc 2.43 on the runners vs 2.27 on the reference host. `pow` (including NumPy scalar `x**2`), `sin` and `cos` differ by 1 ulp on ~0.1-0.2 % of inputs; 2.27 is correctly rounded in the cases checked. Hénon is chaotic, so it amplifies the difference (first difference at iteration 189, `z0**2`). The OpenBLAS kernel choice is a second, latent layer. The runner-only deselection patch is superseded and was never applied.
+- Root cause (research/m8d/CI_NUMERICS_DIAGNOSIS.md): system libm glibc 2.43 on the runners vs 2.27 on the reference host. `pow` (including NumPy scalar `x**2`), `sin` and `cos` differ by 1 ulp on ~0.1-0.2 % of inputs; 2.27 is correctly rounded in the cases checked. Hénon is chaotic, so it amplifies the difference: one seed-0 trajectory differs from row 112. The OpenBLAS kernel choice is a second, latent layer. The runner-only deselection patch is superseded and was never applied.
 - Fix (tests only): a numerical-environment fingerprint selects the unchanged bitwise assertions on the reference environment, and an explicit, recorded cross-platform check elsewhere:
   - non-chaotic data within 1e-12 of the channel scale of the frozen seed-0 arrays;
-  - Hénon data an exact-map orbit to 1e-14;
-  - chaotic reference scale within 4 bootstrap SE.
+  - Hénon data and reference scale with no tolerance: they must equal bit for bit an independent
+    spec using the same libm, and the spec with IEEE `z*z` must reproduce the frozen data and
+    table on every platform.
   The fixture arrays are tied to the frozen hashes. Negative controls and a guard on the reference host are included. No frozen file changed.
+  - Review (independent, at 9a48bf782b): the diagnosis is verified. Major M-1 (the Hénon orbit
+    check was too weak) is fixed by the exact spec route. Minor findings m-1 to m-5 (wording, an
+    opt-in guard, fingerprint coverage, a reference-only slow test, measured margins) are
+    addressed.
