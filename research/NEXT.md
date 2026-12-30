@@ -1,5 +1,14 @@
 # Next
 
+**M8d (D-0041): usability fixes verified; M8a–M8d pushed to GitHub main (see research/push/M8_PUSH_AUDIT.md).**
+Report results/reports/m8d_report.md. STOPPED for discussion. Open decisions: E1 (U1/U3 defaults),
+weak-form ridge scaling (U2), delay spacing and search space (U10), PDE simulate/tune/save (U8),
+coefficient lookup API (U13), U11 remainder (needs adapter re-freeze). No release, PyPI,
+notebooks, new studies, sealed data or M9. Worktrees .claude/worktrees/{m8b-identity,m8d-final,
+m8d-full,m8b-head} can be removed with `git worktree remove` (registry patch is in
+results/m8b/identity/final/adapters_registry_v2.patch).
+
+## Earlier state (M8c)
 **M8c usability evaluation (D-0040): delivered, not pushed. STOPPED for discussion.** Report:
 docs/reviews/M8c_USABILITY_REPORT.md (findings U1–U17, P0: U1 discovery autotune drops true terms
 under noise [E1], U2 weak-form defaults give a wrong plausible model, U3 tuned delay models diverge
