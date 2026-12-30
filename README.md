@@ -94,6 +94,14 @@ Other guides: `docs/guide/controls.md` (inputs), `docs/guide/variants.md` (const
 weighted SR3, ensembles, parameterized libraries). `docs/tutorials/` holds ten more scripts
 that check their own claims (index: `docs/tutorials/README.md`).
 
+## Notebooks
+
+Each of the seven examples is also a standalone Jupyter notebook with background, plots and
+discussion, saved with its outputs: `examples/01_lorenz.ipynb`, `02_multi_trajectory.ipynb`,
+`03_all_pairs.ipynb`, `04_partial_lorenz.ipynb`, `05_autotune_noisy.ipynb`,
+`06_burgers_pde.ipynb`, `07_save_load_forecast.ipynb`. To run them: `pip install . matplotlib
+jupyter`, then `jupyter notebook` from `examples/` (figures go to `examples/figures/nb_*.png`).
+
 ## Research repository
 
 This repository is also the research record of the package: status **M8** on
