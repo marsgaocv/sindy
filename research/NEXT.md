@@ -1,5 +1,15 @@
 # Next
 
+**M8c usability evaluation (D-0040): delivered, not pushed. STOPPED for discussion.** Report:
+docs/reviews/M8c_USABILITY_REPORT.md (findings U1–U17, P0: U1 discovery autotune drops true terms
+under noise [E1], U2 weak-form defaults give a wrong plausible model, U3 tuned delay models diverge
+silently, U4 all_pairs/pairing undocumented). Seven examples examples/01–07_*.py (all run, exit 0
+with -W error::FutureWarning; figures in examples/figures/), evaluator notes results/m8c/notes/,
+logs results/m8c/run_logs/. User-style venv /home/mars/.venvs/sindy-user (pip install . at
+ade298b43 + matplotlib). No package changes. Do not fix, push, start M9, E1, controlled
+experiments or touch sealed data until the user decides.
+
+## Earlier state (M8b)
 **M8b implementation (D-0039): API v2 implemented, verified (independent review round 4 at
 184ea701a), not pushed.** Branch `rsi/continuous`. Identity gate 4540/4540 bitwise vs M7
 (results/m8b/identity/final), Full suite 1157 passed 1 skipped, CI PASS, review record

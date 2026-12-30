@@ -16,6 +16,7 @@
 | M8b | **review delivered** 2026-12-28 (D-0036/D-0037; proposal only, not pushed) | – | docs/reviews/M8b_API_NAMING_REVIEW.md: K1–K13, O-1..O-9, 13 defects (none fixed) | – |
 | M8b final | **design delivered** 2026-12-29 (D-0038; design only, not pushed) | – | docs/reviews/M8b_API_V2_FINAL.md, M8b_EXECUTIVE_REPORT.md; E1–E3 escalated | – |
 | M8b implementation | **verified** 2026-12-29 (D-0039; review round 4; not pushed) | 184ea701a (verified), d05c72684 (nits) | API v2 on the v1 engine; D1–D13 fixed; identity 4540/4540 bitwise; Full 1157 passed; core SLOC 5,243 → 6,002 | research/upstream/reviews/M8b-impl.md |
+| M8c usability | **delivered** 2026-12-29 (D-0040; evaluation only, not pushed) | – | examples/01–07, docs/reviews/M8c_USABILITY_REPORT.md; U1–U17 (4 P0); no package changes |
 | M8 (controlled) – M10 | not authorized | – | – | – |
 
 Corrections recorded: F-0011..F-0013 (M3 failed attempts), F-0008 (M1 overclaim), F-0009 (gurobipy version record), F-0010 (comparator ignored array mismatches, so the earlier claim "12/12 agree" was restated: coefficients agree, forecasts differ by integrator).
