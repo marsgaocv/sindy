@@ -30,8 +30,8 @@ import numpy as np
 from . import libraries as _lib
 from . import optimizers as _opt
 from ._validate import as_states, names as _names, sample_times
-from .model import (DiscreteSINDy, NotFittedError, SINDy, _assemble, _is_multi, _map_controls,
-                    _positive_steps, _retime, _controls, _per_trajectory,
+from .model import (DiscreteSINDy, NotFittedError, SINDy, _assemble, _is_multi, _is_step,
+                    _map_controls, _positive_steps, _retime, _controls, _per_trajectory,
                     _trajectories)
 from .simulate import BatchForecast, Forecast, RolloutStatus, iterate
 
@@ -361,6 +361,9 @@ class HistoryModel(_DelayForecaster):
         if h is not None and given and any(not np.isclose(g, h, rtol=1e-9, atol=0)
                                            for g in given):
             raise ValueError(f"a discrete model is valid only at its fitted step dt={h}")
+        if h is None and given and any(not np.isclose(g, given[0], rtol=1e-9, atol=0)
+                                       for g in given):
+            raise ValueError("t must be uniformly spaced: a delay model steps once per interval")
         return h if h is not None else (given[0] if given else 1.0)
 
     def simulate(self, x0, t=None, *, steps=None, u=None, stop=None, all_pairs: bool = False,
@@ -409,7 +412,7 @@ class HistoryModel(_DelayForecaster):
         else:
             xs, multi = _trajectories(x, "x")
             given = []
-            if t is not None and np.ndim(t) == 0:
+            if _is_step(t):
                 given = [float(t)]
             elif t is not None:
                 ts = list(t) if multi and isinstance(t, (list, tuple)) else [t] * len(xs)
@@ -418,7 +421,7 @@ class HistoryModel(_DelayForecaster):
             for xi in xs:
                 if xi.shape[0] < self.lags:
                     raise ValueError(f"observations need at least lags={self.lags} rows")
-            if t is not None and np.ndim(t) != 0:
+            if t is not None and not _is_step(t):
                 last = [float(np.asarray(ti, dtype=float)[-1]) for ti in ts]
             else:
                 last = [(xi.shape[0] - 1) * h for xi in xs]

@@ -26,7 +26,7 @@ remaining v1 calls, run your code with `python -W error::FutureWarning`.
 | `model.coefficients` (property) | changed: `model.coefficients()` (method); same for `model.support()` |
 | `model.print()`: `(x0)' = ...` | `print(model)`: `x0' = ...`; maps and delay models `x0[k+1] = ...` (`model.print()` and `model.equations()` use the new format too) |
 | `model.predict_derivative(x)`, `model.predict_next(x)` | `model(x)` (both still exist) |
-| `model.forecast(x0, steps=N)`: N future rows, the first one dt after x0 | changed: `model.simulate(x0, steps=N)` returns N + 1 rows, row 0 is x0. `model.forecast` now continues observed data: `model.forecast(steps=N)` or `model.forecast(X_new, steps=N, t=...)` |
+| `model.forecast(x0, steps=N)`: N future rows, the first one dt after x0 | changed: `model.simulate(x0, steps=N)` returns N + 1 rows, row 0 is x0. `model.forecast` now continues observed data: `model.forecast(steps=N)` or `model.forecast(X_new, steps=N, t=...)`. Watch for one silent case: a v1 batch of initial states `forecast(X0, steps)` with X0 of shape (M, D) is now read as one trajectory of M rows and continued from its last row |
 | `f.states` | `f.x` (`f.states` still works); also `f.ok` |
 | delay models name states `y0, y1, ...` (`y0[k-1]`) | changed: `x0, x1, ...` (`x0[k-1]`) |
 | Lasso duality gap in `model.status.solver.objective` | changed: `model.status.solver.duality_gap` |

@@ -382,3 +382,24 @@ def test_autotune_keeps_explicit_optimizer_and_differentiation_and_tunes_the_deg
     assert {c["optimizer"]["threshold"] for c in pool} == {0.05}
     assert len({repr(c["differentiation"]) for c in pool}) == 1
     assert len({c["library"]["degree"] for c in pool}) > 1
+
+
+def test_trajectories_with_time_arrays_of_different_lengths():
+    # review M8b-R2 N1: a ragged list of time arrays must not reach np.ndim
+    ts = [T, T[:200] + 5.0]
+    m = sindy.fit([X, X[:200]], ts)
+    v1 = sindy.SINDy().fit([X, X[:200]], t=ts)
+    np.testing.assert_array_equal(m.coefficients(), v1.coefficients())
+    f = m.forecast([X, X[:100]], steps=2, t=[T, T[:100] + 5.0])
+    np.testing.assert_allclose(f[1].t, T[99] + 5.0 + DT * np.array([1, 2]))
+    md = sindy.fit([_map(), _map()[:80]], [np.arange(200.0), np.arange(80.0) + 3], discrete=True)
+    np.testing.assert_allclose(md.forecast(steps=1)[1].t, [83.0])
+
+
+def test_irregular_t_is_refused_by_discrete_and_delay_models_without_dt():
+    md = sindy.fit(_map(), discrete=True)
+    with pytest.raises(ValueError, match="uniformly spaced"):
+        md.forecast(_map()[:5], steps=2, t=[0, 0.1, 0.3, 0.4, 0.9])
+    mh = sindy.fit(_map()[:, :1], lags=2)
+    with pytest.raises(ValueError, match="uniformly spaced"):
+        mh.simulate(_map()[:2, :1], t=[0.0, 0.5, 2.0])

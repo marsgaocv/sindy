@@ -275,6 +275,12 @@ def _map_controls(u, steps):
     return u
 
 
+def _is_step(t) -> bool:
+    """t is one time step (a scalar), not sample times (an array, or a list of arrays that may
+    differ in length)."""
+    return t is not None and not isinstance(t, (list, tuple)) and np.ndim(t) == 0
+
+
 class _Model:
     """Shared fitting, prediction and display; subclasses define the targets and forecasts."""
     kind = ""
@@ -761,15 +767,13 @@ class _Model:
                                  "use simulate(x0, steps=...)")
         if t is None:
             last, steps = [None] * len(xs), []
-        elif np.ndim(t) == 0:
+        elif _is_step(t):
             last, steps = [(xi.shape[0] - 1) * float(t) for xi in xs], [float(t)]
         else:
-            hs = _times(xs, None, t, multi)
+            _times(xs, None, t, multi)                       # validates the time arrays
             ts = list(t) if multi and isinstance(t, (list, tuple)) else [t] * len(xs)
             last = [float(np.asarray(ti, dtype=np.float64)[-1]) for ti in ts]
-            steps = [h for h in hs if np.ndim(h) == 0]
-            if len(steps) < len(hs):
-                steps = []
+            steps = [float(v) for ti in ts for v in np.diff(np.asarray(ti, dtype=np.float64))]
         h = self._forecast_step(steps)
         last = [(xi.shape[0] - 1) * h if v is None else v for xi, v in zip(xs, last)]
         return [xi[-lags:] for xi in xs], last, h, not multi
@@ -821,7 +825,7 @@ class _Model:
             e = rmse(f.states[:n], x[:n])
             return {"rmse": e, "nrmse": e / float(np.std(x)) if np.std(x) > 0 else float("nan"),
                     "ok": f.status.ok, "t_last_valid": f.status.t_last_valid, "n_valid": n}
-        if t is not None and np.ndim(t) == 0:
+        if _is_step(t):
             return self.rollout_error(x, dt=t, u=u, **kw)
         return self.rollout_error(x, t=t, u=u, **kw)
 
@@ -1458,7 +1462,7 @@ def fit(x, t=None, *, u=None, x_dot=None, x_next=None, discrete=None, lags=None,
         raise ValueError("lags applies to discrete models: continuous delay equations are not "
                          "supported (omit discrete=False)")
     is_map = bool(discrete) or lags is not None
-    dt, tt = (t, None) if t is not None and np.ndim(t) == 0 else (None, t)
+    dt, tt = (t, None) if _is_step(t) else (None, t)
     weights = "trajectories" if balance_trajectories else "samples"
     from . import _auto
     if grid is not None:
