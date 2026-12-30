@@ -1,4 +1,6 @@
-# Mirrors `./h ci`. No remote exists yet (D-0005); this file is unexercised until one does.
+# Mirrors `./h ci`. envs/sindy-dev.txt is a frozen record of the local environment; its local
+# conda build references (`name @ file://...`) cannot be installed on a runner and are dropped
+# here (M8d: every earlier Actions run failed at this step).
 name: ci
 on: [push, pull_request]
 jobs:
@@ -8,5 +10,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
-      - run: pip install -r envs/sindy-dev.txt
+      - run: grep -v ' @ file://' envs/sindy-dev.txt > "$RUNNER_TEMP/req.txt" && pip install -r "$RUNNER_TEMP/req.txt"
       - run: SINDY_DEV_PY=python ./h ci --suite quick
