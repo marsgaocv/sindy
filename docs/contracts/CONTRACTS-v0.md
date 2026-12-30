@@ -1,4 +1,4 @@
-# Public contracts: CONTRACTS-v0.6 (frozen at M2; C9 frozen under D-0009; C5 clarified by D-0011, amended by D-0016; wording aligned and C8 frozen at M7 by D-0031; API v2 amendments by D-0039)
+# Public contracts: CONTRACTS-v0.7 (frozen at M2; C9 frozen under D-0009; C5 clarified by D-0011, amended by D-0016; wording aligned and C8 frozen at M7 by D-0031; API v2 amendments by D-0039; M8d usability amendments by D-0041)
 
 Status: frozen at the M2 gate (plan §4 M2: "Freeze first public contracts and dependency policy").
 Changing a frozen item requires a new decision record (D-xxxx) and a version bump here. M3 implements
@@ -149,6 +149,24 @@ C1–C8 are unchanged by this version.
   copies (`sindy_candidate_v2.py`, `m6c_pilot_v2.py`) under protocols `m8b-identity-*-v2` must
   reproduce the M7 baseline outputs bitwise.
 
+## v0.7 amendments (M8d, D-0041): usability fixes. These supersede the corresponding sentences above; the original text is kept
+- **C2 display:** native `equations()`/`print()` join terms by their sign (`a x0 - b x1`) and print
+  the constant term as a bare number; the PySINDy compat layer keeps PySINDy's format
+  (`' 1.000 x0 + -0.500 1'`). Machine term names (`"1"`) are unchanged.
+- **C5 status (diagnostics):** a `SelectionReport` gains `checks` (diagnostic messages, distinct from
+  `warnings`): the discovery and rollout criteria prefer different supports (U1); a tuned
+  discrete/delay map diverges when simulated across the whole validation block (U3). `sindy.fit`
+  raises each as a `UserWarning`. Checks never change the selection. PDE fits warn when an
+  unscaled ridge `alpha` exceeds 1 % of the squared norm of a library column that contributes at
+  least 1 % of the target norm (U2); the fit is unchanged.
+- **C8 serialization:** documents may carry the optional key `library_probe` (library values on a
+  fixed probe input); `load(..., library=)` refuses a library whose values differ. Format version
+  stays 2; documents without the key load unchecked.
+- **Results:** `Forecast`, `BatchForecast`, `ContextForecast` and `BatchContextForecast` support
+  `np.asarray(result)` (the states); `ContextForecast`/`BatchContextForecast` gain `.x`.
+- **C9 extras:** unchanged; no `examples` extra was added (matplotlib for the example scripts is
+  installed separately).
+
 ## Changelog
 - **v0 → v0.1 (2026-12-26, D-0007).** These are edits after the M2 freeze, made from the M2 review (M-3, m-12, N-4):
   - C5 now requires rank-revealing solves and rank in the status.
@@ -173,3 +191,7 @@ C1–C8 are unchanged by this version.
   API_v2.json, accessor methods, `simulate`/`forecast` semantics, `SolverStatus.duality_gap`,
   tuning-specification errors. Numerical algorithms and defaults unchanged; C1, C3, C6, C8 (format
   version) and C9 unchanged.
+- **v0.6 → v0.7 (2026-12-29, D-0041, M8d).** Usability fixes (see the v0.7 amendments): readable
+  native equation format, selection `checks`, PDE ridge warning, `library_probe` load check,
+  array protocol on results. Numerical algorithms, selection and defaults unchanged; C1, C3, C6,
+  C8 (format version) and C9 unchanged.

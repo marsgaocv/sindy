@@ -52,7 +52,9 @@ def test_state_forecast_equals_direct_integration_of_fitted_equations():
     c = m.coefficients()
     # the printed equations carry the same coefficients
     for j, eq in enumerate(m.equations(precision=12)):
-        parsed = {n: float(v) for v, n in (p.rsplit(" ", 1) for p in eq.split(" + "))}
+        # M8c U14 format: signs join terms ("a x0 - b x1 + c"); the constant prints bare
+        toks = eq.replace(" - ", " + -").split(" + ")
+        parsed = {(p.split(" ", 1) + ["1"])[1]: float(p.split(" ", 1)[0]) for p in toks}
         for i, name in enumerate(m.term_names):
             assert parsed.get(name, 0.0) == pytest.approx(c[i, j], abs=1e-12)
     ref = solve_ivp(lambda _t, z: np.array([1.0, *z]) @ c, (0, 2.0), x[-1], method="DOP853",

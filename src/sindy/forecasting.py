@@ -33,7 +33,7 @@ from ._validate import as_states, names as _names, sample_times
 from .model import (DiscreteSINDy, NotFittedError, SINDy, _assemble, _is_multi, _is_step,
                     _map_controls, _same_step, _positive_steps, _retime, _controls, _per_trajectory,
                     _trajectories)
-from .simulate import BatchForecast, Forecast, RolloutStatus, iterate
+from .simulate import BatchForecast, Forecast, RolloutStatus, _as_array, iterate
 
 KINDS = ("state", "discrete", "history")
 DEFAULT_LAGS = 4            # frozen default history length for sindy.forecast(kind="history")
@@ -397,8 +397,11 @@ class HistoryModel(_DelayForecaster):
     def forecast(self, x=None, *, steps, t=None, u=None, all_pairs: bool = False,
                  max_abs: float = 1e10):
         """Continue observed trajectories from their last L raw rows (x=None: the trajectories
-        given to fit). u: inputs at the last observation and each future step (steps + 1 rows,
-        the last unused) or `steps` rows. Returns the future samples."""
+        given to fit; a longer window uses its last L rows). Times: without t, a passed window's
+        first sample is time 0, so a 100-sample window at dt=0.01 gives forecast times from
+        1.00; pass t (the window's times) for absolute times. u: inputs at the last observation
+        and each future step (steps + 1 rows, the last unused) or `steps` rows. Returns the
+        future samples (.x, .t, .status; np.asarray(result) works)."""
         if all_pairs:
             raise ValueError("all_pairs does not apply to delay models")
         steps = _positive_steps(steps)
@@ -629,6 +632,14 @@ class ContextForecast:
         return self.status.ok
 
     @property
+    def x(self) -> np.ndarray:
+        """The states (alias of `states`, as on Forecast)."""
+        return self.states
+
+    def __array__(self, dtype=None, copy=None):
+        return _as_array(self.states, dtype, copy)
+
+    @property
     def forecast(self) -> Forecast:
         return Forecast(self.t, self.states, self.status)
 
@@ -651,6 +662,13 @@ class BatchContextForecast:
     @property
     def states(self) -> np.ndarray:     # (B, H, D)
         return np.stack([m.states for m in self.members])
+
+    @property
+    def x(self) -> np.ndarray:
+        return self.states
+
+    def __array__(self, dtype=None, copy=None):
+        return _as_array(self.states, dtype, copy)
 
     @property
     def status(self) -> tuple:

@@ -1422,7 +1422,7 @@ class _Base(_Params):
         return self._m().term_names
 
     def equations(self, precision=3):
-        return self._m().equations(precision)
+        return self._m()._equations(precision, None, pysindy=True)
 
     @property
     def complexity(self):

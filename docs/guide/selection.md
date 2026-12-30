@@ -26,6 +26,35 @@ report = model.selection          # SelectionReport; report.as_dict() is JSON-re
 again = sindy.fit(X_valid, dt, **model.settings)          # refit the chosen settings
 ```
 
+**Caution on noisy data.** With the default `objective="discovery"`, tuning can drop true
+terms on noisy data. In M8c (Lorenz, 2 % noise, `examples/05_autotune_noisy.py`)
+`autotune=True` lost the −y term and returned ρ ≈ 25.5, while `objective="forecasting"`
+recovered all seven terms. In our tests the forecasting objective was the more reliable of the
+two on noisy data (§9). Compare both, and read the diagnostics below. The defaults have not
+changed; a change is under study.
+
+### Diagnostics after tuning
+After tuning, `model.selection.checks` lists diagnostic messages. They also appear in
+`model.summary()`, and `sindy.fit` raises each one as a `UserWarning`. They never change the
+selected model.
+
+- **Criteria disagree** (`objective="discovery"`): the rollout (forecasting) criterion,
+  evaluated on the same candidates, prefers a model with a different number of terms. Refit
+  with `objective="forecasting"` and compare the two models.
+- **Long rollout diverges** (delay and discrete models): validation scores only short
+  rollouts (10, 25 and 50 steps by default), but the selected model diverges when simulated
+  across the whole validation block. Check `forecast(...).ok` before trusting the forecasts,
+  and set `tuning=sindy.select.Options(horizons=...)` to the horizon you need.
+
+```python-norun
+model = sindy.fit(X, dt, autotune=True)        # each check is also raised as a UserWarning
+for message in model.selection.checks:
+    print(message)
+```
+
+Delay and discrete models are always tuned with the rollout criterion, whatever `objective`
+says (§6). That is why their report shows `objective="forecasting"`.
+
 | tunable setting | `"auto"` candidates (default first where it applies) |
 |---|---|
 | `STLSQ(threshold=)`, `SR3(lam=)`, `ConstrainedSR3(lam=)`, `Lasso(alpha=)` | the data-scaled sparsity grid (§2) |
@@ -58,6 +87,26 @@ Explicit values are never changed. Without anything to tune, `sindy.fit` is the 
 (sealed tail), `reference=` (the reference differentiation) and an explicit `pool=`, which
 `sindy.fit` does not expose. Plan: MASTER_PLAN §7.2; capability PR-15; tests
 `tests/sindy/test_m6b_selection.py`.
+
+### Threshold units (`STLSQ(threshold_units=)`)
+This setting matters only with `normalize_columns=True`, where every library column is scaled
+to unit norm before the regression.
+
+- `"normalized"` (default, PySINDy semantics): the threshold acts on the coefficients of the
+  unit-norm columns. Whether a term survives then depends on how large its column is.
+- `"physical"`: the threshold acts on the coefficients in the units of the original columns,
+  as without normalization. The ridge `alpha` still acts on the normalized coefficients.
+
+When states have very different scales the two can select different terms:
+
+```python
+Xs = X * np.array([100.0, 1.0])                  # first state measured in other units
+norm = sindy.fit(Xs, dt, optimizer=sindy.STLSQ(threshold=0.05, normalize_columns=True))
+phys = sindy.fit(Xs, dt, optimizer=sindy.STLSQ(threshold=0.05, normalize_columns=True,
+                                               threshold_units="physical"))
+print(norm)    # keeps x1' = -0.020 x0 (the true term, -2 x0 / 100)
+print(phys)    # drops it: |-0.020| < 0.05 in physical units
+```
 
 ## 1. Splits of the raw observations
 

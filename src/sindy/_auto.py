@@ -8,6 +8,8 @@ and select._tune_map for discrete and delay models (one trajectory, simulation c
 """
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
 from . import _tunable
@@ -90,10 +92,15 @@ def fit(x, *, dt, t, u, x_dot, x_next, is_map, lags, library, optimizer, differe
         raise ValueError(f"objective must be 'discovery' or 'forecasting', got {objective!r}")
     opts = {} if tuning is None else tuning.as_kwargs()
     if is_map:
-        return _tune_map(x, dt, t, u, x_next, lags, library, optimizer, state_names,
-                         control_names, validation, opts)
-    return _tune_continuous(x, dt, t, u, x_dot, library, optimizer, differentiation,
-                            state_names, control_names, time_unit, objective, validation, opts)
+        model = _tune_map(x, dt, t, u, x_next, lags, library, optimizer, state_names,
+                          control_names, validation, opts)
+    else:
+        model = _tune_continuous(x, dt, t, u, x_dot, library, optimizer, differentiation,
+                                 state_names, control_names, time_unit, objective, validation,
+                                 opts)
+    for c in model.selection.checks:     # M8c U1/U3: diagnostics surface where users look
+        warnings.warn(f"sindy.fit: {c}", UserWarning, stacklevel=3)
+    return model
 
 
 def _plain(x, dt, t, u, x_dot, x_next, is_map, lags, library, optimizer, differentiation, mode,

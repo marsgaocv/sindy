@@ -50,6 +50,8 @@ for row in model.selection.table:
     print(f"  L={cfg['lags']}: rollout {row['rollout']:.3f}, {row['n_terms']} terms")
 
 # A richer variant found by trial and error (see docs/reviews/M8c_USABILITY_REPORT.md): cubic library, tiny threshold.
+# Expected: sindy.fit warns that this model diverges in a long rollout over the validation block
+# (validation scored only 10-50 step rollouts); the held-out comparison below shows it.
 # [sindy]
 rich = sindy.fit(train, dt, lags="auto", state_names=["x"],
                  library=sindy.Polynomial(degree=3), optimizer=sindy.STLSQ(threshold=1e-4))

@@ -241,8 +241,8 @@ def test_discrete_recovery_prediction_and_equations(capsys):
     np.testing.assert_allclose(m.predict_next(x[:-1]), x[1:], atol=1e-10)
     m.print()
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == "x0[k+1] =  1.000 1 +  1.000 x1[k] + -1.400 x0[k]^2"
-    assert out[1] == "x1[k+1] =  0.300 x0[k]"
+    assert out[0] == "x0[k+1] = 1.000 + 1.000 x1[k] - 1.400 x0[k]^2"
+    assert out[1] == "x1[k+1] = 0.300 x0[k]"
     assert m.score(x) == pytest.approx(1.0)
     assert "discrete" in m.summary() and "next states" in m.summary()
     explicit = sindy.model.DiscreteSINDy(sindy.Polynomial(2), STLSQ(threshold=0.05)).fit(

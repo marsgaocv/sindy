@@ -2,7 +2,8 @@
 
 `sindy` identifies PDEs u_t = Θ(u, ∂u) Ξ from fields sampled on rectilinear grids, in strong
 form (pointwise spatial derivatives) or weak form (integrals against test functions). Runnable
-example: `examples/pde_burgers.py` (Burgers, clean and 5 % noise, both forms).
+example: `examples/06_burgers_pde.py` (Burgers at 0, 1 and 5 % noise, strong and weak form, and a
+method-of-lines check); also `examples/pde_burgers.py`.
 
 ```python
 import numpy as np
@@ -28,11 +29,41 @@ polynomial of u, derivatives up to second order). Before API v2 it used a pointw
 `Polynomial(2)`, which fits no spatial derivative (defect D1). `SINDy(...).fit(u, dt, grid=grid)`
 still defaults to the pointwise library (DAT-10).
 
-The examples set `alpha=1e-5` on purpose. The default STLSQ ridge (α = 0.05) is not scaled to the
-data. On small-magnitude targets it can shrink every coefficient below the threshold: with a weak
-library on clean uniform heat data (‖u_t‖ ≈ 0.07), `SINDy(library=WeakPDELibrary(...))` with
-default STLSQ returns an empty model (M6 review n-10). This predates M6. Choose α relative to
-your data (tuning, `"auto"` or `autotune=True`, is not available for PDE fields).
+**Set the ridge `alpha` yourself.** The examples set `alpha=1e-5` on purpose. The default STLSQ
+ridge (α = 0.05) is not scaled to the magnitude of the library columns, and PDE features
+(especially weak-form integrals) are often small. With the default the fit can return an
+**empty model**: with a weak library on clean heat data (‖u_t‖ ≈ 0.07) every coefficient is
+shrunk below the threshold (M6 review n-10). Worse, it can return a **wrong but plausible
+model**: in M8c, the weak form on clean Burgers data (true u_t = −u u_x + 0.1 u_xx) gave
+`u' = -1.02 u u_x - 0.96 u^2 u_x + 1.24 u^3 u_x`, with no u_xx term. Choose α small relative to
+the column scale of your library (the examples use `alpha=1e-5`) and check that the result does
+not change much when α is lowered further. `sindy.fit` warns on PDE fits when α exceeds 1 % of
+the squared norm of some library column (the default weak-form fit above triggers it; the
+examples' `alpha=1e-5` does not). Tuning (`"auto"`,
+`autotune=True`) is not available for PDE fields.
+
+**Noisy data.** The weak form is the robust choice: in M8c (`examples/06_burgers_pde.py`) it
+recovered Burgers exactly at 0, 1 and 5 % noise (≤ 0.3 % coefficient error), while the strong
+form with finite differences lost the u_xx term as soon as there was noise. If you use the
+strong form on a periodic uniform grid, spectral derivatives are more accurate than finite
+differences: `sindy.PDELibrary(method="spectral")`.
+
+**Simulating a PDE model.** PDE models cannot yet be simulated, forecast, tuned or saved
+(see the table below). As a user-side workaround (method of lines, not a package feature),
+evaluate the fitted model on one snapshot and pass it to `scipy.integrate.solve_ivp`. This is
+the pattern of `examples/06_burgers_pde.py`; continuing the heat example above:
+
+```python
+from scipy.integrate import solve_ivp
+
+rhs = lambda _, v: model(v[None, :, None])[0, :, 0]   # u_t on one snapshot of shape (1, X, 1)
+mol = solve_ivp(rhs, (0, t[-1]), u[0, :, 0], t_eval=t, rtol=1e-6, atol=1e-8)
+u_sim = mol.y.T                                        # (T, X), compare with u[..., 0]
+```
+
+The time derivative of a single snapshot is never needed here: `model(field)` evaluates only
+the spatial terms. For periodic grids the spatial derivatives wrap around the period; on
+non-periodic grids you must impose boundary conditions yourself.
 
 ## Data layout and grid metadata (DAT-09, PR-04)
 

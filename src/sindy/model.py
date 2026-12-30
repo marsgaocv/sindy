@@ -716,7 +716,9 @@ class _Model:
         """The learned right-hand side evaluated on x: derivatives dx/dt (continuous models) or
         next states x[k+1] (discrete models). x: one trajectory (T, D), one state (D,), a batch
         (M, T, D) or a list of trajectories; PDE models take fields (on `grid`, default the
-        fitted grid). Per-trajectory models broadcast (see `_pairs`)."""
+        fitted grid). Several models: one input is used by every model; M inputs with M =
+        number of models are paired (input i with model i); all_pairs=True evaluates every model
+        on every input."""
         if self._grid() is not None or grid is not None:
             if all_pairs:
                 raise ValueError("all_pairs applies to ODE models")
@@ -851,17 +853,30 @@ class _Model:
 
     # ------------------------------------------------------------------ display
     def equations(self, precision: int = 3, trajectory=None) -> list:
-        """Right-hand sides as strings, e.g. '-10.000 x0 + 10.000 x1' (PySINDy format). Terms
-        whose coefficient rounds to zero at this precision are hidden; summary() counts them.
+        """Right-hand sides as strings, e.g. '-10.000 x0 + 10.000 x1 - 0.500'. Terms whose
+        coefficient rounds to zero at this precision are hidden; summary() counts them.
         Per-trajectory models: pass trajectory=i, or get one list per trajectory."""
+        return self._equations(precision, trajectory, pysindy=False)
+
+    def _equations(self, precision, trajectory, pysindy):
+        """pysindy=True: PySINDy's format (' 1.000 x0 + -0.500 1'), kept for the compat layer;
+        otherwise signs join the terms and the constant term prints as a bare number (M8c U14)."""
         if self._per_traj and trajectory is None:
-            return [self.equations(precision, i) for i in range(self._get("coef").shape[0])]
+            return [self._equations(precision, i, pysindy)
+                    for i in range(self._get("coef").shape[0])]
         coef, tn = self._coef_for(trajectory), self._get("term_names")
         out = []
         for j in range(coef.shape[1]):
-            parts = [f"{c: .{precision}f} {n}" for c, n in zip(coef[:, j], tn)
-                     if np.round(c, precision) != 0]
-            out.append(" + ".join(parts) if parts else f"{0: .{precision}f}")
+            kept = [(c, n) for c, n in zip(coef[:, j], tn) if np.round(c, precision) != 0]
+            if pysindy:
+                parts = [f"{c: .{precision}f} {n}" for c, n in kept]
+                out.append(" + ".join(parts) if parts else f"{0: .{precision}f}")
+                continue
+            text = ""
+            for k, (c, n) in enumerate(kept):
+                term = f"{abs(c):.{precision}f}" + ("" if n == "1" else f" {n}")
+                text += (("-" if c < 0 else "") if k == 0 else (" - " if c < 0 else " + ")) + term
+            out.append(text or f"{0:.{precision}f}")
         return out
 
     def print(self, precision: int = 3, lhs=None, file=None, trajectory=None) -> None:
@@ -1018,8 +1033,15 @@ class SINDy(_Model):
         (times 0, dt, ..., steps·dt with the fitted dt). Row 0 of the result is x0. u: a
         callable u(t) or samples at the output times (one per member allowed), interpolated by
         u_interp ("linear", "zoh", "cubic"), never extrapolated. method: any solve_ivp method or
-        "rk4" (a batch on common times in one vectorized loop). Divergence past max_abs or a
-        solver failure ends that member (NaN after it; .status says when and why)."""
+        "rk4" (a batch on common times in one vectorized loop; fixed step, so check the step is
+        small enough: much faster than the default LSODA with rtol=atol=1e-12 for large
+        batches). Divergence past max_abs or a solver failure ends that member (NaN after it;
+        .status says when and why).
+        Several models (mode="independent" or "shared_support"): one input is used by every
+        model; M inputs with M = number of models are PAIRED, input i with model i (not crossed,
+        even if every combination was meant); all_pairs=True evaluates every model on every
+        input, giving (model, input, time, state). The result has .x, .t, .status and works
+        with np.asarray(result)."""
         if stop is not None:
             raise ValueError("stop= applies to discrete models; a continuous simulation ends at "
                              "the last time or on divergence (max_abs)")
@@ -1041,7 +1063,12 @@ class SINDy(_Model):
         trajectories given to fit; otherwise x holds new observations (T, D), (M, T, D) or a
         list, sampled at `t` (a step or times; default the fitted step). Forecast times are
         t[-1] + dt, ..., t[-1] + steps·dt. u: inputs at the last observation time and at each
-        forecast time (steps + 1 rows) or a callable. Returns only the future samples."""
+        forecast time (steps + 1 rows) or a callable. Returns only the future samples.
+        Several models (mode="independent" or "shared_support"): one input is used by every
+        model; M inputs with M = number of models are PAIRED, input i with model i (not crossed,
+        even if every combination was meant); all_pairs=True evaluates every model on every
+        input, giving (model, input, time, state). The result has .x, .t, .status and works
+        with np.asarray(result)."""
         self._refuse_field("forecast")
         steps = _positive_steps(steps)
         rows, last, h, single = self._continuation(x, t)
@@ -1317,7 +1344,12 @@ class DiscreteSINDy(_Model):
         """Continue observed trajectories `steps` steps from their last raw observation. x=None
         continues the trajectories given to fit; otherwise new observations (T, D), (M, T, D)
         or a list, with optional times t. u: inputs at the last observation and at each future
-        step (steps + 1 rows, the last unused) or `steps` rows. Returns the future samples."""
+        step (steps + 1 rows, the last unused) or `steps` rows. Returns the future samples.
+        Several models (mode="independent" or "shared_support"): one input is used by every
+        model; M inputs with M = number of models are PAIRED, input i with model i (not crossed,
+        even if every combination was meant); all_pairs=True evaluates every model on every
+        input, giving (model, input, time, state). The result has .x, .t, .status and works
+        with np.asarray(result)."""
         steps = _positive_steps(steps)
         rows, last, h, single = self._continuation(x, t)
 
@@ -1439,8 +1471,9 @@ def fit(x, t=None, *, u=None, x_dot=None, x_next=None, discrete=None, lags=None,
         validation=None, tuning=None, **v1):
     """Fit a SINDy model: `model = sindy.fit(X, t)`.
 
-    x: one trajectory (T, D), a list of trajectories, or a (B, T, D) array (PDE fields with
-    grid=). t: the time step (scalar) or the sample times (one array, or one per trajectory);
+    x: one trajectory (T, D), a list of trajectories (lengths may differ), or a stacked
+    (B, T, D) array of B trajectories (with grid=, a field (T, *spatial, D) or a list of
+    fields). t: the time step (scalar) or the sample times (one array, or one per trajectory);
     required for continuous models, optional for discrete ones. u: inputs sampled with x.
     x_dot / x_next: measured derivatives (continuous) / next states (discrete) instead of
     differentiating / shifting x.
@@ -1455,7 +1488,10 @@ def fit(x, t=None, *, u=None, x_dot=None, x_next=None, discrete=None, lags=None,
     differentiation=, lags=, library=[...]) is chosen on validation data; autotune=True does
     that for every component you did not pass. objective: "discovery" (default) or
     "forecasting"; validation: explicit validation trajectories; tuning: sindy.select.Options.
-    Settings you give explicitly are never changed. See docs/guide/selection.md."""
+    Settings you give explicitly are never changed. After tuning, diagnostics in
+    model.selection.checks are raised as UserWarnings (e.g. the discovery and forecasting
+    criteria disagree; a tuned delay model diverges in a long rollout). See
+    docs/guide/selection.md and docs/guide/trajectories.md."""
     if v1:
         t, state_names, balance_trajectories, legacy = _v1_arguments(
             v1, t, state_names, balance_trajectories)

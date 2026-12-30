@@ -10,6 +10,7 @@ documents (M3) are still read.
 from __future__ import annotations
 
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -48,8 +49,11 @@ def _term_json(t):
 def to_dict(model) -> dict:
     if not hasattr(model, "_get"):     # re-review N-2: HistoryModel, DirectForecaster, baselines
         from ._validate import unsupported
-        raise unsupported("PR-17", f"saving a {type(model).__name__} (only SINDy models are "
-                          "serialized; refit from the recorded configuration)")
+        what = "delay model (fitted with lags=)" if type(model).__name__ == "HistoryModel" \
+            else type(model).__name__
+        raise unsupported("PR-17", f"saving a {what} (only models from sindy.fit without "
+                          "lags > 1, and SINDy/DiscreteSINDy, are saved; refit from the "
+                          "recorded configuration)")
     f = model._get("coef") is not None and model._fit
     if f.get("grid") is not None:
         from ._validate import unsupported
@@ -75,12 +79,56 @@ def to_dict(model) -> dict:
         "ends": None if f.get("ends") is None else {
             "x": [e.tolist() for e in f["ends"]["x"]], "t": list(f["ends"]["t"]),
             "multi": bool(f["ends"]["multi"])},
+        # library values on a fixed probe input (M8c U9; optional key): load(..., library=)
+        # checks that the library passed back computes the same features
+        "library_probe": _probe(model.library, len(f["feature_names"]) +
+                                len(f["control_names"])),
     })
 
 
+PROBE_ROWS = 7
+
+
+def _probe_input(n_in):
+    k = np.arange(PROBE_ROWS * n_in, dtype=np.float64).reshape(PROBE_ROWS, n_in)
+    return 0.1 + 0.9 * (1.0 + np.sin(1.3 * k + 0.5))       # in [0.1, 1.9]: log/sqrt defined
+
+
+def _probe(library, n_in):
+    try:
+        with warnings.catch_warnings(), np.errstate(all="ignore"):
+            warnings.simplefilter("ignore")
+            v = np.asarray(library.transform(_probe_input(n_in)), dtype=np.float64)
+    except Exception:                                                 # noqa: BLE001
+        return None
+    return v.tolist()
+
+
+def _restorable(params, from_params):
+    try:
+        from_params(params)
+        return True
+    except Exception:                                                 # noqa: BLE001
+        return False
+
+
 def save(model, path) -> Path:
+    """Write a fitted model to `path` as one JSON document and return the path.
+
+    Stored: coefficients (bit-exact), term and state names, library, optimizer and
+    differentiation settings, fit status, and the last samples that forecast(steps=) continues.
+    Not stored: the training data and tuning reports. Libraries holding your own functions
+    (Custom, FunctionLibrary) and custom smoothers store only their configuration: pass the same
+    object back with load(path, library=...) / differentiation=. Delay models (lags > 1),
+    DirectForecaster, baselines and PDE models cannot be saved yet.
+    """
+    doc = to_dict(model)
+    if not _restorable(doc["library"], _lib.from_params):
+        warnings.warn(f"sindy.save: the {type(model.library).__name__} library holds your own "
+                      "functions, which JSON cannot store; load this file with "
+                      "sindy.load(path, library=<the same library>)", UserWarning, stacklevel=2)
     path = Path(path)
-    path.write_text(json.dumps(to_dict(model), indent=1))
+    path.write_text(json.dumps(doc, indent=1))
     return path
 
 
@@ -133,6 +181,9 @@ def from_dict(doc: dict, library=None, differentiation=None):
     terms = [_term(t) for t in doc["terms"]]
     if lib.terms(len(names) + len(cnames)) != terms:
         raise ValueError("library terms do not match the saved term list (order or content)")
+    probe = doc.get("library_probe")
+    if library is not None and probe is not None:
+        _check_probe(lib, probe, len(names) + len(cnames))
     st = doc["status"]
     solvers = tuple(_solver(s) for s in st.get("solvers", [st["solver"]]))
     g = st.get("group")
@@ -162,6 +213,23 @@ def from_dict(doc: dict, library=None, differentiation=None):
     return m
 
 
+def _check_probe(lib, probe, n_in):
+    want = np.array([[float(v) for v in row] for row in probe], dtype=np.float64)
+    got = _probe(lib, n_in)
+    got = None if got is None else np.asarray(got, dtype=np.float64)
+    if got is None or got.shape != want.shape or not np.allclose(got, want, rtol=1e-10,
+                                                                 atol=1e-12, equal_nan=True):
+        diff = "" if got is None or got.shape != want.shape else \
+            f" (largest difference {np.nanmax(np.abs(got - want)):.3g})"
+        raise ValueError("the library passed to load() does not compute the same features as "
+                         f"the saved model's library on a probe input{diff}: pass the library "
+                         "the model was fitted with")
+
+
 def load(path, library=None, differentiation=None):
+    """Read a model written by sindy.save. Pass library= (and differentiation=) when the model
+    used your own functions; the library is checked against values stored at save time, so a
+    different library with the same term names is refused instead of silently changing the
+    predictions. Files saved before this check existed are loaded without it."""
     return from_dict(json.loads(Path(path).read_text()), library=library,
                      differentiation=differentiation)

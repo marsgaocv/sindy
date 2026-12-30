@@ -48,6 +48,7 @@ TRUE = {("x", 0): -SIGMA, ("y", 0): SIGMA, ("x", 1): RHO, ("y", 1): -1.0, ("x z"
 names = ["x", "y", "z"]
 configs = {
     "default": {},
+    # expected: both discovery runs warn that the forecasting criterion prefers another model
     "autotune (discovery)": dict(autotune=True),
     "autotune (discovery, 4 valid. blocks)": dict(
         autotune=True, tuning=sindy.select.Options(n_validation_blocks=4)),

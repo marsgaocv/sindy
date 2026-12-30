@@ -27,6 +27,19 @@ class RolloutStatus:
                     n_valid=self.n_valid, nfev=self.nfev)
 
 
+def _as_array(states, dtype=None, copy=None):
+    """np.asarray(result) gives the states (M8c U5); copy=False is honoured when possible."""
+    a = np.asarray(states)
+    if a.dtype == object:
+        raise ValueError("ragged states (members of different lengths) have no array form: "
+                         "use result[i].x")
+    if dtype is not None and a.dtype != dtype:
+        if copy is False:
+            raise ValueError("np.asarray(result, dtype, copy=False) would need a copy")
+        return a.astype(dtype)
+    return a.copy() if copy else a
+
+
 @dataclass(frozen=True)
 class Forecast:
     t: np.ndarray           # (K,) times of the returned states
@@ -41,6 +54,9 @@ class Forecast:
     @property
     def ok(self) -> bool:
         return self.status.ok
+
+    def __array__(self, dtype=None, copy=None):
+        return _as_array(self.states, dtype, copy)
 
 
 def _times(t) -> np.ndarray:
@@ -192,6 +208,9 @@ class BatchForecast:
 
     def __len__(self) -> int:
         return self.states.shape[0]
+
+    def __array__(self, dtype=None, copy=None):
+        return _as_array(self.states, dtype, copy)
 
     def __getitem__(self, m: int):
         t = self.t if self.t.ndim == 1 else self.t[m]

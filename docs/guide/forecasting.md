@@ -49,9 +49,10 @@ assert sim.ok and fc.ok and batch.x.shape == (2, 201, 2) and pred.ok
 
 Results: one member gives a `Forecast` with `.t`, `.x` (alias `.states`), `.ok` and `.status`;
 several members give a `BatchForecast` (`.x` of shape (M, K, D), a status per member, `len()`
-and indexing). Options of `simulate`: `u=` and `u_interp=` (inputs, `docs/guide/controls.md`),
+and indexing). `np.asarray(result)` gives `.x`. Options of `simulate`: `u=` and `u_interp=` (inputs, `docs/guide/controls.md`),
 `method=` (any `solve_ivp` method or `"rk4"`; default LSODA, rtol = atol = 1e-12), `stop=` (a
-predicate that ends a discrete member), `max_abs=`.
+predicate that ends a discrete member), `max_abs=`. For large batches see `docs/guide/trajectories.md`
+(`method="rk4"`, `all_pairs=True` and the pairing rule).
 
 ### Continuous models
 `simulate` integrates the fitted right-hand side (only active terms are evaluated). Tests compare
@@ -80,6 +81,26 @@ z_k = [y_k, y_{k-1}, …, y_{k-L+1}] (and u_k with inputs). Its terms are named 
   the given values (`docs/guide/selection.md`). Defaults are the package defaults
   (`Polynomial(2)`, `STLSQ()`).
 - Delay models support `mode="shared"` only, and `all_pairs` and `stop` do not apply.
+
+### Times of a forecast from new data
+When you pass new observations, `forecast(X_new, steps=N)` does not know when they were
+recorded: it measures times from the **first sample of the window you pass**, at the fitted
+step. A 100-sample window with dt = 0.01 gives forecast times starting at 1.00, a 4-sample
+window of the same data starts at 0.04, whatever their position in the original record. Pass
+the window's own sample times as `t=` to get absolute times. This holds for delay models and
+for continuous models alike; `forecast(steps=N)` without data continues the fitted
+trajectories at their own times.
+
+```python
+window = y[300:400]                                     # samples at t = 3.00 ... 3.99
+rel = delay.forecast(window, steps=3)                   # times 1.00, 1.01, 1.02
+absolute = delay.forecast(window, steps=3, t=t[300:400])   # times 4.00, 4.01, 4.02
+assert np.allclose(rel.t, [1.0, 1.01, 1.02]) and np.allclose(absolute.t, [4.0, 4.01, 4.02])
+assert np.allclose(rel.x, absolute.x)                   # same states, only the times differ
+```
+
+Several models, several windows, `all_pairs=True` and the faster `method="rk4"` for large
+batches: `docs/guide/trajectories.md`.
 
 ### Context forecasting
 Identify a model on a short context and forecast after its end: fit on the context only, then
@@ -142,4 +163,4 @@ status marks the first invalid horizon.
   refused (use a continuous model with `simulate(x0, t)`).
 - The direct forecaster is experimental and has no inputs.
 - PDE models (`grid=`) cannot be simulated or forecast.
-- Delay models, the direct forecaster and the baselines are not saved by `sindy.save`.
+- Delay models, the direct forecaster and the baselines are not saved by `sindy.save`. (`docs/guide/saving.md`).

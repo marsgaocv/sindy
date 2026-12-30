@@ -1,13 +1,22 @@
-# sindy (research repository)
+# sindy
 
-Status: **M8b** (API v2) on `rsi/continuous`; M7 is the last pushed checkpoint. Package `sindy`:
-NumPy/SciPy, float64; ODEs, multiple trajectories, controls, discrete maps, delay models, PDEs and
-weak forms, forecasting and validation-based tuning.
-Governing plan: `MASTER_PLAN.md`. Agent rules: `AGENTS.md`. Milestone ledger: `research/PROGRESS.md`.
+`sindy` discovers governing equations from time-series data with sparse regression (SINDy:
+sparse identification of nonlinear dynamics). Give it measured trajectories and it returns a
+small set of readable equations, x' = f(x), that you can print, simulate from new initial
+conditions and use to forecast. It handles ODEs, many trajectories at once, inputs (controls),
+discrete maps, delay models for partially observed systems, PDEs in strong and weak form, and
+validation-based tuning of its settings. It uses NumPy and SciPy only, in float64.
 
-## Package quick start
-Install: `pip install .` (dependencies: numpy>=2.0, scipy>=1.11 only). Coming from API v1:
-`docs/MIGRATION_v2.md`. Full example: `examples/quickstart.py`.
+## Install
+
+```text
+pip install .                  # the package: numpy>=2.0, scipy>=1.11
+pip install matplotlib          # only for the scripts in examples/
+```
+
+Coming from API v1: `docs/MIGRATION_v2.md`.
+
+## Quick start
 
 ```python
 import numpy as np
@@ -18,11 +27,13 @@ A = np.array([[-0.1, 2.0], [-2.0, -0.1]])               # damped oscillator x' =
 t = np.arange(0, 10, 0.01)
 x = solve_ivp(lambda _, v: A @ v, (0, 10), [2.0, 0.0], t_eval=t, rtol=1e-12, atol=1e-12).y.T
 
-model = sindy.fit(x, t)          # t: the time step (0.01) or the sample times
-print(model)
+model = sindy.fit(x, t)                          # t: the time step (0.01) or the sample times
+print(model)                                     # the discovered equations
+sim = model.simulate([0.5, -1.0], steps=500)     # from a new initial state: sim.t, sim.x
+fc = model.forecast(steps=100)                   # continue the data past t = 9.99
 ```
 ```text
-x0' =  2.006 x1
+x0' = 2.006 x1
 x1' = -1.994 x0
 ```
 The default threshold (0.1) drops the weak damping terms. Give the components explicitly, or let
@@ -35,18 +46,26 @@ tuned = sindy.fit(x, t, autotune=True)       # threshold, degree and differentia
 tuned = sindy.fit(x, t, optimizer=sindy.STLSQ(threshold="auto"))   # tune one setting only
 ```
 ```text
-x0' = -0.100 x0 +  2.000 x1
-x1' = -2.000 x0 + -0.100 x1
+x0' = -0.100 x0 + 2.000 x1
+x1' = -2.000 x0 - 0.100 x1
 ```
-Both tuned fits print the same equations. Use the model:
+
+**Caution: tuning on noisy data.** With noisy data, the default tuning objective
+(`autotune=True`, which means `objective="discovery"`) can drop true terms. In our tests
+`objective="forecasting"` was more reliable; compare both. `sindy.fit` warns when the two
+criteria disagree on the number of terms (`docs/guide/selection.md`).
+
+Use the model:
 ```python
-model.coefficients()             # (6, 2) array; rows labelled by model.term_names
+C = model.coefficients()         # (6, 2): rows labelled by model.term_names, one column per state
+C[model.term_names.index("x1"), 0]             # the x1 coefficient of the x0' equation: 2.0
 model(x)                         # the learned right-hand side dx/dt on states (T, D) or (D,)
 sim = model.simulate([0.5, -1.0], steps=500)   # from an initial state; row 0 is x0
 sim.t, sim.x, sim.ok             # 501 times 0 ... 5.0, states (501, 2), True
 fc = model.forecast(steps=100)   # continue the fitted trajectory: times 10.0 ... 10.99
 sindy.save(model, "m.json"); m2 = sindy.load("m.json")
 ```
+
 Other forms of `fit`: `sindy.fit(x, discrete=True)` for a map x[k+1] = f(x[k]);
 `sindy.fit(y, t, lags=2)` for a delay model on partial observations; `u=` for inputs;
 `sindy.fit([x1, x2], t)` for several trajectories (`mode="independent"` gives one model per
@@ -56,19 +75,34 @@ trajectory, `model[i]`); `grid=sindy.Grid(...)` for PDE fields. Building blocks:
 error naming their FEATURE_MATRIX capability ID. A PySINDy-v2.1.0-shaped layer is in
 `sindy.compat.pysindy`.
 
-Guides: `docs/guide/forecasting.md`, `docs/guide/selection.md` (tuning), `docs/guide/controls.md`,
-`docs/guide/variants.md`, `docs/pde.md`.
+## Common tasks
 
-## Tutorials
-`docs/tutorials/` holds ten executable scripts, one per workflow: state, delay and context
-forecasting, discovery and forecasting tuning, controls, discrete maps, PDEs, the PySINDy
-compatibility layer and the experimental direct forecaster. Each one checks its own claims with
-`assert`s. Run one with `PYTHONPATH=src python docs/tutorials/01_state_forecast.py`; the
-Standard suite runs them all, and `tests/docs` also runs every code block of this README and of
-`docs/guide/`. Index: `docs/tutorials/README.md`.
+Each example is a standalone script that prints its results, checks them against the truth
+and saves a figure (`python examples/01_lorenz.py`, after `pip install matplotlib`).
 
-## Runner (plan §3 runner contract → actual commands)
-`./h` runs `python -m harness` inside the `sindy-dev` conda env.
+| task | example | guide |
+|---|---|---|
+| Discover the Lorenz equations and forecast | `examples/01_lorenz.py` | `docs/guide/forecasting.md` |
+| One model from 100 trajectories | `examples/02_multi_trajectory.py` | `docs/guide/trajectories.md` |
+| 100 models × 20 initial conditions (`all_pairs=True`) | `examples/03_all_pairs.py` | `docs/guide/trajectories.md` |
+| Only x of Lorenz observed: delay model, `lags="auto"` | `examples/04_partial_lorenz.py` | `docs/guide/forecasting.md` |
+| Automatic tuning on noisy data | `examples/05_autotune_noisy.py` | `docs/guide/selection.md` |
+| Burgers PDE, strong and weak form | `examples/06_burgers_pde.py` | `docs/pde.md` |
+| Save, reload, keep forecasting | `examples/07_save_load_forecast.py` | `docs/guide/saving.md` |
+
+Other guides: `docs/guide/controls.md` (inputs), `docs/guide/variants.md` (constrained and
+weighted SR3, ensembles, parameterized libraries). `docs/tutorials/` holds ten more scripts
+that check their own claims (index: `docs/tutorials/README.md`).
+
+## Research repository
+
+This repository is also the research record of the package: status **M8** on
+`rsi/continuous`, M7 the last pushed checkpoint. Governing plan: `MASTER_PLAN.md`; agent
+rules: `AGENTS.md`; milestone ledger: `research/PROGRESS.md`; environments and recovery:
+`docs/reproducibility.md`; tests: `docs/TESTING.md` (`tests/docs` runs every code block of
+this README and of `docs/guide/`).
+
+`./h` runs the research harness (`python -m harness`) inside the `sindy-dev` conda env:
 
 | Plan command | Actual |
 |---|---|
@@ -82,4 +116,3 @@ Standard suite runs them all, and `tests/docs` also runs every code block of thi
 | (CI) | `./h ci` = `./h validate` + quick tests |
 
 Exit codes for `bench`/`resume`: 0 all cases completed, 1 some failed, 2 rejected config, 3 interrupted.
-See `docs/reproducibility.md` for environments and recovery.

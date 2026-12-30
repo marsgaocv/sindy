@@ -1,8 +1,9 @@
 """Validation-based model selection (MASTER_PLAN §7.2, FEATURE_MATRIX PR-15, PR-06).
 
-    model = sindy.fit(X, dt=dt, objective="discovery", tune=True)          # internal split
-    model = sindy.fit(X, dt=dt, objective="forecasting", tune=True, validation=X_valid)
+    model = sindy.fit(X, t, autotune=True)                                 # internal split
+    model = sindy.fit(X, t, autotune=True, objective="forecasting", validation=X_valid)
     model.selection                                                        # SelectionReport
+    model.selection.checks                                                 # diagnostics
 
 Pipeline (docs/guide/selection.md):
   1. split the RAW observations (`split`): several trajectories → hold out complete trajectories;
@@ -488,6 +489,7 @@ class SelectionReport:
     refit: dict | None = None
     fallback: bool = False
     coefficients: list = field(default_factory=list, repr=False)
+    checks: list = field(default_factory=list)     # M8c diagnostics (U1, U3); not warnings
 
     @property
     def chosen_config(self) -> dict | None:
@@ -500,7 +502,8 @@ class SelectionReport:
             "chosen": self.chosen, "chosen_config": self.chosen_config,
             "selection": self.selection, "split": self.split, "n_fits": self.n_fits,
             "wall_time": self.wall_time, "failures": self.failures, "warnings": self.warnings,
-            "settings": self.settings, "refit": self.refit, "fallback": self.fallback})
+            "settings": self.settings, "refit": self.refit, "fallback": self.fallback,
+            "checks": self.checks})
 
     def summary_lines(self) -> list:
         sel = self.selection
@@ -523,6 +526,8 @@ class SelectionReport:
             lines.append(f"  refit on {self.refit['data']}")
         for w in self.warnings:
             lines.append(f"  warning: {w}")
+        for c in self.checks:
+            lines.append(f"  check: {c}")
         return lines
 
 
@@ -987,7 +992,7 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
                      None if data.us is None else data.us + v.us,
                      feature_names, control_names, time_unit)
     reference = DEFAULT_REFERENCE if reference is None else reference
-    warn = []
+    warn, checks = [], []
     hz = tuple(DEFAULT_HORIZONS if horizons is None else (int(h) for h in horizons))
     if not hz or min(hz) < 1:
         raise ValueError("horizons must be positive step counts")
@@ -1068,6 +1073,8 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
         if chosen is None:
             warn.append(f"no candidate could be scored by {criterion}: base configuration kept")
             chosen = 0
+        elif objective == "discovery" and criterion == "derivative":
+            checks.extend(_criteria_disagree(table, coefs, chosen, pool_used, rule, tolerance))
     c = pool_used[chosen]
     model = SINDy(_build(c, "library"), _build(c, "optimizer"), _build(c, "differentiation"))
     last = sp.folds[-1]
@@ -1112,9 +1119,31 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
         n_fits=n_fits, wall_time=time.perf_counter() - t0, failures=failures, warnings=warn,
         settings=settings, refit={"data": what, "segments": [s.as_dict() for s in segs],
                                   "support_changed": refit_changed},
-        fallback=fallback, coefficients=coefs)
+        fallback=fallback, coefficients=coefs, checks=checks)
     model.selection = report
     return model
+
+
+def _criteria_disagree(table, coefs, chosen, pool, rule, tolerance):
+    """M8c U1 diagnostic (selection unchanged): the rollout criterion on the same scored
+    candidates prefers a model with a different support. M6.5 found the discovery rule's
+    preference for fewer terms can drop true terms under noise; the user is told, not
+    overruled."""
+    alt, _ = select(table, "rollout", rule, tolerance)
+    if alt is None or alt == chosen:
+        return []
+    a, b = (coefs[i][-1] if coefs and coefs[i] else None for i in (chosen, alt))
+    if a is not None and b is not None and np.shape(a) == np.shape(b):
+        if not np.any((np.asarray(a) != 0) != (np.asarray(b) != 0)):
+            return []
+    elif table[chosen].get("n_terms") == table[alt].get("n_terms"):
+        return []
+    return [f"the discovery criterion chose #{chosen} ({table[chosen].get('n_terms')} active "
+            f"coefficients: {_short(_config_dict(pool[chosen]))}); the forecasting (rollout) "
+            f"criterion on the same candidates prefers #{alt} ({table[alt].get('n_terms')}: "
+            f"{_short(_config_dict(pool[alt]))}). On noisy data the discovery rule's "
+            "preference for fewer terms can drop true terms: compare objective=\"forecasting\" "
+            "and model.selection.table"]
 
 
 def _merge(segs, sp):
@@ -1169,6 +1198,33 @@ def tune_context(context, *, kind, dt, u, lags, library, optimizer, differentiat
     if differentiation is not None:
         raise ValueError(f'differentiation applies to kind="state" only, not "{kind}"')
     return _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons)
+
+
+def _long_rollout_check(model, kind, xt, xv, uv, hz):
+    """M8c U3 diagnostic (selection unchanged): simulate the refitted map across the whole
+    validation block from its first full window. Validation scored only rollouts of `hz` steps,
+    so a model that diverges later passes unnoticed; the user is told."""
+    L = int(getattr(model, "lags", 1) or 1)
+    steps = xv.shape[0] - L
+    if steps <= max(hz):
+        return []
+    win = xv[None, :L] if kind == "history" else xv[None, 0]
+    uf = None if uv is None else uv[None, L - 1:L - 1 + steps]
+    bound = 1e3 * max(float(np.max(np.abs(xt))), 1e-12)
+    try:
+        with warnings.catch_warnings(), np.errstate(all="ignore"):
+            warnings.simplefilter("ignore")
+            paths = model._rollout(win, steps=steps, u=uf).states
+    except Exception as exc:                                          # noqa: BLE001
+        return [f"the selected model could not be simulated across the validation block "
+                f"({type(exc).__name__}: {exc})"]
+    bad = _bad_rows(np.asarray(paths), bound)[0]
+    if not bad.any():
+        return []
+    return [f"the selected model diverges after {int(np.argmax(bad))} of {steps} steps when "
+            "simulated across the validation block (|x| > 1000 x the training range or "
+            f"non-finite); validation scored rollouts of only {list(hz)} steps, so forecasts "
+            f"longer than {max(hz)} steps may be unreliable"]
 
 
 def _map_model(kind, c, lags_default=1):
@@ -1236,13 +1292,14 @@ def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons=N
         if kind == "history":       # review M6-R3: the history length searched and chosen
             settings["lags"] = sorted({int(c["lags"]) for c in pool})
             settings["lags_chosen"] = int(model.lags)
+        checks = [] if fallback else _long_rollout_check(model, kind, xt, xv, uv, hz)
         rep = SelectionReport(
             objective="forecasting", criterion="rollout", rule=info.get("rule"), pool=pool,
             table=table, chosen=chosen, selection=info, split=split_d, n_fits=n_fits + 1,
             wall_time=time.perf_counter() - t0, failures=[r for r in table if r.get("failed")],
             warnings=warn, settings=settings,
             refit={"data": "whole context", "segments": [Segment(0, 0, n).as_dict()]},
-            fallback=fallback)
+            fallback=fallback, checks=checks)
         return model, rep, msg
 
     if tr.n < min_tr or va.n < min_va:

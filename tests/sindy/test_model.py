@@ -147,13 +147,13 @@ def test_equations_and_print_format():
     m = sindy.fit(linear_traj(np.array([2.0, 0.0]), t), dt=0.01, x_dot=linear_traj(
         np.array([2.0, 0.0]), t) @ A.T, library=sindy.Polynomial(1), feature_names=["x", "y"],
         optimizer=sindy.STLSQ(threshold=0.05))   # |true coefficient| 0.1 must not sit at the threshold
-    assert m.equations() == ["-0.100 x +  2.000 y", "-2.000 x + -0.100 y"]
+    assert m.equations() == ["-0.100 x + 2.000 y", "-2.000 x - 0.100 y"]
     buf = _io.StringIO()
     m.print(file=buf)
-    assert buf.getvalue() == "x' = -0.100 x +  2.000 y\ny' = -2.000 x + -0.100 y\n"
+    assert buf.getvalue() == "x' = -0.100 x + 2.000 y\ny' = -2.000 x - 0.100 y\n"
     buf = _io.StringIO()
     m.print(lhs=["dx/dt", "dy/dt"], precision=1, file=buf)
-    assert buf.getvalue().startswith("dx/dt = -0.1 x +  2.0 y")
+    assert buf.getvalue().startswith("dx/dt = -0.1 x + 2.0 y")
     assert m.feature_names == ["x", "y"]
 
 
@@ -337,7 +337,7 @@ def test_normalization_exposed_and_equations_in_physical_units():
     theta = lib.transform(x)
     np.testing.assert_allclose(m.status.solver.column_scale, np.linalg.norm(theta, axis=0))
     np.testing.assert_allclose(m.coefficients(), xi, atol=1e-9)
-    assert m.equations() == [" 0.500 x0", "-300.000 x1"]     # upstream sign padding
+    assert m.equations() == ["0.500 x0", "-300.000 x1"]       # M8c U14: no sign padding
     assert m.time_unit == "s" and "dt=0.1 s" in m.summary()
 
 

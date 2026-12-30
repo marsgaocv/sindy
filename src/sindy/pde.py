@@ -24,6 +24,7 @@ names use the axis names, e.g. "u", "u_x", "u_xx", "u_xy", "u u_x".
 """
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, replace
 from itertools import product
 from typing import Sequence
@@ -501,6 +502,7 @@ def fit_fields(model, x, *, dt, t, x_dot, grid, feature_names, time_unit, mode, 
     else:
         terms, tnames = lib.terms(d, grid.ndim), lib.names(names, grid.names)
     hs = [h if np.ndim(h) == 0 else None for h in times]
+    _ridge_check(model.optimizer, thetas, targets, tnames)
     model._fit_rows(thetas, targets, None, n_state=d, mode=mode, weights_mode=weights,
                     names=names, control_names=[], time=hs[0] if len(hs) == 1 else hs,
                     time_unit=time_unit, n_dropped=dropped, supplied=x_dot is not None,
@@ -510,6 +512,60 @@ def fit_fields(model, x, *, dt, t, x_dot, grid, feature_names, time_unit, mode, 
     model._fit["field"] = {"form": "weak" if weak else "pointwise" if pointwise else "strong",
                            "weak": infos or None, "n_rows": [th.shape[0] for th in thetas]}
     return model
+
+
+RIDGE_RATIO = 1e-2
+CONTRIB_MIN = 1e-2
+
+
+def _ridge_ratios(optimizer, thetas, targets=None):
+    """alpha / ||θ_j||² per library column (None when no unscaled ridge applies). With targets,
+    columns that contribute less than CONTRIB_MIN of the target norm in the unpenalized
+    least-squares fit get ratio 0: shrinking a negligible column changes nothing."""
+    alpha = getattr(optimizer, "alpha", None)
+    if not isinstance(alpha, (int, float)) or isinstance(alpha, bool) or alpha <= 0 or \
+            getattr(optimizer, "normalize_columns", False) or not hasattr(optimizer, "threshold"):
+        return None
+    sq = sum(np.sum(np.asarray(th, dtype=np.float64) ** 2, axis=0) for th in thetas)
+    with np.errstate(divide="ignore"):
+        r = np.where(sq > 0, float(alpha) / sq, np.inf)
+    if targets is not None:
+        th, y = np.vstack(thetas), np.vstack(targets)
+        xi = np.linalg.lstsq(th, y, rcond=None)[0]
+        contrib = np.abs(xi) * np.sqrt(sq)[:, None] / np.maximum(np.linalg.norm(y, axis=0),
+                                                                 1e-300)
+        r = np.where(np.max(contrib, axis=1) >= CONTRIB_MIN, r, 0.0)
+    return r
+
+
+def _ridge_check(optimizer, thetas, targets, tnames):
+    """M8c U2 safeguard (result unchanged): STLSQ's ridge penalty alpha·||ξ||² is not scaled to
+    the library columns. Weak-form columns are integrals over small windows, so the default
+    alpha=0.05 can dominate them and return an empty or a wrong but plausible model. Warn when
+    alpha exceeds RIDGE_RATIO·||θ_j||² for some column."""
+    r = _ridge_ratios(optimizer, thetas, targets)
+    if r is None:
+        return
+    big = [(float(v), n) for v, n in zip(r, tnames) if np.isfinite(v) and v > RIDGE_RATIO]
+    if big:
+        big.sort(reverse=True)
+        shown = ", ".join(n for _, n in big[:4]) + (", ..." if len(big) > 4 else "")
+        warnings.warn(f"PDE fit: the ridge penalty alpha={optimizer.alpha:g} is not small next "
+                      f"to the scale of {len(big)} library column(s) ({shown}; alpha/||column||² "
+                      f"up to {big[0][0]:.2g}): their coefficients are shrunk and true terms can "
+                      "be dropped or replaced. Choose alpha relative to the column scale, e.g. "
+                      "sindy.STLSQ(threshold=..., alpha=1e-5) (docs/pde.md)", UserWarning,
+                      stacklevel=_user_level())
+
+
+def _user_level():
+    """warnings stacklevel of the first frame outside the sindy package (the user's call)."""
+    import os
+    import sys
+    pkg, f, n = os.path.dirname(os.path.abspath(__file__)), sys._getframe(2), 2
+    while f is not None and os.path.abspath(f.f_code.co_filename).startswith(pkg + os.sep):
+        f, n = f.f_back, n + 1
+    return n
 
 
 def predict_fields(model, x, grid=None, trajectory=None):
