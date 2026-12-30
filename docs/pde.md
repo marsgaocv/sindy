@@ -3,7 +3,7 @@
 `sindy` identifies PDEs u_t = Θ(u, ∂u) Ξ from fields sampled on rectilinear grids, in strong
 form (pointwise spatial derivatives) or weak form (integrals against test functions). Runnable
 example: `examples/06_burgers_pde.py` (Burgers at 0, 1 and 5 % noise, strong and weak form, and a
-method-of-lines check); also `examples/pde_burgers.py`.
+simulation of the learned PDE); also `examples/pde_burgers.py`.
 
 ```python
 import numpy as np
@@ -42,7 +42,8 @@ the squared norm of a ridge-penalized library column that carries at least 1 % o
 in an unpenalized least-squares fit (the default weak-form fit above triggers it; the examples'
 `alpha=1e-5` does not). The warning can also appear when the result is still right; it does
 not apply with `normalize_columns=True` or to optimizers wrapped in an ensemble. Tuning (`"auto"`,
-`autotune=True`) is not available for PDE fields.
+`autotune=True`) is not available for PDE fields. Coefficients can be read by name,
+`model.coefficient("u", "u_xx")`, or all at once with `model.coefficients(as_dict=True)`.
 
 **Noisy data.** The weak form is the robust choice: in the Burgers tutorial
 (`examples/06_burgers_pde.ipynb`) it
@@ -51,22 +52,35 @@ form with finite differences lost the u_xx term as soon as there was noise. If y
 strong form on a periodic uniform grid, spectral derivatives are more accurate than finite
 differences: `sindy.PDELibrary(method="spectral")`.
 
-**Simulating a PDE model.** PDE models cannot yet be simulated, forecast, tuned or saved
-(see the table below). As a user-side workaround (method of lines, not a package feature),
-evaluate the fitted model on one snapshot and pass it to `scipy.integrate.solve_ivp`. This is
-the pattern of `examples/06_burgers_pde.py`; continuing the heat example above:
+**Simulating a PDE model.** `model.simulate(u0, t)` integrates the identified PDE from an
+initial field `u0` of shape (*space, D) (a single-channel (*space,) array also works) by the
+method of lines: the fitted right-hand side, with the library's own spatial derivatives
+(`method`, `order`, e.g. spectral), is evaluated on each snapshot and integrated in time with
+SciPy's `solve_ivp`. Continuing the heat example above:
 
 ```python
-from scipy.integrate import solve_ivp
-
-rhs = lambda _, v: model(v[None, :, None])[0, :, 0]   # u_t on one snapshot of shape (1, X, 1)
-mol = solve_ivp(rhs, (0, t[-1]), u[0, :, 0], t_eval=t, rtol=1e-6, atol=1e-8)
-u_sim = mol.y.T                                        # (T, X), compare with u[..., 0]
+sim = model.simulate(u[0], t)                  # or steps=len(t) - 1 with the fitted dt
+u_sim = sim.x                                  # (T, X, 1), the layout of u
+print(sim.ok, abs(u_sim - u).max())            # True, small
+sindy.save(model, "heat.json")                 # PDE models can be saved and reloaded
 ```
 
-The time derivative of a single snapshot is never needed here: `model(field)` evaluates only
-the spatial terms. For periodic grids the spatial derivatives wrap around the period; on
-non-periodic grids you must impose boundary conditions yourself.
+* **Boundaries.** Every spatial axis must be periodic: the fitted equation does not say what
+  happens at a boundary, so a non-periodic grid raises a `ValueError` instead of guessing. For
+  other boundary conditions, integrate `model(field)` with `scipy.integrate.solve_ivp` and impose
+  them yourself. A library without spatial derivatives (applied pointwise) needs no boundary.
+* **Integrator.** The default is `method="RK45"`, `rtol=1e-6`, `atol=1e-8`; any `solve_ivp` method
+  or `"rk4"` and other tolerances can be passed. Stiff problems (strong diffusion on fine grids)
+  integrate faster with `method="BDF"` or `"Radau"`, which build a dense Jacobian (memory grows
+  with the square of the number of grid values). As for ODE models, a solver failure or
+  divergence beyond `max_abs` stops the simulation: `sim.ok` is False, `sim.status` says when
+  and why, and later rows are NaN.
+* **Weak-form models** are simulated with the identified equation in strong form (the weak form
+  only changes how the coefficients are estimated): spatial derivatives use the weak library's
+  `method` and `order` (default second-order finite differences; pass
+  `WeakPDELibrary(..., method="spectral")` on periodic grids for spectral accuracy).
+* **Per-trajectory models** (`mode="independent"`) are simulated one member at a time,
+  `model[i].simulate(u0, t)`. `forecast` is not available for PDE models.
 
 ## Data layout and grid metadata
 
@@ -160,8 +174,8 @@ grid (pass `grid=` for a different resolution). `model.grid`, `model.field_info`
 
 | combination | behaviour |
 |---|---|
-| simulating or forecasting a PDE model: `simulate`, `forecast`, `rhs`, `rollout_error` (method of lines) | `NotImplementedError`; field-derivative predictions only |
-| `sindy.save` of a model fitted on fields | `NotImplementedError` |
+| `forecast`, `rhs`, `rollout_error` of a PDE model | `NotImplementedError`; use `simulate(u0, t)` |
+| `simulate` on a grid with a non-periodic axis (library with spatial derivatives) | `ValueError` (boundary conditions are not part of the model) |
 | inputs `u=` / `control_names=` with fields | `NotImplementedError` |
 | `sample_weight=` with fields | `NotImplementedError` |
 | `x_dot=` with `WeakPDELibrary` | `ValueError` (the weak target is formed from the field) |

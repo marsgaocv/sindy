@@ -44,19 +44,26 @@ class ExperimentalWarning(UserWarning):
 
 
 # ------------------------------------------------------------------ delay coordinates
-def delay_windows(y, lags: int, reach: int = 1):
+def delay_windows(y, lags: int, reach: int = 1, step: int = 1):
     """Causal delay windows of ONE trajectory y (T, D).
 
-    Returns (Z, target, k): Z[i] = [y_k, y_{k-1}, ..., y_{k-L+1}] (N, L·D), target[i] =
-    y_{k+reach} (N, D) and the window ends k = L-1, ..., T-1-reach (N = T - L - reach + 1, may
-    be 0). Call it per trajectory and concatenate afterwards; windows never cross a boundary."""
+    Returns (Z, target, k): Z[i] = [y_k, y_{k-s}, ..., y_{k-(L-1)s}] (N, L·D) with s = step,
+    target[i] = y_{k+reach} (N, D) and the window ends k = (L-1)s, ..., T-1-reach
+    (N = T - (L-1)s - reach, may be 0). Call it per trajectory and concatenate afterwards;
+    windows never cross a boundary."""
     y = np.asarray(y, dtype=np.float64)
-    n = y.shape[0] - lags - reach + 1
+    first = (lags - 1) * step
+    n = y.shape[0] - first - reach
     if n <= 0:
         return (np.empty((0, lags * y.shape[1])), np.empty((0, y.shape[1])),
                 np.empty(0, dtype=int))
-    k = np.arange(lags - 1, lags - 1 + n)
-    return np.hstack([y[k - j] for j in range(lags)]), y[k + reach], k
+    k = np.arange(first, first + n)
+    return np.hstack([y[k - j * step] for j in range(lags)]), y[k + reach], k
+
+
+def _window_rows(lags: int, step: int = 1) -> int:
+    """Raw samples spanned by one delay window: (L - 1)·step + 1."""
+    return (int(lags) - 1) * int(step) + 1
 
 
 def _positive_int(v, name):
@@ -100,6 +107,23 @@ def _regular_step(ys, dt, t, multi):
 class _DelayForecaster:
     """Shared validation and recursive rollout for models on causal delay windows."""
     lags = 1
+    lag_step = 1
+
+    @property
+    def window_rows(self) -> int:
+        """Raw samples a window spans, (lags - 1)·lag_step + 1: the rows that simulate(x0),
+        predict_next and forecast(x) need."""
+        return _window_rows(self.lags, self.lag_step)
+
+    def _inputs_of(self, z):
+        """Model inputs from window buffers (M, window_rows·D), newest first: every
+        lag_step-th row (all of them when lag_step = 1)."""
+        if self.lag_step == 1:
+            return z
+        d = self._m("n_obs")
+        cols = np.concatenate([np.arange(j * self.lag_step * d, (j * self.lag_step + 1) * d)
+                               for j in range(self.lags)])
+        return z[:, cols]
 
     def __init__(self):
         self._meta = None
@@ -141,14 +165,14 @@ class _DelayForecaster:
 
     def delay_names(self) -> list[str]:
         """Names of the window inputs in regression order: y0[k], ..., y0[k-1], ..., u0[k]."""
-        names = self._m("names")
-        out = [f"{n}[k]" if j == 0 else f"{n}[k-{j}]" for j in range(self.lags) for n in names]
+        names, s = self._m("names"), self.lag_step
+        out = [f"{n}[k]" if j == 0 else f"{n}[k-{j * s}]" for j in range(self.lags) for n in names]
         return out + [f"{c}[k]" for c in self._m("control_names")]
 
     def _window(self, window):
-        """(M, L·D) delay vectors (newest first) from a window (L, D) or (M, L, D) in time
-        order (last row = newest observation)."""
-        d, lags = self._m("n_obs"), self.lags
+        """(M, R·D) window buffers (newest first) from a window (R, D) or (M, R, D) in time
+        order (last row = newest observation), R = window_rows (= lags when lag_step = 1)."""
+        d, lags = self._m("n_obs"), self.window_rows
         w = np.asarray(window, dtype=np.float64)
         if w.ndim == 1 and d == 1:
             w = w[:, None]
@@ -169,12 +193,13 @@ class _DelayForecaster:
         uk = DiscreteSINDy._step_controls(u, m, steps, n_u)
 
         def step(k, z):
-            zu = z if not n_u else np.hstack([z, uk(k)])
+            zi = self._inputs_of(z)
+            zu = zi if not n_u else np.hstack([zi, uk(k)])
             ok = np.all(np.isfinite(zu), axis=1)
             y = np.full((m, d), np.nan)
             if ok.any():
                 y[ok] = step_fn(zu[ok])
-            return np.hstack([y, z[:, :-d]]) if self.lags > 1 else y
+            return np.hstack([y, z[:, :-d]]) if self.window_rows > 1 else y
 
         states, status = iterate(step, z0, steps, max_abs)
         h = self._m("dt")
@@ -188,7 +213,10 @@ class _DelayForecaster:
     def _base_summary(self, title, p):
         d, n_u, lags = self._m("n_obs"), self._m("n_control"), self.lags
         lines = [title,
-                 f"delay coordinates: lags L={lags}, D={d} observed variable(s)"
+                 f"delay coordinates: lags L={lags}"
+                 + (f" spaced {self.lag_step} samples apart (window of {self.window_rows} "
+                    "samples)" if self.lag_step != 1 else "")
+                 + f", D={d} observed variable(s)"
                  + (f", {n_u} control(s)" if n_u else "")
                  + f", L·D + n_u = {lags * d + n_u} inputs",
                  f"data: {self._m('n_trajectories')} trajectory(ies), dt={self._m('dt')}"
@@ -234,11 +262,14 @@ class HistoryModel(_DelayForecaster):
     lags: L >= 1 (L=1 is DiscreteSINDy on the observations). library, optimizer: as for
     SINDy (defaults Polynomial(2), STLSQ()); the library acts on the L·D (+ n_u) delay inputs,
     so P grows quickly with L (summary() shows the growth). Fit on the observed channels only
-    for partial observation."""
+    for partial observation. lag_step: s >= 1 spaces the delays s samples apart,
+    [y_k, y_{k-s}, ..., y_{k-(L-1)s}], so a window spans (L-1)s + 1 samples (window_rows) while
+    the map still steps one sample ahead (s = 1, the default: consecutive samples)."""
 
-    def __init__(self, lags: int, library=None, optimizer=None):
+    def __init__(self, lags: int, library=None, optimizer=None, lag_step: int = 1):
         super().__init__()
         self.lags = _positive_int(lags, "lags")
+        self.lag_step = _positive_int(lag_step, "lag_step")
         self.library = _lib.Polynomial(2) if library is None else library
         self.optimizer = _opt.STLSQ() if optimizer is None else optimizer
         self._model = None
@@ -247,22 +278,25 @@ class HistoryModel(_DelayForecaster):
             control_names=None) -> "HistoryModel":
         """y: one trajectory (T, D), a list, or (B, T, D). dt (scalar) or a regular t; neither
         means discrete time (step indices). u: controls (T, n_u) per trajectory, u_k enters the
-        window ending at k. Each trajectory needs at least L+1 samples."""
+        window ending at k. Each trajectory needs at least window_rows + 1 samples
+        (L + 1 when lag_step = 1)."""
         ys, us, n_u, _, names, _ = self._prepare(y, dt, t, u, feature_names, control_names)
         multi = _is_multi(y)
         z, tg = [], []
+        r = self.window_rows
         for i, yi in enumerate(ys):
-            zi, ti, k = delay_windows(yi, self.lags)
+            zi, ti, k = delay_windows(yi, self.lags, step=self.lag_step)
             if zi.shape[0] == 0:
-                raise ValueError(f"trajectory {i} has {yi.shape[0]} samples; lags={self.lags} "
-                                 f"needs at least {self.lags + 1}")
+                raise ValueError(f"trajectory {i} has {yi.shape[0]} samples; lags={self.lags}"
+                                 + (f" with lag_step={self.lag_step}" if self.lag_step != 1
+                                    else "") + f" needs at least {r + 1}")
             z.append(zi if us is None else np.hstack([zi, us[i][k]]))
             tg.append(ti)
         self._model = _fit_delay_map(self.library, self.optimizer, z, tg, len(names),
                                      self.delay_names(), names)
         self.selection = None
         h = self._m("dt")
-        self._meta["ends"] = {"x": [yi[-self.lags:].copy() for yi in ys], "multi": multi,
+        self._meta["ends"] = {"x": [yi[-r:].copy() for yi in ys], "multi": multi,
                               "t": [(yi.shape[0] - 1) * (1.0 if h is None else h) for yi in ys]}
         return self
 
@@ -271,9 +305,15 @@ class HistoryModel(_DelayForecaster):
             raise NotFittedError("this HistoryModel is not fitted yet; call fit() first")
         return self._model
 
-    def coefficients(self) -> np.ndarray:
-        """A copy of Ξ (P, D): rows follow term_names, columns the observed variables."""
-        return self._fitted().coefficients()
+    def coefficients(self, as_dict: bool = False):
+        """A copy of Ξ (P, D): rows follow term_names, columns the observed variables.
+        as_dict=True: {variable: {term: value}} with the nonzero coefficients only."""
+        return self._fitted().coefficients(as_dict)
+
+    def coefficient(self, equation: str, term: str) -> float:
+        """One coefficient by name, e.g. model.coefficient("y0", "y0[k-1]"): equation is an
+        observed variable (or "y0[k+1]" as printed), term a name from term_names."""
+        return self._fitted().coefficient(equation, term)
 
     def support(self) -> np.ndarray:
         return self._fitted().support()
@@ -299,8 +339,10 @@ class HistoryModel(_DelayForecaster):
         return self._fitted().equations(precision)
 
     def predict_next(self, windows, u=None):
-        """One-step predictions y_{k+1} for windows (L, D) or (M, L, D) (u: (n_u,) or (M, n_u))."""
+        """One-step predictions y_{k+1} for windows (R, D) or (M, R, D), R = window_rows (= L
+        when lag_step = 1) (u: (n_u,) or (M, n_u))."""
         z, single = self._window(windows)
+        z = self._inputs_of(z)
         n_u = self._m("n_control")
         if n_u:
             if u is None:
@@ -313,8 +355,8 @@ class HistoryModel(_DelayForecaster):
         return p[0] if single else p
 
     def _rollout(self, window, steps: int, *, u=None, max_abs: float = 1e10):
-        """Roll forward `steps` steps from window = the last L observations in time order,
-        (L, D) -> Forecast or (M, L, D) -> BatchForecast. Future samples only.
+        """Roll forward `steps` steps from window = the last R = window_rows observations in
+        time order, (R, D) -> Forecast or (M, R, D) -> BatchForecast. Future samples only.
         u: known future controls (steps, n_u) (or (M, steps, n_u)): u[j] is the control at the
         time of the j-th step's source, so u[0] belongs to the newest window sample; required
         (and only allowed) when the model was fitted with controls."""
@@ -331,7 +373,10 @@ class HistoryModel(_DelayForecaster):
 
     @property
     def settings(self) -> dict:
-        return {"library": self.library, "optimizer": self.optimizer, "lags": self.lags}
+        out = {"library": self.library, "optimizer": self.optimizer, "lags": self.lags}
+        if self.lag_step != 1:
+            out["lag_step"] = self.lag_step
+        return out
 
     def _store_ends(self, xs, dt, t, multi):
         if t is not None:
@@ -339,22 +384,27 @@ class HistoryModel(_DelayForecaster):
             self._m("ends")["t"] = [float(np.asarray(ti, dtype=np.float64)[-1]) for ti in ts]
 
     def __call__(self, x, u=None, *, grid=None, all_pairs=False):
-        """Next states x[k+1] for every window of L consecutive rows of x: a trajectory (T, D)
-        gives (T - L + 1, D); a batch or list gives one result per trajectory."""
+        """Next states x[k+1] for every window of R = window_rows consecutive rows of x (R = L
+        when lag_step = 1): a trajectory (T, D) gives (T - R + 1, D); a batch or list gives one
+        result per trajectory."""
         if grid is not None or all_pairs:
             raise ValueError("grid and all_pairs do not apply to delay models")
         multi = _is_multi(x)
         xs = list(x) if multi else [x]
         us = _per_trajectory(u, len(xs), multi, "u")
-        outs = []
+        outs, r = [], self.window_rows
         for xi, ui in zip(xs, us):
             xi = as_states(xi, "x")
-            if xi.shape[0] < self.lags:
-                raise ValueError(f"need at least lags={self.lags} rows, got {xi.shape[0]}")
-            w = np.stack([xi[k - self.lags + 1:k + 1] for k in range(self.lags - 1, len(xi))])
+            if xi.shape[0] < r:
+                raise ValueError(f"need at least {self._rows_text()} rows, got {xi.shape[0]}")
+            w = np.stack([xi[k - r + 1:k + 1] for k in range(r - 1, len(xi))])
             outs.append(self.predict_next(w, None if ui is None else
-                                          as_states(ui, "u")[self.lags - 1:]))
+                                          as_states(ui, "u")[r - 1:]))
         return _assemble(outs, (len(xs),) if multi else None, isinstance(x, (list, tuple)))
+
+    def _rows_text(self):
+        return f"lags={self.lags}" if self.lag_step == 1 else \
+            f"window_rows={self.window_rows} (lags={self.lags}, lag_step={self.lag_step})"
 
     def _step(self, given):
         h = self._m("dt")                 # given: one step per time array, None if irregular
@@ -366,8 +416,9 @@ class HistoryModel(_DelayForecaster):
 
     def simulate(self, x0, t=None, *, steps=None, u=None, stop=None, all_pairs: bool = False,
                  max_abs: float = 1e10):
-        """Iterate from an initial window x0 of the last L states in time order, (L, D) or a
-        batch (M, L, D). Row 0 of the result is the newest window row. u: inputs, u[j] used for
+        """Iterate from an initial window x0 of the last R = window_rows states in time order
+        (R = L when lag_step = 1), (R, D) or a batch (M, R, D). Row 0 of the result is the
+        newest window row. u: inputs, u[j] used for
         the step from row j (steps rows, or samples at all steps + 1 times)."""
         if stop is not None or all_pairs:
             raise ValueError("stop and all_pairs do not apply to delay models")
@@ -396,8 +447,8 @@ class HistoryModel(_DelayForecaster):
 
     def forecast(self, x=None, *, steps, t=None, u=None, all_pairs: bool = False,
                  max_abs: float = 1e10):
-        """Continue observed trajectories from their last L raw rows (x=None: the trajectories
-        given to fit; a longer window uses its last L rows). Times: without t, a passed window's
+        """Continue observed trajectories from their last R = window_rows raw rows (R = L when
+        lag_step = 1; x=None: the trajectories given to fit; a longer window uses its last R). Times: without t, a passed window's
         first sample is time 0, so a 100-sample window at dt=0.01 gives forecast times from
         1.00; pass t (the window's times) for absolute times. u: inputs at the last observation
         and each future step (steps + 1 rows, the last unused) or `steps` rows. Returns the
@@ -420,13 +471,13 @@ class HistoryModel(_DelayForecaster):
                 given = [sample_times(xi.shape[0], t=ti)[0] for xi, ti in zip(xs, ts)]
             h = self._step(given)
             for xi in xs:
-                if xi.shape[0] < self.lags:
-                    raise ValueError(f"observations need at least lags={self.lags} rows")
+                if xi.shape[0] < self.window_rows:
+                    raise ValueError(f"observations need at least {self._rows_text()} rows")
             if t is not None and not _is_step(t):
                 last = [float(np.asarray(ti, dtype=float)[-1]) for ti in ts]
             else:
                 last = [(xi.shape[0] - 1) * h for xi in xs]
-            rows, single = [xi[-self.lags:] for xi in xs], not multi
+            rows, single = [xi[-self.window_rows:] for xi in xs], not multi
         out = self._rollout(np.stack(rows), steps, u=_map_controls(u, steps),
                                     max_abs=max_abs)
         if self._m("dt") is None and h != 1.0:
@@ -459,7 +510,8 @@ class HistoryModel(_DelayForecaster):
 
     def __repr__(self) -> str:
         return (f"HistoryModel(lags={self.lags}, library={self.library!r}, "
-                f"optimizer={self.optimizer!r})")
+                f"optimizer={self.optimizer!r}"
+                + (f", lag_step={self.lag_step})" if self.lag_step != 1 else ")"))
 
 
 # ------------------------------------------------------------------ direct (experimental)

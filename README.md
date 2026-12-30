@@ -67,7 +67,8 @@ criteria select different terms (`docs/guide/selection.md`).
 Use the model:
 ```python
 C = model.coefficients()         # (6, 2): rows labelled by model.term_names, one column per state
-C[model.term_names.index("x1"), 0]             # the x1 coefficient of the x0' equation: 2.0
+model.coefficient("x0", "x1")    # one coefficient by name: the x1 term of the x0' equation, 2.0
+model.coefficients(as_dict=True) # {"x0": {"x0": -0.1, "x1": 2.0}, "x1": {...}}: nonzero terms
 model(x)                         # the learned right-hand side dx/dt on states (T, D) or (D,)
 sim = model.simulate([0.5, -1.0], steps=500)   # from an initial state; row 0 is x0
 sim.t, sim.x, sim.ok             # 501 times 0 ... 5.0, states (501, 2), True
@@ -76,9 +77,11 @@ sindy.save(model, "m.json"); m2 = sindy.load("m.json")
 ```
 
 Other forms of `fit`: `sindy.fit(x, discrete=True)` for a map x[k+1] = f(x[k]);
-`sindy.fit(y, t, lags=2)` for a delay model on partial observations; `u=` for inputs;
+`sindy.fit(y, t, lags=2)` for a delay model on partial observations (`lag_step=s` spaces the
+lags s samples apart); `u=` for inputs;
 `sindy.fit([x1, x2], t)` for several trajectories (`mode="independent"` gives one model per
-trajectory, `model[i]`); `grid=sindy.Grid(...)` for PDE fields. Building blocks: `Polynomial`,
+trajectory, `model[i]`); `grid=sindy.Grid(...)` for PDE fields (`model.simulate(u0, t)` integrates the
+learned PDE on periodic grids). All of these models can be saved with `sindy.save`. Building blocks: `Polynomial`,
 `Fourier`, `Custom`, `lib1 + lib2`; `STLSQ`, `SR3`, `ConstrainedSR3`, `Lasso`, `Ensemble`;
 `FiniteDifference`, `SmoothedFiniteDifference`, `SavitzkyGolay`. Unsupported features raise an
 error that says so. A PySINDy-v2.1.0-compatible layer is in `sindy.compat.pysindy`.
