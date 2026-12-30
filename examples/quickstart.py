@@ -1,4 +1,4 @@
-"""Minimal tutorial (M3 install gate): fit a damped oscillator, inspect, simulate a new state.
+"""Minimal tutorial: fit a damped oscillator, inspect, simulate a new state.
 
 Run from any directory after `pip install sindy`; needs only numpy and scipy.
 """

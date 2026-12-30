@@ -1,4 +1,4 @@
-"""PDE tutorial (M5b): recover viscous Burgers u_t = -u u_x + 0.1 u_xx from a gridded field,
+"""PDE tutorial: recover viscous Burgers u_t = -u u_x + 0.1 u_xx from a gridded field,
 with the strong form (pointwise derivatives) and the weak form (integrals against test
 functions), on clean and on 5 % noisy data. Needs only numpy and scipy (see docs/pde.md).
 """
