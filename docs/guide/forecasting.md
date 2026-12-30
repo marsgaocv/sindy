@@ -29,7 +29,8 @@ y = x[:, :1]                                            # only the first coordin
 |---|---|---|---|
 | `sindy.fit(x, t)` | continuous: x' = f(x), integrated | a state (D,) or (M, D) | `t`, or `steps` × the fitted dt |
 | `sindy.fit(x, discrete=True)` | map x[k+1] = f(x[k]), iterated | a state (D,) or (M, D) | step indices, or multiples of `t` if given to `fit` |
-| `sindy.fit(y, t, lags=L)` | delay model y[k+1] = f(y[k], ..., y[k-L+1]) | a window of the last L states (L, D) or (M, L, D) | as for maps; regular grid only |
+| `sindy.fit(y, t, lags=L)` | delay model y[k+1] = f(y[k], ..., y[k-L+1]) | a window of the last L states (L, D) or (M, L, D); with `lag_step=s`, the last (L-1)s + 1 states | as for maps; regular grid only |
+| `sindy.fit(u, t, grid=g)` | PDE u_t = f(u, ∂u), method of lines | one field (*space, D) | `t`, or `steps` × the fitted dt; periodic grids (`docs/pde.md`) |
 
 ```python
 model = sindy.fit(x, dt, optimizer=sindy.STLSQ(threshold=0.05),
@@ -50,7 +51,7 @@ assert sim.ok and fc.ok and batch.x.shape == (2, 201, 2) and pred.ok
 Results: one member gives a `Forecast` with `.t`, `.x` (alias `.states`), `.ok` and `.status`;
 several members give a `BatchForecast` (`.x` of shape (M, K, D), a status per member, `len()`
 and indexing). `np.asarray(result)` gives `.x`. Options of `simulate`: `u=` and `u_interp=` (inputs, `docs/guide/controls.md`),
-`method=` (any `solve_ivp` method or `"rk4"`; default LSODA, rtol = atol = 1e-12), `stop=` (a
+`method=` (any `solve_ivp` method or `"rk4"`; default LSODA, rtol = atol = 1e-12; for PDE models RK45, rtol = 1e-6, atol = 1e-8), `stop=` (a
 predicate that ends a discrete member), `max_abs=`. For large batches see `docs/guide/trajectories.md`
 (`method="rk4"`, `all_pairs=True` and the pairing rule).
 
@@ -77,10 +78,27 @@ z_k = [y_k, y_{k-1}, …, y_{k-L+1}] (and u_k with inputs). Its terms are named 
   times raise a `ValueError`. All trajectories share one step.
 - **Partial observation**: a linear system of dimension n observed in one coordinate is an
   exact linear recursion in n delays (Cayley–Hamilton), so `lags=2` suffices for the oscillator.
+- **Spacing the lags**: `lag_step=s` uses z_k = [y_k, y_{k-s}, …, y_{k-(L-1)s}], so a window
+  covers (L-1)s + 1 samples (`model.window_rows`) while the model still steps one sample ahead.
+  Use it when the sampling is fine compared with the dynamics: 8 consecutive lags at dt = 0.01
+  span only 0.08 time units. Terms are then named `x0[k-5]`, `x0[k-10]`, …; windows passed to
+  `simulate`, `predict_next` or `forecast(x)` need `window_rows` rows. The default `lag_step=1`
+  uses consecutive samples.
 - **Tuning L**: `lags="auto"` chooses L from (1, 2, 4, 8) on validation data, `lags=[2, 4]` from
-  the given values (`docs/guide/selection.md`). Defaults are the package defaults
+  the given values (`docs/guide/selection.md`). With `lag_step=s` the same L values are searched
+  at that spacing (s itself is not tuned). Defaults are the package defaults
   (`Polynomial(2)`, `STLSQ()`).
 - Delay models support `mode="shared"` only, and `all_pairs` and `stop` do not apply.
+- **Saving**: `sindy.save` stores delay models with their lags, spacing and last windows
+  (`docs/guide/saving.md`).
+
+```python
+spaced = sindy.fit(y, dt, lags=3, lag_step=10)      # samples k, k-10, k-20
+print(spaced.window_rows, spaced.term_names[:4])    # 21 ['1', 'x0[k]', 'x0[k-10]', 'x0[k-20]']
+print(spaced.coefficient("x0", "x0[k-10]"))         # one coefficient by name
+more = spaced.simulate(y[:spaced.window_rows], steps=100)
+assert more.ok and more.x.shape == (101, 1)
+```
 
 ### Times of a forecast from new data
 When you pass new observations, `forecast(X_new, steps=N)` does not know when they were
@@ -162,5 +180,6 @@ status marks the first invalid horizon.
 - Delay and direct models are discrete-time maps on a regular grid; irregular sampling is
   refused (use a continuous model with `simulate(x0, t)`).
 - The direct forecaster is experimental and has no inputs.
-- PDE models (`grid=`) cannot be simulated or forecast.
-- Delay models, the direct forecaster and the baselines are not saved by `sindy.save`. (`docs/guide/saving.md`).
+- PDE models (`grid=`) are simulated from an initial field on periodic grids only, and have no
+  `forecast` (`docs/pde.md`).
+- The direct forecaster and the baselines are not saved by `sindy.save` (`docs/guide/saving.md`).

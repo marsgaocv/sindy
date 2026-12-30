@@ -66,19 +66,16 @@ truth = {"u u_x": -1.0, "u_xx": NU}
 results = {}
 print(f"\n{'form':6s} {'data':9s} {'support':8s} {'err(u u_x)':>11s} {'err(u_xx)':>10s} {'#terms':>6s}")
 for (form, label), m in models.items():
-    c = {n: v for n, v in zip(m.term_names, m.coefficients()[:, 0]) if v != 0}
+    c = m.coefficients(as_dict=True)["u"]               # nonzero terms of the u_t equation
     support_ok = set(c) == set(truth)
     errs = [abs(c.get(n, 0.0) - v) / abs(v) for n, v in truth.items()]
     results[form, label] = (support_ok, errs, c)
     print(f"{form:6s} {label:9s} {str(support_ok):8s} {errs[0]:11.2e} {errs[1]:10.2e} {len(c):6d}")
 
-# ---- forward integration of the learned PDE (method of lines) ----
-# The package cannot simulate PDE models (NotImplementedError; docs/pde.md). Workaround: use
-# the field-derivative prediction model(field) as the right-hand side of solve_ivp.
+# ---- forward integration of the learned PDE (method of lines, periodic domain) ----
 best = models["weak", "5% noise"]
-rhs = lambda _, v: best(v[None, :, None])[0, :, 0]     # u_t on a single snapshot (1, X, 1)
-mol = solve_ivp(rhs, (0, t_all[-1]), U_all[0], t_eval=t_all, method="RK45", rtol=1e-6, atol=1e-8)
-U_model = mol.y.T
+sim = best.simulate(U_all[0], t_all)                   # from u(x, 0); default RK45, rtol=1e-6
+U_model = sim.x[..., 0]                                # (T, X)
 rel = np.linalg.norm(U_model - U_all, axis=1) / np.linalg.norm(U_all, axis=1)
 print(f"\nweak/5%-noise model integrated from u(0): relative L2 error "
       f"{rel[n_fit - 1]:.2e} at t=10 (end of fit), {rel[-1]:.2e} at t=20 (held out)")
@@ -115,5 +112,5 @@ for label in data:                               # weak form: exact support, 2 %
     assert ok and max(errs) < 0.02, (label, results["weak", label])
 ok, errs, _ = results["strong", "clean"]         # strong form: exact on clean data only
 assert ok and max(errs) < 0.05, results["strong", "clean"]
-assert mol.status == 0 and rel[-1] < 0.05
+assert sim.ok and rel[-1] < 0.05
 print("06_burgers_pde OK")
