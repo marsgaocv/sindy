@@ -1,0 +1,555 @@
+....s................................................................... [  6%]
+........................................................................ [ 13%]
+........................................................................ [ 19%]
+.........FFFF....FF..FF....FF........................................... [ 26%]
+........................................................................ [ 32%]
+........................................................................ [ 39%]
+............ss.......................................................... [ 45%]
+........................................................................ [ 52%]
+.......................s................................................ [ 58%]
+........................................................................ [ 65%]
+........................................................................ [ 71%]
+........................................................................ [ 78%]
+........................................................................ [ 84%]
+........................................................................ [ 91%]
+........................................................................ [ 97%]
+..........................                                               [100%]
+=================================== FAILURES ===================================
+___________ test_isolated_worker_cannot_see_seed_or_regenerate_truth ___________
+
+h = <function h.<locals>.run at 0x7f4e943a1440>
+tmp_path = PosixPath('/tmp/pytest-of-mars/pytest-628/test_isolated_worker_cannot_se0')
+
+    def test_isolated_worker_cannot_see_seed_or_regenerate_truth(h, tmp_path):
+        f = _proto(tmp_path, "synthetic_truthprobe",
+                   {"bench_v2": {"worker_isolation": True, "timeout_rule": "cpu"}})
+        r = h("bench", "--protocol", f, "--adapter", "synthetic")
+>       d, res = _result(h)
+                 ^^^^^^^^^^
+
+tests/harness/test_bench_v2_runner.py:41: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/harness/test_bench_v2_runner.py:33: in _result
+    d = only_run(h.runs)
+        ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+runs_dir = PosixPath('/tmp/pytest-of-mars/pytest-628/test_isolated_worker_cannot_se0/runs')
+
+    def only_run(runs_dir):
+        ds = [d for d in Path(runs_dir).glob("R*") if d.is_dir()]
+>       assert len(ds) == 1, ds
+E       AssertionError: []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/harness/conftest.py:36: AssertionError
+_____________________ test_probe_is_real_without_isolation _____________________
+
+h = <function h.<locals>.run at 0x7f4e952351c0>
+tmp_path = PosixPath('/tmp/pytest-of-mars/pytest-628/test_probe_is_real_without_iso0')
+
+    def test_probe_is_real_without_isolation(h, tmp_path):
+        """Positive control: the v1 path exposes the seed and the generator to the same probe."""
+        f = _proto(tmp_path, "synthetic_truthprobe", {})
+        h("bench", "--protocol", f, "--adapter", "synthetic")
+>       _, res = _result(h)
+                 ^^^^^^^^^^
+
+tests/harness/test_bench_v2_runner.py:65: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/harness/test_bench_v2_runner.py:33: in _result
+    d = only_run(h.runs)
+        ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+runs_dir = PosixPath('/tmp/pytest-of-mars/pytest-628/test_probe_is_real_without_iso0/runs')
+
+    def only_run(runs_dir):
+        ds = [d for d in Path(runs_dir).glob("R*") if d.is_dir()]
+>       assert len(ds) == 1, ds
+E       AssertionError: []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/harness/conftest.py:36: AssertionError
+______________________ test_cpu_budget_and_wall_backstop _______________________
+
+h = <function h.<locals>.run at 0x7f4e952354e0>
+tmp_path = PosixPath('/tmp/pytest-of-mars/pytest-628/test_cpu_budget_and_wall_backs0')
+
+    def test_cpu_budget_and_wall_backstop(h, tmp_path):
+        # sleeping worker: no CPU consumed, so only the wall backstop (2 x 1 s) stops it
+        f = _proto(tmp_path, "synthetic_sleep",
+                   {"sleep_s": 30, "bench_v2": {"timeout_rule": "cpu", "wall_backstop_factor": 2}},
+                   timeout_s=1)
+        h("bench", "--protocol", f, "--adapter", "synthetic")
+>       _, res = _result(h)
+                 ^^^^^^^^^^
+
+tests/harness/test_bench_v2_runner.py:79: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/harness/test_bench_v2_runner.py:33: in _result
+    d = only_run(h.runs)
+        ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+runs_dir = PosixPath('/tmp/pytest-of-mars/pytest-628/test_cpu_budget_and_wall_backs0/runs')
+
+    def only_run(runs_dir):
+        ds = [d for d in Path(runs_dir).glob("R*") if d.is_dir()]
+>       assert len(ds) == 1, ds
+E       AssertionError: []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/harness/conftest.py:36: AssertionError
+________________ test_cpu_budget_allows_completion_under_budget ________________
+
+h = <function h.<locals>.run at 0x7f4e95235a80>
+tmp_path = PosixPath('/tmp/pytest-of-mars/pytest-628/test_cpu_budget_allows_complet0')
+
+    def test_cpu_budget_allows_completion_under_budget(h, tmp_path):
+        f = _proto(tmp_path, "synthetic_ok", {"bench_v2": {"timeout_rule": "cpu"}}, timeout_s=60)
+        r = h("bench", "--protocol", f, "--adapter", "synthetic")
+>       assert r.returncode == 0, r.stdout + r.stderr
+E       AssertionError: Traceback (most recent call last):
+E           File "<frozen runpy>", line 198, in _run_module_as_main
+E           File "<frozen runpy>", line 88, in _run_code
+E           File "/tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/harness/__main__.py", line 5, in <module>
+E             sys.exit(main())
+E                      ^^^^^^
+E           File "/tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/harness/cli.py", line 514, in main
+E             return args.f(args)
+E                    ^^^^^^^^^^^^
+E           File "/tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/harness/cli.py", line 159, in cmd_bench
+E             rdir = runs.create(args.protocol, args.adapter, note=args.note)
+E                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/harness/runs.py", line 167, in create
+E             env = config.env_identity(reg["env"])
+E                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/harness/config.py", line 76, in env_identity
+E             out = subprocess.run([py, "-m", "pip", "freeze", "--all"], capture_output=True, text=True)
+E                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/mars/anaconda3/envs/sindy-dev/lib/python3.11/subprocess.py", line 548, in run
+E             with Popen(*popenargs, **kwargs) as process:
+E                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/mars/anaconda3/envs/sindy-dev/lib/python3.11/subprocess.py", line 1026, in __init__
+E             self._execute_child(args, executable, preexec_fn, close_fds,
+E           File "/home/mars/anaconda3/envs/sindy-dev/lib/python3.11/subprocess.py", line 1955, in _execute_child
+E             raise child_exception_type(errno_num, err_msg, err_filename)
+E         FileNotFoundError: [Errno 2] No such file or directory: '/tmp/claude-1038/s/872701439633/scratchpad/ghsim/fakehome/anaconda3/envs/sindy-dev/bin/python'
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/h', 'bench', '--protocol', '/tmp/pytest-...ile or directory: \'/tmp/claude-1038/s/872701439633/scratchpad/ghsim/fakehome/anaconda3/envs/sindy-dev/bin/python\'\n').returncode
+
+tests/harness/test_bench_v2_runner.py:90: AssertionError
+__________________ test_sandboxed_worker_cannot_read_private ___________________
+
+h = <function h.<locals>.run at 0x7f4e952368e0>
+tmp_path = PosixPath('/tmp/pytest-of-mars/pytest-628/test_sandboxed_worker_cannot_r0')
+
+    def test_sandboxed_worker_cannot_read_private(h, tmp_path):
+>       r, res = _bench(h, tmp_path, sandboxed=True)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/harness/test_isolation.py:32: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/harness/test_isolation.py:27: in _bench
+    res = json.loads(next((only_run(h.runs) / "cases").glob("*.json")).read_text())
+                           ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+runs_dir = PosixPath('/tmp/pytest-of-mars/pytest-628/test_sandboxed_worker_cannot_r0/runs')
+
+    def only_run(runs_dir):
+        ds = [d for d in Path(runs_dir).glob("R*") if d.is_dir()]
+>       assert len(ds) == 1, ds
+E       AssertionError: []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/harness/conftest.py:36: AssertionError
+______________________ test_unsandboxed_control_can_read _______________________
+
+h = <function h.<locals>.run at 0x7f4e95237060>
+tmp_path = PosixPath('/tmp/pytest-of-mars/pytest-628/test_unsandboxed_control_can_r0')
+
+    def test_unsandboxed_control_can_read(h, tmp_path):
+        """Positive control: without the sandbox the same probe reads the file and fails loudly."""
+>       r, res = _bench(h, tmp_path, sandboxed=False)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/harness/test_isolation.py:39: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/harness/test_isolation.py:27: in _bench
+    res = json.loads(next((only_run(h.runs) / "cases").glob("*.json")).read_text())
+                           ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+runs_dir = PosixPath('/tmp/pytest-of-mars/pytest-628/test_unsandboxed_control_can_r0/runs')
+
+    def only_run(runs_dir):
+        ds = [d for d in Path(runs_dir).glob("R*") if d.is_dir()]
+>       assert len(ds) == 1, ds
+E       AssertionError: []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/harness/conftest.py:36: AssertionError
+____________________________ test_synthetic_success ____________________________
+
+h = <function h.<locals>.run at 0x7f4e952377e0>
+
+    def test_synthetic_success(h):
+        r = h("bench", "--protocol", str(P / "m0-selftest-ok-v1.yaml"), "--adapter", "synthetic")
+>       assert r.returncode == 0, r.stdout + r.stderr
+E       AssertionError: Traceback (most recent call last):
+E           File "<frozen runpy>", line 198, in _run_module_as_main
+E           File "<frozen runpy>", line 88, in _run_code
+E           File "/tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/harness/__main__.py", line 5, in <module>
+E             sys.exit(main())
+E                      ^^^^^^
+E           File "/tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/harness/cli.py", line 514, in main
+E             return args.f(args)
+E                    ^^^^^^^^^^^^
+E           File "/tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/harness/cli.py", line 159, in cmd_bench
+E             rdir = runs.create(args.protocol, args.adapter, note=args.note)
+E                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/harness/runs.py", line 167, in create
+E             env = config.env_identity(reg["env"])
+E                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/harness/config.py", line 76, in env_identity
+E             out = subprocess.run([py, "-m", "pip", "freeze", "--all"], capture_output=True, text=True)
+E                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/mars/anaconda3/envs/sindy-dev/lib/python3.11/subprocess.py", line 548, in run
+E             with Popen(*popenargs, **kwargs) as process:
+E                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/mars/anaconda3/envs/sindy-dev/lib/python3.11/subprocess.py", line 1026, in __init__
+E             self._execute_child(args, executable, preexec_fn, close_fds,
+E           File "/home/mars/anaconda3/envs/sindy-dev/lib/python3.11/subprocess.py", line 1955, in _execute_child
+E             raise child_exception_type(errno_num, err_msg, err_filename)
+E         FileNotFoundError: [Errno 2] No such file or directory: '/tmp/claude-1038/s/872701439633/scratchpad/ghsim/fakehome/anaconda3/envs/sindy-dev/bin/python'
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/h', 'bench', '--protocol', '/tmp/claude-...ile or directory: \'/tmp/claude-1038/s/872701439633/scratchpad/ghsim/fakehome/anaconda3/envs/sindy-dev/bin/python\'\n').returncode
+
+tests/harness/test_runner.py:34: AssertionError
+__________________________ test_failures_are_visible ___________________________
+
+h = <function h.<locals>.run at 0x7f4e95236ac0>
+
+    def test_failures_are_visible(h):
+        r = h("bench", "--protocol", str(P / "m0-selftest-fail-v1.yaml"), "--adapter", "synthetic")
+        assert r.returncode == 1
+>       d = only_run(h.runs)
+            ^^^^^^^^^^^^^^^^
+
+tests/harness/test_runner.py:49: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+runs_dir = PosixPath('/tmp/pytest-of-mars/pytest-628/test_failures_are_visible0/runs')
+
+    def only_run(runs_dir):
+        ds = [d for d in Path(runs_dir).glob("R*") if d.is_dir()]
+>       assert len(ds) == 1, ds
+E       AssertionError: []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/harness/conftest.py:36: AssertionError
+________________ test_worker_cannot_spoof_results_or_edit_code _________________
+
+h = <function h.<locals>.run at 0x7f4e9432c9a0>
+tmp_path = PosixPath('/tmp/pytest-of-mars/pytest-628/test_worker_cannot_spoof_resul0')
+
+    def test_worker_cannot_spoof_results_or_edit_code(h, tmp_path):  # review #2
+>       r, d, res = _single(h, tmp_path, "synthetic_evil")
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/harness/test_runner.py:231: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/harness/test_runner.py:226: in _single
+    d = only_run(h.runs)
+        ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+runs_dir = PosixPath('/tmp/pytest-of-mars/pytest-628/test_worker_cannot_spoof_resul0/runs')
+
+    def only_run(runs_dir):
+        ds = [d for d in Path(runs_dir).glob("R*") if d.is_dir()]
+>       assert len(ds) == 1, ds
+E       AssertionError: []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/harness/conftest.py:36: AssertionError
+____________________ test_worker_cannot_report_interrupted _____________________
+
+h = <function h.<locals>.run at 0x7f4e95237100>
+tmp_path = PosixPath('/tmp/pytest-of-mars/pytest-628/test_worker_cannot_report_inte0')
+
+    def test_worker_cannot_report_interrupted(h, tmp_path):  # review #6
+>       r, d, res = _single(h, tmp_path, "synthetic_badstatus")
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/harness/test_runner.py:257: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/harness/test_runner.py:226: in _single
+    d = only_run(h.runs)
+        ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+runs_dir = PosixPath('/tmp/pytest-of-mars/pytest-628/test_worker_cannot_report_inte0/runs')
+
+    def only_run(runs_dir):
+        ds = [d for d in Path(runs_dir).glob("R*") if d.is_dir()]
+>       assert len(ds) == 1, ds
+E       AssertionError: []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/harness/conftest.py:36: AssertionError
+=============================== warnings summary ===============================
+tests/sindy/test_compat.py::test_coefficients_are_targets_by_terms_and_match_native
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_compat.py:37: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    n = sindy.fit(x, dt=dt)
+
+tests/sindy/test_compat.py::test_raw_lasso_is_not_unbiased_but_wrapped_is
+tests/sindy/test_compat.py::test_raw_lasso_is_not_unbiased_but_wrapped_is
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/src/sindy/compat/pysindy.py:1520: ConvergenceWarning: Lasso did not converge after 1000 iterations (duality gap above tol after max_iter for target(s) [0, 1, 2]); see model.status
+    with _reemit():
+
+tests/sindy/test_compat.py::test_raw_lasso_is_not_unbiased_but_wrapped_is
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_compat.py:78: ConvergenceWarning: Lasso did not converge after 1000 iterations (duality gap above tol after max_iter for target(s) [0, 1, 2]); see model.status
+    native = sindy.SINDy(optimizer=sindy.Lasso(alpha=2)).fit(x, dt=dt).coefficients().T
+
+tests/sindy/test_compat.py::test_raw_lasso_is_not_unbiased_but_wrapped_is
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_compat.py:81: ConvergenceWarning: Lasso did not converge after 1000 iterations (duality gap above tol after max_iter for target(s) [0, 1, 2]); see model.status
+    native_u = sindy.SINDy(optimizer=sindy.Lasso(alpha=2, unbias=True)).fit(x, dt=dt)
+
+tests/sindy/test_compat_m5c.py::test_sr3_parameter_checks_and_refusals
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/src/sindy/compat/pysindy.py:673: UserWarning: constraint_lhs and constraint_rhs passed to the optimizer,  but user did not specify if the constraints were equality or inequality constraints. Assuming equality constraints.
+    warnings.warn("constraint_lhs and constraint_rhs passed to the optimizer,  but user "
+
+tests/sindy/test_compat_m5c.py::test_stlsq_sparse_ind_splits_native_coefficients
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/src/sindy/compat/pysindy.py:557: UserWarning: Sparsity parameter is too big (0.1) and eliminated all coefficients
+    warnings.warn(f"Sparsity parameter is too big ({self.threshold}) and eliminated all "
+
+tests/sindy/test_contracts.py::test_float64_everywhere
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_contracts.py:42: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    m = sindy.fit(x, dt=np.float32(0.1))
+
+tests/sindy/test_contracts.py::test_unsupported_requests_name_capability[<lambda>-DAT-09]
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_contracts.py:71: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    (lambda: sindy.fit(np.ones((2, 3, 4, 2)), dt=1), "DAT-09"),
+
+tests/sindy/test_contracts.py::test_sparse_input_refused
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_contracts.py:86: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    sindy.fit(sp.csr_matrix(np.eye(5)), dt=1.0)
+
+tests/sindy/test_contracts.py::test_status_on_every_result
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_contracts.py:92: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    m = sindy.fit(x, dt=0.1)
+
+tests/sindy/test_m4_multi.py::test_independent_equals_scalar_loop[opt1]
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m4_multi.py:49: ConvergenceWarning: SR3 did not converge after 300 iterations (not converged after max_iter=300); see model.status
+    m = model(opt).fit(xs, t=ts, mode="independent")
+
+tests/sindy/test_m4_multi.py::test_independent_equals_scalar_loop[opt1]
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m4_multi.py:52: ConvergenceWarning: SR3 did not converge after 300 iterations (not converged after max_iter=300); see model.status
+    one = model(opt).fit(x, t=t)
+
+tests/sindy/test_m4_paths.py::test_controlled_system_recovery_and_names
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m4_paths.py:141: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    sindy.fit(x, dt=0.002).predict_derivative(x, u=u)
+
+tests/sindy/test_m5_review_fixes.py::test_r1_short_window_quadrature_is_accurate[9-1]
+tests/sindy/test_m5_review_fixes.py::test_r1_short_window_quadrature_is_accurate[9-2]
+tests/sindy/test_m5_review_fixes.py::test_r1_short_window_quadrature_is_accurate[11-1]
+tests/sindy/test_m5_review_fixes.py::test_r1_short_window_quadrature_is_accurate[11-2]
+tests/sindy/test_m5_review_fixes.py::test_r1_short_window_quadrature_is_accurate[21-1]
+tests/sindy/test_m5_review_fixes.py::test_r1_short_window_quadrature_is_accurate[21-2]
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m5_review_fixes.py:40: IntegrationWarning: The occurrence of roundoff error is detected, which prevents 
+    the requested tolerance from being achieved.  The error may be 
+    underestimated.
+    ref = quad(lambda x: np.sin(x) * bump((2 * x - (2 + W)) / W, p, m) * (2 / W) ** m,
+
+tests/sindy/test_m5b_libraries.py::test_prediction_follows_input_shape
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m5b_libraries.py:149: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    sindy.fit(np.random.default_rng(0).standard_normal((20, 2)), dt=0.1).predict_derivative(
+
+tests/sindy/test_m6_review_fixes.py::test_m6r3_fit_tune_with_lags_points_to_the_delay_model_paths
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6_review_fixes.py:67: FutureWarning: sindy.fit: dt= is the v1 name, use t, tune= is the v1 name, use autotune=True or a setting given as "auto"
+    sindy.fit(x, dt=DT, tune=True, lags=(1, 2))
+
+tests/sindy/test_m6_review_fixes.py::test_m6r8_validation_with_internal_split_options_raises[kw0-test_fraction]
+tests/sindy/test_m6_review_fixes.py::test_m6r8_validation_with_internal_split_options_raises[kw1-scheme]
+tests/sindy/test_m6_review_fixes.py::test_m6r8_validation_with_internal_split_options_raises[kw2-n_valid_blocks]
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6_review_fixes.py:167: FutureWarning: sindy.fit: dt= is the v1 name, use t, tune= is the v1 name, use autotune=True or a setting given as "auto"
+    sindy.fit(x[:400], dt=DT, tune=True, validation=x[400:], n_bootstrap=0, **kw)
+
+tests/sindy/test_m6_review_fixes.py::test_m6rr_n3_validation_rejects_unused_split_options[kw0]
+tests/sindy/test_m6_review_fixes.py::test_m6rr_n3_validation_rejects_unused_split_options[kw1]
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6_review_fixes.py:226: FutureWarning: sindy.fit: tune= is the v1 name, use autotune=True or a setting given as "auto"
+    sindy.fit(x, t=t, tune=True, validation={"x": x, "t": t}, **kw)
+
+tests/sindy/test_m6b_selection.py::test_tune_false_is_the_plain_fit
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:80: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    a = sindy.fit(VDP, dt=DT)
+
+tests/sindy/test_m6b_selection.py::test_tune_false_is_the_plain_fit
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:87: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    sindy.fit(VDP, dt=DT, **kw)
+
+tests/sindy/test_m6b_selection.py::test_tune_false_is_the_plain_fit
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:87: FutureWarning: sindy.fit: dt= is the v1 name, use t, budget= is the v1 name, use tuning=
+    sindy.fit(VDP, dt=DT, **kw)
+
+tests/sindy/test_m6b_selection.py::test_tune_false_is_the_plain_fit
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:87: FutureWarning: sindy.fit: dt= is the v1 name, use t, horizons= is the v1 name, use tuning=
+    sindy.fit(VDP, dt=DT, **kw)
+
+tests/sindy/test_m6b_selection.py::test_tune_false_is_the_plain_fit
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:87: FutureWarning: sindy.fit: dt= is the v1 name, use t, refit= is the v1 name, use tuning=
+    sindy.fit(VDP, dt=DT, **kw)
+
+tests/sindy/test_m6b_selection.py: 23 warnings
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:48: FutureWarning: sindy.fit: dt= is the v1 name, use t, tune= is the v1 name, use autotune=True or a setting given as "auto", horizons= is the v1 name, use tuning=
+    return sindy.fit(x, dt=opts.pop("dt", DT), tune=True, objective=opts.pop("objective",
+
+tests/sindy/test_m6b_selection.py::test_leak_v_filters_never_read_across_split_boundaries
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:219: FutureWarning: sindy.fit: dt= is the v1 name, use t, tune= is the v1 name, use autotune=True or a setting given as "auto", horizons= is the v1 name, use tuning=
+    m = sindy.fit(VDP, dt=DT, tune=True, objective="discovery", pool=pool, reference=ref,
+
+tests/sindy/test_m6b_selection.py::test_leak_v_filters_never_read_across_split_boundaries
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:232: FutureWarning: sindy.fit: dt= is the v1 name, use t, tune= is the v1 name, use autotune=True or a setting given as "auto", horizons= is the v1 name, use tuning=
+    sindy.fit(bump(VDP, [tr_stop - 1], 1.0), dt=DT, tune=True, objective="discovery",
+
+tests/sindy/test_m6b_selection.py::test_discovery_recovers_small_terms_the_default_misses
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:259: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    default = sindy.fit(x, dt=DT, library=sindy.Polynomial(3))
+
+tests/sindy/test_m6b_selection.py::test_budget_is_respected_and_recorded
+tests/sindy/test_m6b_selection.py::test_budget_is_respected_and_recorded
+tests/sindy/test_m6b_selection.py::test_budget_is_respected_and_recorded
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:48: FutureWarning: sindy.fit: dt= is the v1 name, use t, tune= is the v1 name, use autotune=True or a setting given as "auto", horizons= is the v1 name, use tuning=, budget= is the v1 name, use tuning=
+    return sindy.fit(x, dt=opts.pop("dt", DT), tune=True, objective=opts.pop("objective",
+
+tests/sindy/test_m6b_selection.py::test_short_series_falls_back_to_frozen_defaults
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:321: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    np.testing.assert_array_equal(m.coefficients(), sindy.fit(VDP[:40], dt=DT).coefficients())
+
+tests/sindy/test_m6b_selection.py::test_explicit_validation_controls_and_refit_flag
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:48: FutureWarning: sindy.fit: dt= is the v1 name, use t, tune= is the v1 name, use autotune=True or a setting given as "auto", horizons= is the v1 name, use tuning=, refit= is the v1 name, use tuning=
+    return sindy.fit(x, dt=opts.pop("dt", DT), tune=True, objective=opts.pop("objective",
+
+tests/sindy/test_m6b_selection.py::test_unsupported_inputs_are_refused
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:349: FutureWarning: sindy.fit: dt= is the v1 name, use t, tune= is the v1 name, use autotune=True or a setting given as "auto"
+    sindy.fit(np.zeros((20, 16, 1)), dt=0.1, grid=g, tune=True, objective="discovery")
+
+tests/sindy/test_m6b_selection.py::test_refit_support_change_is_reported
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:481: FutureWarning: sindy.fit: dt= is the v1 name, use t, tune= is the v1 name, use autotune=True or a setting given as "auto"
+    m = sindy.fit(tr, dt=DT, objective="discovery", tune=True, validation=va,
+
+tests/sindy/test_m6b_selection.py::test_refit_support_change_is_reported
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m6b_selection.py:489: FutureWarning: sindy.fit: dt= is the v1 name, use t, tune= is the v1 name, use autotune=True or a setting given as "auto"
+    m2 = sindy.fit(tr, dt=DT, objective="discovery", tune=True, validation=tr.copy(),
+
+tests/sindy/test_m8d_usability.py::test_u4_docstrings_describe_pairing_and_all_pairs
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_m8d_usability.py:165: FutureWarning: sindy.DiscreteSINDy is an API v1 name; use sindy.fit(x, discrete=True)
+    sindy.DiscreteSINDy.forecast):
+
+tests/sindy/test_model.py::test_linear_analytic_exact_derivatives
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_model.py:42: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    m = sindy.fit(x, dt=0.01, x_dot=x @ A.T, library=sindy.Polynomial(1),
+
+tests/sindy/test_model.py::test_equations_and_print_format
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_model.py:147: FutureWarning: sindy.fit: dt= is the v1 name, use t, feature_names= is the v1 name, use state_names
+    m = sindy.fit(linear_traj(np.array([2.0, 0.0]), t), dt=0.01, x_dot=linear_traj(
+
+tests/sindy/test_model.py::test_time_arguments
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_model.py:201: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    a = sindy.fit(x, dt=0.01).coefficients()
+
+tests/sindy/test_model.py::test_time_arguments
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_model.py:207: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    sindy.fit(x, dt=0.01, t=t)
+
+tests/sindy/test_model.py::test_input_validation
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_model.py:216: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    sindy.fit(np.array([[1.0, np.nan], [2, 3], [4, 5]]), dt=1.0)
+
+tests/sindy/test_model.py::test_input_validation
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_model.py:218: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    sindy.fit(np.ones((2, 4, 5, 2)), dt=1.0)                # PDE layout (M5)
+
+tests/sindy/test_model.py::test_input_validation
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_model.py:222: FutureWarning: sindy.fit: dt= is the v1 name, use t, feature_names= is the v1 name, use state_names
+    sindy.fit(np.ones((10, 2)) * np.arange(10)[:, None], dt=1.0, feature_names=["a"])
+
+tests/sindy/test_model.py::test_supplied_derivatives_validated_and_skip_smoothing
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_model.py:229: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    sindy.fit(x, dt=0.1, x_dot=np.ones((49, 2)))
+
+tests/sindy/test_model.py::test_save_load_round_trip
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_model.py:279: ConvergenceWarning: Lasso did not converge after 1000 iterations (duality gap above tol after max_iter for target(s) [1]); see model.status
+    m = sindy.SINDy(lib, opt, sindy.FiniteDifference(order=4)).fit(x, dt=0.005, time_unit="s")
+
+tests/sindy/test_model.py::test_save_load_round_trip
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_model.py:279: ConvergenceWarning: Lasso did not converge after 1000 iterations (duality gap above tol after max_iter for target(s) [0, 1]); see model.status
+    m = sindy.SINDy(lib, opt, sindy.FiniteDifference(order=4)).fit(x, dt=0.005, time_unit="s")
+
+tests/sindy/test_model.py::test_load_custom_library_requires_library
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_model.py:295: UserWarning: sindy.save: the Custom library holds your own functions, which JSON cannot store; load this file with sindy.load(path, library=<the same library>)
+    p = sindy.save(m, tmp_path / "c.json")
+
+tests/sindy/test_model.py::test_forecast_argument_errors
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_model.py:306: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    m = sindy.fit(np.random.default_rng(0).standard_normal((30, 2)), dt=0.1)
+
+tests/sindy/test_upstream_regressions.py::test_bug0011_numpy_scalar_dt[dt0]
+tests/sindy/test_upstream_regressions.py::test_bug0011_numpy_scalar_dt[dt1]
+tests/sindy/test_upstream_regressions.py::test_bug0011_numpy_scalar_dt[dt2]
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_upstream_regressions.py:117: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    assert sindy.fit(x, dt=dt).dt == float(dt)
+
+tests/sindy/test_upstream_regressions.py::test_bug0013_rows_with_any_nan_dropped_and_counted
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_upstream_regressions.py:134: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    sindy.fit(np.where(np.arange(60).reshape(30, 2) == 5, np.nan, x), dt=0.1)
+
+tests/sindy/test_upstream_regressions.py::test_bug0024_feature_names_length
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_upstream_regressions.py:189: FutureWarning: sindy.fit: dt= is the v1 name, use t, feature_names= is the v1 name, use state_names
+    sindy.fit(np.random.rand(20, 3), dt=0.1, feature_names=["a", "b"])
+
+tests/sindy/test_upstream_regressions.py::test_bug0031_coefficient_shape_documented_correctly
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_upstream_regressions.py:236: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    m = sindy.fit(np.random.rand(20, 3), dt=0.1)
+
+tests/sindy/test_upstream_regressions.py::test_bug0043_nested_list_is_refused_not_misread
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_upstream_regressions.py:275: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    sindy.fit(rows, dt=0.1)
+
+tests/sindy/test_upstream_regressions.py::test_bug0043_nested_list_is_refused_not_misread
+  /tmp/claude-1038/s/872701439633/scratchpad/ghsim/repo/tests/sindy/test_upstream_regressions.py:276: FutureWarning: sindy.fit: dt= is the v1 name, use t
+    sindy.fit(np.asarray(rows), dt=0.1)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/bench/test_bench_freeze.py:104: tag checkpoint/m7-frozen not available
+SKIPPED [2] tests/sindy/test_int03_gridsearch.py:53: scikit-learn absent and no sindy-replay environment at /tmp/claude-1038/s/872701439633/scratchpad/ghsim/fakehome/none/sindy-replay/bin/python
+SKIPPED [1] tests/sindy/test_m4_fixes.py:314: could not import 'sklearn.linear_model': No module named 'sklearn'
+FAILED tests/harness/test_bench_v2_runner.py::test_isolated_worker_cannot_see_seed_or_regenerate_truth
+FAILED tests/harness/test_bench_v2_runner.py::test_probe_is_real_without_isolation
+FAILED tests/harness/test_bench_v2_runner.py::test_cpu_budget_and_wall_backstop
+FAILED tests/harness/test_bench_v2_runner.py::test_cpu_budget_allows_completion_under_budget
+FAILED tests/harness/test_isolation.py::test_sandboxed_worker_cannot_read_private
+FAILED tests/harness/test_isolation.py::test_unsandboxed_control_can_read - A...
+FAILED tests/harness/test_runner.py::test_synthetic_success - AssertionError:...
+FAILED tests/harness/test_runner.py::test_failures_are_visible - AssertionErr...
+FAILED tests/harness/test_runner.py::test_worker_cannot_spoof_results_or_edit_code
+FAILED tests/harness/test_runner.py::test_worker_cannot_report_interrupted - ...
+10 failed, 1092 passed, 4 skipped, 80 deselected, 87 warnings in 119.75s (0:01:59)
+validate: 111 journals, 0 problem(s)
+ci step validate: PASS
+ci step test:quick: FAIL

@@ -11,4 +11,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
       - run: grep -v ' @ file://' envs/sindy-dev.txt > "$RUNNER_TEMP/req.txt" && pip install -r "$RUNNER_TEMP/req.txt"
+      # harness isolation tests (tests/harness) need unprivileged user namespaces, which
+      # Ubuntu 24.04 runners restrict via AppArmor, and the harmless dummy private fixture
+      # documented in docs/reproducibility.md; without them 11 tests fail (M8d,
+      # reproduced locally with a fake HOME).
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: mkdir -m 700 ~/sindy_private && echo HARMLESS-DUMMY-HIDDEN-FIXTURE > ~/sindy_private/dummy_hidden_case.txt
+      # harness/envs.yaml (frozen) names ~/anaconda3/envs/sindy-dev/bin/python; point it at the
+      # runner's interpreter instead of editing a frozen file
+      - run: mkdir -p ~/anaconda3/envs/sindy-dev/bin && ln -s "$(command -v python)" ~/anaconda3/envs/sindy-dev/bin/python
       - run: SINDY_DEV_PY=python ./h ci --suite quick
