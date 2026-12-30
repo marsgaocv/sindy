@@ -21,3 +21,15 @@ jobs:
       # runner's interpreter instead of editing a frozen file
       - run: mkdir -p ~/anaconda3/envs/sindy-dev/bin && ln -s "$(command -v python)" ~/anaconda3/envs/sindy-dev/bin/python
       - run: SINDY_DEV_PY=python ./h ci --suite quick
+      # job logs need authentication; annotations are public, so failed tests are reported there
+      - if: failure()
+        run: |
+          python - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          files = sorted(glob.glob("results/tests/*.xml"))
+          for tc in (ET.parse(files[-1]).getroot().iter("testcase") if files else []):
+              bad = tc.find("failure") if tc.find("failure") is not None else tc.find("error")
+              if bad is not None:
+                  msg = (bad.get("message") or bad.text or "").replace("\n", " ")[:400]
+                  print(f"::error title={tc.get('classname')}.{tc.get('name')}::{msg}")
+          PY
