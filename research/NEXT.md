@@ -72,3 +72,8 @@ STOPPED before M8 (user instruction). Awaiting the user: O-1 (M6.5 defaults → 
 selected + history settings), RSI-I spend authorization and model versions, M8 authorization, M7 push.
 M8 binding conditions: docs/plans/M8.md (RSI-I v1.1, perf H-8, OPT-16 erratum, INT-03 CI).
 On resume: `./h ci`; read research/upstream/reviews/M7-response.md and docs/plans/M8.md.
+
+## 2026-12-30 — M8d follow-up done; M8e awaiting review
+- M8d follow-up (D-0042): GitHub CI fixed without skips; root cause glibc libm 2.27 vs 2.43 (pow/sin/cos 1 ulp) plus OpenBLAS kernel choice; main = e8a98cfb14, tag checkpoint/m8d-followup-verified (pushed). Diagnosis: research/m8d/CI_NUMERICS_DIAGNOSIS.md.
+- M8e: seven executed notebooks on local branch work/m8e-notebooks (not pushed; worktree .claude/worktrees/agent-a03bd2dfb51674167). Awaiting user review before any push.
+- Next: user review; open decisions from the M8d report (E1, U2 scaling, U8/U10/U13, U11 re-freeze, M9 reproducibility policy); local tag checkpoint/m8d-verified (47d0323262) still unpushed.
