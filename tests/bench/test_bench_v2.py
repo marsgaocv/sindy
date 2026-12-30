@@ -46,7 +46,9 @@ def test_reference_scale_table_reproduces_and_covers_the_catalog(record_property
         ref = np.asarray(tab["entries"][refscale.key(system, ov)]["scale"])
         if not REFERENCE_NUMERICS and system == "henon":
             record_property("numerics", "cross-platform")
-            ref = _henon_spec.reference_scale(_henon_spec.pow2, refscale.REF_SPLITS)
+            np.testing.assert_array_equal(
+                got, _henon_spec.reference_scale(_henon_spec.pow2, refscale.REF_SPLITS))
+            continue
         np.testing.assert_allclose(got, ref, rtol=1e-12, atol=0)
 
 
@@ -61,7 +63,7 @@ def test_henon_scale_cross_platform_branch_rejects_a_wrong_scale():
     good = _henon_spec.reference_scale(_henon_spec.pow2, refscale.REF_SPLITS)
     other = _henon_spec.reference_scale(_henon_spec.pow2, refscale.REF_SPLITS, seed=9998)
     with pytest.raises(AssertionError):
-        np.testing.assert_allclose(other, good, rtol=1e-12, atol=0)
+        np.testing.assert_array_equal(other, good)
 
 
 def test_reference_scale_is_seed_noise_and_split_independent():

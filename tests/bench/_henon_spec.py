@@ -7,7 +7,8 @@ default_rng([seed, split index, k]), dx = next state, then the generate() wrappe
 
 `square` selects how z0^2 is formed:
 * `mul` (z0 * z0) is pure IEEE-754 arithmetic, so the result is the same on every platform. It
-  equals the frozen data because the reference libm's pow(x, 2) is correctly rounded = fl(x*x).
+  equals the frozen data (enforced by the tests; consistent with the reference libm's pow(x, 2)
+  being correctly rounded, i.e. equal to fl(x*x), in every case checked).
 * `pow` (z0 ** 2, the generator's expression) uses the running platform's libm, like the
   generator itself, so the generator must reproduce it bit for bit on any platform.
 """

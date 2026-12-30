@@ -102,7 +102,7 @@ never recomputes it. Chaotic data on another libm are an equally valid sample of
     A wrong parameter, burn-in or seed stream is rejected.
   - **Hénon reference scale, no tolerance.** On every platform, the `z0*z0` spec must reproduce the
     stored table exactly. On non-reference platforms, `refscale.compute` must equal the `z0**2`
-    spec's scale to 1e-12. The oscillator scales keep rtol 1e-12.
+    spec's scale bit for bit. The oscillator scales keep rtol 1e-12.
 - **Fixture:** the reference arrays (`tests/bench/data/registry_fast_seed0_m6.npz`) are tied to
   the frozen data; a test asserts they hash to the frozen M6 hashes.
 - **Negative controls:**
@@ -116,7 +116,7 @@ never recomputes it. Chaotic data on another libm are an equally valid sample of
   all systems and seeds) is defined on the reference environment only. Elsewhere it fails with an
   explicit message and is never skipped. The GitHub CI job runs the Quick suite, which excludes it.
 - **Review:** independent review of 9a48bf782b verified the diagnosis. Its one major finding (M-1,
-  the weak Hénon branch) and minor findings m-1 to m-5 are addressed above.
+  the weak Hénon branch) and minor findings m-1 to m-5 are addressed above. Re-review of d35ebf894a: verified; minor n-1 (scale check made exactly equal), n-3 (docstring wording) fixed, n-2 (the scale negative control tests the comparison, not the branch) accepted, because the always-run exact table test carries the guarantee.
 
 ## Alternatives considered
 - **Skip on the runner (the earlier patch, `results/m8d/proposed_ci_deselect_host_bound.patch`):**
