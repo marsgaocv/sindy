@@ -106,3 +106,13 @@ User request: diagnose the two GitHub-only bitwise failures, fix CI without skip
     data failure that kernel causes in the Quick suite. Fixed with the same pattern: stored
     reference clean data reproduce the catalog hashes through the unchanged pipeline on every
     platform, and the local generator is checked against them on non-reference platforms.
+  - Re-review (independent, at 13ff542afb): verified. Minors accepted, with no code change:
+    - the catalog negative control tests the helpers, not the test's own wiring (checked by the
+      reviewer's mutation test under the Haswell kernel);
+    - the spy keeps the last `_clean` call (the count is 1 today);
+    - fixture-to-generator equality on the reference host is checked through the hashes.
+  - Verification at 13ff542afb:
+    - Full suite 1205 passed, 1 skipped (sklearn);
+    - Quick suite under the Haswell kernel passes, except the intended reference-host guard;
+    - GitHub Actions green (runs 52799789320 and 52802467437 on earlier commits, 52808057077 on
+      this one).
