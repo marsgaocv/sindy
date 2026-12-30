@@ -63,3 +63,32 @@ Contracts v0.7 (additive; C1, C3, C6, C8 format version, C9 unchanged); API snap
   - The first full suite ran in a worktree carrying the uncommitted identity-registry patch, and
     its two freeze-manifest tests failed correctly. Full-suite runs now use a clean worktree.
   - A superseded full-suite run was stopped; its log is kept.
+
+## GitHub
+- **main** = e628482eca after four fast-forward pushes, with no force:
+  - 47d0323262: the verified M8a–M8d work;
+  - 1fa4884e5f, e628482eca: CI workflow fixes;
+  - then this report.
+
+  `checkpoint/m7-frozen` (a089e5cd) is unchanged on the remote. `checkpoint/m8d-verified`
+  (47d0323262) is a local tag only.
+- **Fresh clone and clean install:** HEAD matches and the tags are intact; `git fsck` is clean; a
+  clean `pip install .` imports and fits; `./h ci` passes in the clone (research/push/M8_PUSH_AUDIT.md).
+- **GitHub Actions: still failing, on 2 host-bound tests.**
+  - **Before M8d:** every earlier run failed at dependency install.
+  - **Fixed in the workflow (frozen harness files untouched):**
+    - the install step;
+    - user namespaces, the dummy private fixture and the interpreter path for the harness
+      isolation tests (reproduced locally with a fake HOME).
+  - **What remains:** reported through public annotations,
+    `tests/bench/test_m7_registry.py::test_existing_fast_systems_bit_identical_to_m6_tag` (hopf_mu,
+    pendulum, forced_oscillator, henon) and
+    `tests/bench/test_bench_v2.py::test_reference_scale_table_reproduces_and_covers_the_catalog`
+    (Lorenz reference scale 0.72155 vs 0.72140) fail on GitHub's CPUs. They pass on the
+    reference host.
+  - **Pending your decision:** a runner-only deselection of these two tests
+    (results/m8d/proposed_ci_deselect_host_bound.patch) was blocked by auto mode as weakening
+    oversight. It is not applied.
+- **Finding for M9:** the frozen benchmark data and the chaotic reference scales reproduce
+  bitwise only on the reference host. Sealed M9 evaluation must run on that host, or the protocol
+  needs a stated cross-host tolerance.

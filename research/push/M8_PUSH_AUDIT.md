@@ -36,4 +36,5 @@ not changed.
 - **`freeze_manifest_v2 --check`:** differences only in `src/sindy/*`, the package group, which
   is changed on purpose after M7 (D-0033); every benchmark, protocol, analysis and RSI-I file
   matches. tests/bench/test_bench_freeze.py passes.
-- **GitHub Actions:** see the M8d report (Actions section).
+- **GitHub Actions:** the install and harness-isolation failures are fixed in the workflow; two host-bound bitwise benchmark tests still fail on GitHub's CPUs (results/reports/m8d_report.md, GitHub section). A proposed runner-only deselection awaits the user's decision.
+- **Follow-up pushes** (fast-forward, workflow and documentation only): 1fa4884e5f, e628482eca, and the report commit.
