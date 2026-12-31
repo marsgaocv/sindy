@@ -194,3 +194,16 @@ Lead decisions:
   the re-run protocols must be bitwise identical too.
 - PDE alpha study: preregistered, fresh development seeds 6501–6530 (smoke 9907–9909), study code
   only.
+
+## D-0046 addendum — E1 round-1b decisions and re-review (2026-12-31)
+- The v1 context path (`sindy.select.tune_context`, used by `sindy.forecasting.forecast(..., tune=True)`)
+  keeps the short horizons 10/25/50: E1 changes `sindy.fit` tuning only. This restored the history
+  CXT arm to its M7 values. Recorded in CONTRACTS v0.9, MIGRATION_v2 and the selection guide.
+- Default forecasting horizons that the validation data cannot hold (h > vlen - 1 - n_origins) are
+  dropped; if none fits, 10/25/50 are used (reported as a check), so a candidate is never scored on
+  one rollout.
+- Re-freeze round 2 aborted after the Full suite found the context change (kept, ABORTED.txt);
+  round 3 at code 53368d9ff4 is the frozen E1 evidence (FREEZE_MANIFEST_v3).
+- Independent re-review: VERIFIED (no blocker/major); minors m1–m3 and the wording nit fixed in docs
+  and `tests/sindy/test_e1_defaults.py`; the frozen amendment is clarified by
+  `docs/bench/E1_AMENDMENT_ERRATA.md` instead of being edited.

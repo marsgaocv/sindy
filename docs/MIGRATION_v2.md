@@ -76,7 +76,7 @@ explicitly are unchanged.
 |---|---|---|---|
 | `objective="discovery"` (default) | error of the fitted derivatives (`criterion="derivative"`) | simulation error over 10, 25 and 50 steps (`criterion="rollout"`) | `tuning=sindy.select.Options(criterion="derivative")` |
 | `objective="forecasting"` | simulation error over 10, 25 and 50 steps | over 100, 250 and 500 steps; horizons that the validation data cannot hold with 20 rollout origins are dropped with a check message (10, 25, 50 if none fits) | `tuning=sindy.select.Options(horizons=(10, 25, 50))` |
-| delay models (`lags="auto"`), discrete models | simulation error over 10, 25 and 50 steps | unchanged | — |
+| delay models (`lags="auto"`), discrete models, v1 `sindy.forecasting.forecast(..., tune=True)` | simulation error over 10, 25 and 50 steps | unchanged | — |
 
 On noisy data the new discovery rule keeps weak true terms that the derivative rule dropped.
 The selection report names the criterion and horizons (`selection: objective=discovery,

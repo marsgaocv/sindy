@@ -104,7 +104,7 @@ def test_default_horizons_too_long_are_reduced_with_a_check_not_a_warning():
     # too short for any long horizon with 20 origins: the short defaults, never one rollout
     r3 = _fit(x[:400], 0.01, autotune=True, objective="forecasting").selection
     assert r3.settings["horizons_used"] == [10, 25, 50]
-    assert all(m >= 20 for m in (row.get("rollout_members") or 20 for row in r3.table))
+    assert all(m >= 20 for m in (row.get("rollout_members", 20) for row in r3.table))
     r2 = _fit(xs, 0.01, autotune=True, objective="forecasting",
               tuning=Options(horizons=(100, 250, 500))).selection
     assert any("exceed the validation length" in w for w in r2.warnings)

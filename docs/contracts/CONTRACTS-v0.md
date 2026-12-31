@@ -205,9 +205,11 @@ C1–C8 are unchanged by this version.
 ## v0.9 amendments (E1, D-0046): tuning defaults. These supersede the corresponding sentences above
 - **Selection defaults:** with `criterion=None` both objectives score candidates by validation
   simulation error (`"rollout"`); `horizons=None` means 10/25/50 steps for `objective="discovery"`
-  and 100/250/500 for `objective="forecasting"`; delay and discrete tuning keep 10/25/50. Default
-  horizons longer than the validation data are dropped and reported in `checks`; explicit ones in
-  `warnings`. Untuned fits and every explicitly given setting are unchanged.
+  and 100/250/500 for `objective="forecasting"`; delay and discrete tuning and the v1 context path
+  (`sindy.select.tune_context`, `sindy.forecasting.forecast(..., tune=True)`) keep 10/25/50. A
+  default forecasting horizon h is kept only if h <= (validation length) - 1 - n_origins; if none is
+  kept, 10/25/50 are used; either reduction is reported in `checks`. Explicit horizons that do not
+  fit are reported in `warnings`. Untuned fits and every explicitly given setting are unchanged.
 - **Selection report:** `SelectionReport.as_dict()` gains `"schema": 2`; all other keys unchanged.
   `summary_lines()` names the criterion in words and the horizons used.
 

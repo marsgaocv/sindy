@@ -222,8 +222,8 @@ output j on the training block. Both are floored at `1e-6·max + 1e-12`.
 
 Both objectives use the criterion `rollout` (simulation error): `objective="discovery"` over
 10, 25 and 50 steps, `objective="forecasting"` over 100, 250 and 500 steps. When a long forecasting
-horizon leaves fewer than `n_origins` rollout origins in a validation unit it is dropped, and if
-none is left the short horizons are used, so a candidate is never scored on a single rollout. `Options(criterion=)` overrides it, and `Options(rule=)` (`"auto"`, `"1se"`, `"tolerance"`,
+horizon h does not satisfy h ≤ (validation length) − 1 − `n_origins` in a validation unit it is
+dropped, and if none is left the short horizons are used, so a candidate is never scored on a single rollout. `Options(criterion=)` overrides it, and `Options(rule=)` (`"auto"`, `"1se"`, `"tolerance"`,
 `"min"`) sets the rule.
 
 Let L_i be the criterion loss (stability: 1 − stability) and best = argmin L over candidates
@@ -297,7 +297,8 @@ applies; `validation=`, `x_next` and library lists are not supported here.
 tunes on the context alone (with the internal split of §1), and `.forecast(steps=H)` continues
 it. The v1 function `sindy.forecasting.forecast(context, horizon, ..., tune=True)` keeps its v1
 selection: `sindy.select.tune_context` (chronological split inside the context, rollout
-criterion, refit on the whole context, `refit="all"`).
+criterion over the short horizons 10, 25 and 50, refit on the whole context, `refit="all"`);
+E1 did not change it.
 
 ## 7. Report (`model.selection`)
 
