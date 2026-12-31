@@ -1,4 +1,4 @@
-# Public contracts: CONTRACTS-v0.8 (frozen at M2; C9 frozen under D-0009; C5 clarified by D-0011, amended by D-0016; wording aligned and C8 frozen at M7 by D-0031; API v2 amendments by D-0039; M8d usability amendments by D-0041; M8f Phase A amendments by D-0045)
+# Public contracts: CONTRACTS-v0.9 (frozen at M2; C9 frozen under D-0009; C5 clarified by D-0011, amended by D-0016; wording aligned and C8 frozen at M7 by D-0031; API v2 amendments by D-0039; M8d usability amendments by D-0041; M8f Phase A amendments by D-0045; E1 tuning defaults by D-0046)
 
 Status: frozen at the M2 gate (plan §4 M2: "Freeze first public contracts and dependency policy").
 Changing a frozen item requires a new decision record (D-xxxx) and a version bump here. M3 implements
@@ -202,6 +202,15 @@ C1–C8 are unchanged by this version.
   column per setting that varies over the pool. `as_dict()`, `warnings` and `checks` are
   unchanged.
 
+## v0.9 amendments (E1, D-0046): tuning defaults. These supersede the corresponding sentences above
+- **Selection defaults:** with `criterion=None` both objectives score candidates by validation
+  simulation error (`"rollout"`); `horizons=None` means 10/25/50 steps for `objective="discovery"`
+  and 100/250/500 for `objective="forecasting"`; delay and discrete tuning keep 10/25/50. Default
+  horizons longer than the validation data are dropped and reported in `checks`; explicit ones in
+  `warnings`. Untuned fits and every explicitly given setting are unchanged.
+- **Selection report:** `SelectionReport.as_dict()` gains `"schema": 2`; all other keys unchanged.
+  `summary_lines()` names the criterion in words and the horizons used.
+
 ## Changelog
 - **v0 → v0.1 (2026-12-26, D-0007).** These are edits after the M2 freeze, made from the M2 review (M-3, m-12, N-4):
   - C5 now requires rank-revealing solves and rank in the status.
@@ -235,3 +244,6 @@ C1–C8 are unchanged by this version.
   delay and PDE models (format version 3), candidate table in the selection summary. Defaults
   and existing outputs unchanged (default `lag_step=1` and ODE simulation bit for bit); C1, C3,
   C6, C7 and C9 unchanged.
+- **v0.8 → v0.9 (2026-12-30, D-0046).** E1 tuning defaults (simulation error for discovery,
+  horizons 100/250/500 for forecasting) and report schema 2. Untuned fits, explicit settings, file
+  formats and C1–C9 otherwise unchanged.
