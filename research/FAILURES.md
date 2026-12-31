@@ -40,3 +40,13 @@ Every failed attempt, broken run or refuted idea is recorded here with its run I
   - Update 2026-12-29 (F-0026): the first final-check launch at 16:10 (run R20261229-161016-…-b560, journal event E0501) was stopped within seconds by the lead, because the script lacked the step that restores the frozen harness/adapters.yaml before the Full suite (a failed sed edit). Relaunched with the step.
   - Update 2026-12-29 (F-0026): the relaunched final checks on 41640ad6e (identity runs started 16:11, journal events E0502–E0505) were stopped by the lead at 16:14, because the final re-review (M8b-R3) found two majors in that commit; the gate is rerun on the fixed commit. Runs kept without work/.
   - Update 2026-12-29 (F-0026): `./h ci` (validate) flagged two case files in run R20261229-155731-…-858e written by workers after its runner was stopped (no case_end). They were moved unchanged to that run's orphaned_cases/ with a README; the stopped runs keep their last harness state ("running"/"interrupted"), because `./h abandon` refuses a run recorded as running and harness state is not hand-edited.
+- F-0027 · 2026-12-30 · M8f disk exhaustion (lead) · During M8f verification, the shared host's root volume (1.8 TB) filled up (0 MB free). Commands lost their output, and `git commit` failed with "Unable to write new index file", so the Phase A review-fix commit did not happen.
+  - Our footprint was about 250 GB: 40 leftover git worktrees (135 GB, about 6 GB each), the session scratchpad (69 GB of throwaway clones and venvs), and results (40 GB).
+  - Response: the lead stopped its own jobs, an identity gate and a Full suite at 5dd4b4a4cc. Their partial outputs are kept as `results/m8f/identity_aborted_5dd4b4a4cc` and `results/m8f/verify_aborted_5dd4b4a4cc`.
+  - With the user's approval, the lead:
+    - deleted the scratchpad directories;
+    - removed 33 worktrees that were clean or held only duplicates (branches and commits kept);
+    - moved the unique untracked outputs of 10 more worktrees (21 GB of raw benchmark runs, test reports, and uncommitted patches with each worktree's HEAD) to `/home/mars/sindy_archive/worktree_runs/`, then removed them.
+
+    Free space went from 0 to 209 GB.
+  - Lesson: remove agent and verification worktrees once their work is merged, and delete scratchpad clones after each check.
