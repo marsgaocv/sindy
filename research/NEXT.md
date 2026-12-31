@@ -1,5 +1,14 @@
 # Next
 
+**M8f final follow-up (D-0046): E1 implemented, re-frozen (FREEZE_MANIFEST_v3, round 3) and
+VERIFIED (re-review); Phase D alpha study done (default kept).** Report
+results/reports/m8f_followup_report.md; M9 readiness docs/reviews/M9_READINESS.md. Pushed to GitHub
+main with tag checkpoint/m8f-e1-verified (see report). STOPPED for the user's review. Do not start
+M9, touch sealed data, release or run RSI-I trials. Open: M9 custody, hidden-evaluation scope,
+cross-host policy, weak-form alpha default, lags="auto" long horizons (opt-in). Worktrees
+e1-freeze2/e1-freeze3/e1-full3/perf-parent2/perf-cand2 can be removed with `git worktree remove`.
+
+## Earlier state (M8f)
 **M8f (D-0044/D-0045): Phase A merged and VERIFIED (re-review verified); Phase B and C studies done; no
 default changed; local only, NOT pushed.** Report results/reports/m8f_report.md. Branch
 rsi/continuous (eafd22494c+). Identity gate 4540/4540 bitwise vs M7 (results/m8f/identity), Full

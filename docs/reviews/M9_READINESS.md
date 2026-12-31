@@ -1,4 +1,4 @@
-# M9 benchmark readiness (2026-12-30)
+# M9 benchmark readiness (2026-12-31)
 
 M9 (MASTER_PLAN §4): freeze release candidates, run the full comparison, and obtain an independent
 final evaluation, with paired per-system results, uncertainty, failure counts, tuning costs,
@@ -11,7 +11,7 @@ started. No sealed data has been generated or read.**
 | Package | API v2 with E1 tuning defaults; Full suite, negative controls, independent reviews; CI green on GitHub (cross-platform numerics diagnosed, D-0042) |
 | Benchmark protocol | SINDy-Bench protocol v2 frozen at M7 (scoring, failure policy, statistics, timing, code counts) |
 | Development baselines | 4 settings over every declared development case (seeds 7001–7005, 6,720 instances): default and PySINDy reference from M7; selected and history re-frozen for E1 (FREEZE_MANIFEST_v3) |
-| Change control | Freeze manifests v1, v2 (M7) and v3 (E1); the untuned default is bitwise identical to M7; protocol amendment `docs/bench/SINDY_BENCH_PROTOCOL_v2_AMENDMENT_E1.md` redefines the selected setting (the frozen protocol text still describes the derivative criterion) |
+| Change control | Freeze manifests v1, v2 (M7) and v3 (E1); the untuned default is bitwise identical to M7; protocol amendment `docs/bench/SINDY_BENCH_PROTOCOL_v2_AMENDMENT_E1.md` redefines the selected setting (the frozen protocol text still describes the derivative criterion), clarified by `docs/bench/E1_AMENDMENT_ERRATA.md`; E1 independently re-reviewed (verified) |
 | Harness | Sandboxed workers, `purpose: test` refused outside custody, resumable runs, journals |
 
 ## 2. Gaps before M9 can start
@@ -51,8 +51,8 @@ Measured on this host (80 logical CPUs), 8 concurrent workers per run:
 | run (5 development seeds) | wall | worker-hours (≈ wall × 8) |
 |---|---|---|
 | default | 22 min | 2.9 |
-| selected (E1) | ~35 min | ~4.7 |
-| history (E1) | ~35 min | ~4.7 |
+| selected (E1, measured round 3) | ~35 min | ~4.7 |
+| history (E1, measured round 3) | ~35 min | ~4.7 |
 | PySINDy reference | 99 min | 13.2 |
 | **all four, concurrently** | **≈ 1.7 h** | **≈ 25** |
 
