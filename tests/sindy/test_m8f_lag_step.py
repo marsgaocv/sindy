@@ -16,10 +16,16 @@ DATA = Path(__file__).parent / "data"
 _spec = importlib.util.spec_from_file_location("m8f_gen", DATA / "m8f_reference_gen.py")
 gen = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gen)
-_nspec = importlib.util.spec_from_file_location(
-    "_numerics", Path(__file__).parents[1] / "bench" / "_numerics.py")
-numerics = importlib.util.module_from_spec(_nspec)
-_nspec.loader.exec_module(numerics)
+
+
+def _numerics():
+    """tests/bench/_numerics.py, loaded only by the Standard-suite tests below: the Quick suite
+    (and RSI trial trees, which ship tests/sindy without tests/bench) must collect without it."""
+    spec = importlib.util.spec_from_file_location(
+        "_numerics", Path(__file__).parents[1] / "bench" / "_numerics.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 # Cross-platform criterion (another libm or OpenBLAS kernel; research/m8d/CI_NUMERICS_DIAGNOSIS.md).
@@ -63,7 +69,7 @@ def _assert_matches_reference(ref, got, exact):
         elif exact:
             assert np.array_equal(ref[k], got[k]), k
         else:
-            numerics.assert_close_to_scale({k: got[k]}, {k: ref[k]}, rtol=CROSS_RTOL)
+            _numerics().assert_close_to_scale({k: got[k]}, {k: ref[k]}, rtol=CROSS_RTOL)
 
 
 @pytest.mark.standard
@@ -72,9 +78,10 @@ def test_default_reproduces_the_previous_package():
     cross-platform criterion above."""
     ref = np.load(DATA / "m8f_reference.npz")
     got = gen.cases()
-    _assert_matches_reference({k: ref[k] for k in ref.files}, got, numerics.is_reference())
+    _assert_matches_reference({k: ref[k] for k in ref.files}, got, _numerics().is_reference())
 
 
+@pytest.mark.standard
 def test_cross_platform_criterion_rejects_a_perturbed_reference():
     """Negative control: arrays off by 1e-7 relative (10x the bound) fail the tolerance branch."""
     ref = np.load(DATA / "m8f_reference.npz")

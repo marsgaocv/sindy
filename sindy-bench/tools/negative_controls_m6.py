@@ -31,8 +31,9 @@ DEFECTS = {
         "HistoryModel concatenates a list of trajectories before building delay windows, so "
         "windows span the boundary"),
     "delay-window-lag-order": (
-        "forecasting.py", "return np.hstack([y[k - j] for j in range(lags)]), y[k + reach], k",
-        "return np.hstack([y[k - lags + 1 + j] for j in range(lags)]), y[k + reach], k", 0,
+        # re-anchored at M8f (D-0044): lag_step adds the spacing `step`; same defect
+        "forecasting.py", "return np.hstack([y[k - j * step] for j in range(lags)]), y[k + reach], k",
+        "return np.hstack([y[k - (lags - 1 - j) * step] for j in range(lags)]), y[k + reach], k", 0,
         "forecasting",
         "delay_windows stores the lags oldest-first while forecast windows are newest-first"),
     "direct-target-off-by-one": (
