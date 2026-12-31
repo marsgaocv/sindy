@@ -144,3 +144,30 @@ Lead decisions:
 - Three parallel workstreams in separate worktrees.
 - Fresh development seeds: 6301–6330 for B, 6401–6430 for C. Smoke tests use throwaway seeds 9901–9906.
 - The tuning-report improvement in Phase A is display-only. `as_dict()` and the warnings stay unchanged, because frozen adapters record them.
+
+## D-0045 — M8f: Phase A merged and verified; Phase B and C findings; no default change (2026-12-30)
+Phase A (usability; contract v0.8 amendments, docs/contracts/CONTRACTS-v0.md):
+- Coefficient lookup by name: `coefficient(equation, term)`, `coefficients(as_dict=True)`.
+- Delay spacing `lag_step=s` (default 1, bitwise unchanged); `lags="auto"` tunes only L.
+- PDE simulation `simulate(u0, t | steps=)` on periodic grids (method of lines; weak-form models
+  integrate the strong form; RK45, rtol 1e-6, atol 1e-8 for PDE models; ODE defaults unchanged).
+- Saving delay and PDE models (format 3); plain continuous and discrete models still write
+  format 2; formats 1 and 2 still load.
+- Display-only candidate table in `summary_lines()`; `as_dict()`, warnings and checks unchanged.
+- Verification: identity gate 4540/4540 bitwise vs M7 at 48579307db (src unchanged since);
+  Full suite 1246 passed, 1 skipped at 5ffc0b6bd1; independent review not verified (M-1,
+  unjustified cross-platform tolerance) → fixed with a measured criterion → re-review verified
+  (research/upstream/reviews/M8f-A.md). Timing: results/m8f/perf/.
+Phase B (preregistered m8f-B-v1, seeds 6301–6330; research/m8f/M8F_B_REPORT.md):
+- Rollout criterion for discovery tuning: F1 0.511 → 0.743 (+0.232 [0.217, 0.245], p 7e-4);
+  recommend adopting (= E1).
+- Horizons (100, 250, 500) for continuous forecasting tuning: error −49 % chaotic, −43 %
+  non-chaotic, ~+9.5 s per fit; recommend adopting.
+- Same horizons for `lags="auto"`: −48 % chaotic but +5–7 % on two noisy non-chaotic systems;
+  recommend adopting only with a guard or not by default (user decision).
+- Wider delay search: not better (+6–7 %, n.s.) at 2–3× cost; do not adopt.
+Phase C (preregistered, seeds 6401–6430; research/m8f/M8F_C_REPORT.md):
+- Keep weak-form α = 0.05; relative α and column normalization hurt (−20 and −42 pp exact
+  recovery); validation-selected α +6.7 pp as an opt-in candidate; α = 0 best overall but fails
+  the heat-equation guard; a units-free threshold study is needed before any change.
+Lead decisions: no default changed and nothing re-frozen; defaults await the user's decision.

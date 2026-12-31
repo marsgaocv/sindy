@@ -1,4 +1,4 @@
-# Public contracts: CONTRACTS-v0.8 (frozen at M2; C9 frozen under D-0009; C5 clarified by D-0011, amended by D-0016; wording aligned and C8 frozen at M7 by D-0031; API v2 amendments by D-0039; M8d usability amendments by D-0041; M8f Phase A amendments, decision record pending)
+# Public contracts: CONTRACTS-v0.8 (frozen at M2; C9 frozen under D-0009; C5 clarified by D-0011, amended by D-0016; wording aligned and C8 frozen at M7 by D-0031; API v2 amendments by D-0039; M8d usability amendments by D-0041; M8f Phase A amendments by D-0045)
 
 Status: frozen at the M2 gate (plan §4 M2: "Freeze first public contracts and dependency policy").
 Changing a frozen item requires a new decision record (D-xxxx) and a version bump here. M3 implements
@@ -168,7 +168,7 @@ C1–C8 are unchanged by this version.
 - **C9 extras:** unchanged; no `examples` extra was added (matplotlib for the example scripts is
   installed separately).
 
-## v0.8 amendments (M8f Phase A, decision record pending): usability features. These supersede the corresponding sentences above; the original text is kept
+## v0.8 amendments (M8f Phase A, D-0045): usability features. These supersede the corresponding sentences above; the original text is kept
 - **C2 accessors:** `coefficients(as_dict=False)` gains `as_dict=True`, giving
   `{equation: {term: value}}` with the nonzero coefficients (state names and term names as
   printed); `coefficient(equation, term)` returns one value (equation: a state name or the printed
@@ -188,7 +188,9 @@ C1–C8 are unchanged by this version.
   `RolloutStatus` as ODE models (NaN after the last valid time). `simulate`'s `method`, `rtol`,
   `atol` defaults are written as None: "LSODA", 1e-12, 1e-12 for ODE models (unchanged) and
   "RK45", 1e-6, 1e-8 for PDE models.
-- **C8 serialization:** format version 3 (versions 1 and 2 still read). It adds delay models
+- **C8 serialization:** format version 3 (versions 1 and 2 still read). Plain continuous and
+  discrete models keep writing version 2 (no `pde` key), so older releases can still read them;
+  version 3 is written only for delay and PDE models. It adds delay models
   (`kind: "delay"`, a `delay` block with lags, lag_step, the window convention, sampling, names
   and fitted window ends) and PDE models (a `pde` block with the grid coordinates, periodic flags
   and axis names, and the field form; PDE and weak-form libraries serialize their parameters,
@@ -228,7 +230,7 @@ C1–C8 are unchanged by this version.
   native equation format, selection `checks`, PDE ridge warning, `library_probe` load check,
   array protocol on results. Numerical algorithms, selection and defaults unchanged; C1, C3, C6,
   C8 (format version) and C9 unchanged.
-- **v0.7 → v0.8 (2026-12-30, M8f Phase A, decision record pending).** Usability features (see the
+- **v0.7 → v0.8 (2026-12-30, M8f Phase A, D-0045).** Usability features (see the
   v0.8 amendments): coefficient lookup by name, delay spacing `lag_step`, PDE simulation, saving
   delay and PDE models (format version 3), candidate table in the selection summary. Defaults
   and existing outputs unchanged (default `lag_step=1` and ODE simulation bit for bit); C1, C3,

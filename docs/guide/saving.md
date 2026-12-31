@@ -84,4 +84,6 @@ with `load(path, library=...)`, and it is checked on a small probe field.
 The direct forecaster and the baselines raise `NotImplementedError` when saved. For these,
 keep the code that fits them. The tuning report is never saved; save
 `model.selection.as_dict()` with `json` if you need it. Files written by earlier versions of
-the package (format versions 1 and 2) still load.
+the package (format versions 1 and 2) still load. Ordinary continuous and discrete models are
+still written as version 2, so older versions of the package can read them; delay and PDE models
+need version 3.

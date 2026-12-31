@@ -146,3 +146,21 @@ off by 1e-9 relative.
   kernel. Bitwise equality would depend on which runner hardware GitHub assigns. Not adopted.
 - **Change the generators to use `z*z` and correctly rounded functions:** that would change
   frozen M7 files. Not done; noted for any future generator version.
+
+## M8f addendum: `lag_step` reference test (tests/sindy/test_m8f_lag_step.py)
+Standard-suite test comparing the default `lag_step=1` against arrays recorded with the package
+before `lag_step` existed (af9649b317). Bitwise on the reference environment (`is_reference()`).
+Elsewhere, measured on the reference host with emulated OpenBLAS kernels (OMP/OpenBLAS 1 thread):
+
+| Kernel | Worst key | max |got − ref| / channel scale |
+|---|---|---|
+| Haswell | `delay_simulate` | 3.29e-10 |
+| Sandybridge | `auto_forecast` | 5.35e-10 |
+
+200-step delay rollouts amplify ulp-level coefficient differences, so these sit above the 1e-12
+catalog criterion. Criterion: 1e-8 of channel scale (~19x the worst case); report floats within
+1e-8·|ref| + 1e-10 (largest measured: 1.6e-12 on a rollout score of 7.8e-12); discrete report
+fields exact (identical under both kernels). Negative control: a 1e-7 perturbation of the reference
+is rejected at the tolerance branch (9.5x–61x over the bound per array; `tuned_coef` is all zeros in
+the reference and so cannot discriminate; `tuned_report` covers that case). Another libm
+(glibc >= 2.28) not yet measured. Independently re-reviewed (research/upstream/reviews/M8f-A.md).
