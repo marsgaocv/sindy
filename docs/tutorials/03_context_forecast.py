@@ -56,7 +56,10 @@ print(f"batch: {len(models)} models, states {batch.x.shape}, ok = {batch.ok}, "
 
 # 3. autotune=True, objective="forecasting": context-internal selection (chronological
 #    train | gap | valid split of the context, rollout criterion). refit="all" refits the
-#    chosen settings on the whole context, gap included.
+#    chosen settings on the whole context, gap included. The validation block (125 samples)
+#    is shorter than the default forecasting horizons of 250 and 500 steps, so only the
+#    100-step horizon is scored; the dropped horizons are listed in `sel.checks` (and raised
+#    as a UserWarning).
 tuned_model = sindy.fit(contexts[0], dt, autotune=True, objective="forecasting",
                         tuning=sindy.select.Options(refit="all"))
 tuned = tuned_model.forecast(steps=horizon)
@@ -88,6 +91,7 @@ np.testing.assert_array_equal(models[0].coefficients(),
                               sindy.fit(contexts[0], dt, library=cubic).coefficients())
 assert not sel.fallback and nrmse(tuned.x, truths[0]) < 1e-3   # selection found degree 3
 assert sel.chosen_config["library"]["degree"] == 3
+assert any("horizons [250, 500]" in c for c in sel.checks)
 assert short.selection.fallback and short.selection.warnings
 np.testing.assert_allclose(timed.states, one.x, rtol=0, atol=1e-10)
 np.testing.assert_allclose(timed_tuned.states, tuned.x, rtol=0, atol=1e-10)
