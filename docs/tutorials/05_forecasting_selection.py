@@ -3,12 +3,15 @@
 Run: PYTHONPATH=src python docs/tutorials/05_forecasting_selection.py
 
 A damped Duffing oscillator  x' = v,  v' = -x - x^3 - 0.1 v  observed with 1 % noise on one
-trajectory. objective="forecasting" scores every candidate of the pool by its multi-step
-rollout error on a chronologically later validation block (horizons 10, 25, 50 steps by
-default; failed rollouts are charged the maximum error) and takes the simplest candidate
-within the 5 % tolerance of the best. We then forecast 150 steps past the end of the data
-(never seen by fitting or selection) and compare with the clean integrated truth, the default
-fit, the discovery-selected fit and two baselines (persistence and a linear AR model).
+trajectory. objective="forecasting" scores every candidate of the pool by its simulation error
+on a chronologically later validation block (horizons 100, 250, 500 steps by default; failed
+rollouts are charged the maximum error) and takes the simplest candidate within the 5 %
+tolerance of the best. Here the validation block has 250 samples, so the 250- and 500-step
+horizons do not fit: they are dropped and the report says so in `model.selection.checks`
+(also raised as a UserWarning). objective="discovery" uses the same simulation error over
+short horizons (10, 25, 50 steps). We then forecast 150 steps past the end of the data (never
+seen by fitting or selection) and compare with the clean integrated truth, the default fit,
+the discovery-selected fit and two baselines (persistence and a linear AR model).
 """
 import numpy as np
 from scipy.integrate import solve_ivp
@@ -71,7 +74,10 @@ assert errors["objective='forecasting'"] < 0.05
 assert errors["default fit"] > 0.5                   # degree 2 cannot represent x^3
 best_baseline = min(errors["Persistence"], errors["LinearAR(order=4)"])
 assert errors["objective='forecasting'"] < best_baseline / 10
-# Here the discovery rule drops the weak damping term (tutorial 04, results/reports/
-# m6c_pilot.md), and its forecast is worse than the forecasting pick.
-assert errors["objective='discovery'"] > 2 * errors["objective='forecasting'"]
+assert any("horizons [250, 500]" in c for c in rep.checks)   # reduced to fit the data
+# Discovery tuning (simulation error over 10/25/50 steps) also keeps the damping term here and
+# forecasts as well as the forecasting pick.
+assert disc.selection.criterion == "rollout"
+assert abs(disc.coefficients()[disc.term_names.index("v"), 1] + 0.1) < 0.02
+assert errors["objective='discovery'"] < 0.05
 print("05_forecasting_selection: all checks passed")
