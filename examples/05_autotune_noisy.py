@@ -47,7 +47,6 @@ TRUE = {("x", 0): -SIGMA, ("y", 0): SIGMA, ("x", 1): RHO, ("y", 1): -1.0, ("x z"
 names = ["x", "y", "z"]
 configs = {
     "default": {},
-    # expected: both discovery runs warn that the forecasting criterion prefers another model
     "autotune (discovery)": dict(autotune=True),
     "autotune (discovery, 4 valid. blocks)": dict(
         autotune=True, tuning=sindy.select.Options(n_validation_blocks=4)),
@@ -134,9 +133,11 @@ print("figure:", os.path.join(FIG_DIR, "05_autotune_noisy.png"))
 # ---- honest checks ----------------------------------------------------------------------------
 assert results["default"]["tp"] == 7
 assert results["threshold='auto'"]["tp"] == 7 and results["threshold='auto'"]["fp"] == 0
-assert results["autotune (forecasting)"]["tp"] == 7
-assert results["autotune (forecasting)"]["rel_err"] < 0.05
+for k in ("autotune (discovery)", "autotune (discovery, 4 valid. blocks)",
+          "autotune (forecasting)"):
+    assert results[k]["tp"] == 7 and results[k]["fp"] == 0, (k, results[k])
+    assert results[k]["rel_err"] < 0.05, (k, results[k])
 assert all(r["valid"] > 1.0 for k, r in results.items() if r["tp"] == 7)
-# NOT asserted (finding): autotune with the default objective="discovery" drops the true -y term
-# of the y equation at 2 % noise, even with 4 validation blocks (1-SE rule).
+# Both objectives score candidates by simulation error on the validation block (discovery over
+# 10/25/50 steps, forecasting over 100/250/500); here they pick the same model.
 print("05_autotune_noisy: checks passed")
