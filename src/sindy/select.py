@@ -1284,8 +1284,10 @@ def tune_context(context, *, kind, dt, u, lags, library, optimizer, differentiat
             axes["differentiations"] = [differentiation]
         if optimizer is not None:
             axes["thresholds"] = ()
+        # v1 context selection keeps the short horizons (documented; E1 changes sindy.fit only)
         m = tune(context, dt=dt, u=u, objective="forecasting", refit="all", library=library,
-                 optimizer=optimizer, differentiation=differentiation, horizons=horizons,
+                 optimizer=optimizer, differentiation=differentiation,
+                 horizons=DEFAULT_HORIZONS if horizons is None else horizons,
                  **axes, **fit_kw)
         rep = m.selection
         msg = next((w for w in rep.warnings if w.startswith("frozen-default")), "") \

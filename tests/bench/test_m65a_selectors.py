@@ -246,4 +246,8 @@ def test_selectors_never_touch_test_data_or_truth(tmp_path):
     assert ma["identity"]["S7_per_unit"]["ok"]
     assert ma["T1"] == mb["T1"] and ma["T3"] == mb["T3"]
     assert ma["identity"]["T1_T3_coefficients"]["equal"]
-    assert ma["identity"]["S1_equals_production"] and ma["identity"]["S2_equals_production"]
+    # E1 (D-0046): production discovery tuning adopted S2's rule (rollout criterion, tolerance
+    # rule), so S2 equals both production objectives here and S1 (derivative) no longer does
+    assert ma["identity"]["S2_equals_production"]
+    assert a["S2"] == ma["identity"]["production_chosen"]["discovery"]
+    assert ma["identity"]["S1_refit_equals_tuned"] and ma["identity"]["S2_refit_equals_tuned"]

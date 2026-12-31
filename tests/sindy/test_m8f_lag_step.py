@@ -77,7 +77,7 @@ def test_default_reproduces_the_previous_package():
     """Bit for bit on the reference numerical environment; elsewhere within the measured
     cross-platform criterion above."""
     ref = np.load(DATA / "m8f_reference.npz")
-    got = gen.cases()
+    got = gen.cases(pre_e1_explicit=True)       # E1 changed only the tuning default
     _assert_matches_reference({k: ref[k] for k in ref.files}, got, _numerics().is_reference())
 
 

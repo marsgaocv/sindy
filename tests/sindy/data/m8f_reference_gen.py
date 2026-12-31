@@ -11,7 +11,9 @@ import numpy as np
 import sindy
 
 
-def cases():
+def cases(pre_e1_explicit=False):
+    """pre_e1_explicit: spell out the discovery criterion that was the default when the
+    reference was written (derivative; E1, D-0046 made rollout the default)."""
     t = np.arange(0, 30, 0.02)
     x = np.c_[np.sin(t) + 0.3 * np.sin(2.1 * t), np.cos(1.3 * t)]
     u = np.c_[np.sin(0.7 * t)]
@@ -32,12 +34,15 @@ def cases():
     out["auto_forecast"] = ma.forecast(steps=100).x
     rep = ma.selection.as_dict()
     rep.pop("wall_time")
+    rep.pop("schema", None)              # report schema 2 (E1) adds only this key
     out["auto_report"] = np.array(json.dumps(rep, sort_keys=True))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        mt = sindy.fit(x[:600], t[:600], autotune=True)
+        kw = {"tuning": sindy.select.Options(criterion="derivative")} if pre_e1_explicit else {}
+        mt = sindy.fit(x[:600], t[:600], autotune=True, **kw)
     rep = mt.selection.as_dict()
     rep.pop("wall_time")
+    rep.pop("schema", None)              # report schema 2 (E1) adds only this key
     out["tuned_report"] = np.array(json.dumps(rep, sort_keys=True))
     out["tuned_coef"] = mt.coefficients()
     ode = sindy.fit(x, t)

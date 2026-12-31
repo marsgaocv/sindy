@@ -125,7 +125,10 @@ The gains come from the scale cells where α = 0.05 collapses. Exact recovery fo
   paired with a held-out-block threshold selection; α selection alone, with a fixed threshold,
   was not tested here.
 * A **fixed α = 0 with the same truth-free threshold procedure is statistically
-  indistinguishable from auto, at one sixth of the selection cost**. The real lever is the
+  indistinguishable from auto, at one sixth of the selection cost** (seed-cluster sign-flip test
+  p = 0.13; the supplementary case-level sign test on discordant pairs, 78 : 108, gives p = 0.033
+  in favour of α = 0, so if anything α = 0 is slightly better; lead note after review). The real
+  lever is the
   threshold selection plus a small α, not the α search.
 * If something is offered, the simpler and cheaper option is to document or offer the
   held-out threshold selection with `alpha=0` (or a tiny α) for weak-form fits.
