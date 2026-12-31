@@ -29,7 +29,7 @@ def test_candidate_table_columns_and_order():
              {"index": 2, "derivative": float("nan"), "n_terms": None, "failed": "X: y"}]
     rep = _report(table, POOL, chosen=0)
     lines = rep.candidate_lines()
-    assert lines[0] == "  candidates (all 3 by validation derivative; * = chosen):"
+    assert lines[0] == "  candidates (all 3 by validation derivative error; * = chosen):"
     head = lines[1].split()
     assert head == ["#", "degree", "threshold", "terms", "derivative"]  # alpha, diff. fixed
     rows = [ln.split() for ln in lines[2:]]
@@ -51,11 +51,13 @@ def test_chosen_is_always_shown_and_long_pools_are_cut():
     assert ids == ["0", "1", "2", "3", "*17"]
 
 
-def test_no_table_without_scores_and_as_dict_unchanged():
+def test_no_table_without_scores_and_as_dict_keys():
     rep = _report([], POOL, chosen=0)
     assert rep.candidate_lines() == []
     d = rep.as_dict()
-    assert set(d) == {"objective", "criterion", "rule", "pool", "table", "chosen",
+    # schema 2 (E1, D-0046) adds only the "schema" key; checks stay out of as_dict()
+    assert d["schema"] == 2
+    assert set(d) == {"schema", "objective", "criterion", "rule", "pool", "table", "chosen",
                       "chosen_config", "selection", "split", "n_fits", "wall_time", "failures",
                       "warnings", "settings", "refit", "fallback"}
 

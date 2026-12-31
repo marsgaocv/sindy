@@ -533,13 +533,16 @@ def noisy_weak(level, seed=11):
     return X_WEAK + level * np.std(X_WEAK) * rng.standard_normal(X_WEAK.shape)
 
 
-@oracle(1e-12, "one-standard-error rule (4 validation blocks, 5 % noise, discovery): the "
+@oracle(1e-12, "one-standard-error rule (4 validation blocks, 5 % noise, discovery, derivative "
+               "criterion): the "
                "recorded SE equals std(unit losses of best, ddof=1)/√4 and the bound, the "
                "number of eligible candidates and the chosen index equal the rule recomputed "
                "from the table (on this fixture SE and SD select different candidates)")
 def sel_one_se_rule():
+    # criterion pinned (E1, D-0046: discovery now defaults to the rollout criterion); this oracle
+    # checks the 1-SE mechanics on the derivative column, where the fixture separates SE and SD
     m = sindy.fit(noisy_weak(0.05), dt=DT, tune=True, objective="discovery", n_valid_blocks=4,
-                  **{**SEL_KW, "n_thresholds": 8})
+                  criterion="derivative", **{**SEL_KW, "n_thresholds": 8})
     rep = m.selection
     t = rep.table
     want, n_el = own_rule(t, "derivative", "1se")

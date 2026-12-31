@@ -60,7 +60,16 @@ DEFAULT_REFERENCE = _diff.SavitzkyGolay(left=4, right=4, order=3, iwindow=True)
 CRITERIA = {"derivative": ("derivative", "min"), "one_step": ("one_step", "min"),
             "rollout": ("rollout", "min"), "stability": ("stability", "max"),
             "aic": ("aic", "min"), "bic": ("bic", "min")}
-OBJECTIVES = {"discovery": "derivative", "forecasting": "rollout"}
+# E1 (D-0046; evidence M6.5a and M8f Phase B): both objectives score candidates by validation
+# simulation (rollout) error; discovery over short horizons (fidelity of the identified equations),
+# forecasting over long ones. Before E1 discovery used the derivative criterion; pass
+# criterion="derivative" (and horizons=(10, 25, 50) for forecasting) to reproduce it.
+OBJECTIVES = {"discovery": "rollout", "forecasting": "rollout"}
+OBJECTIVE_HORIZONS = {"discovery": DEFAULT_HORIZONS, "forecasting": (100, 250, 500)}
+CRITERION_LABELS = {"derivative": "derivative error", "one_step": "one-step prediction error",
+                    "rollout": "simulation error", "stability": "support stability",
+                    "aic": "AIC", "bic": "BIC"}
+REPORT_SCHEMA = 2         # as_dict() layout version; 2 adds "schema" (E1, D-0046)
 
 
 # =========================================================================== splits
@@ -442,7 +451,9 @@ class Options:
     """Rarely changed tuning settings for sindy.fit(..., tuning=Options(...)); the defaults are
     those of sindy.select.tune. refit: True (training + validation segments), "all" (all of x)
     or False (the training fit). criterion: "derivative", "one_step", "rollout" (simulation
-    error), "stability", "aic", "bic"; None follows the objective."""
+    error), "stability", "aic", "bic"; None follows the objective (simulation error for both).
+    horizons: validation simulation horizons in steps; None follows the objective (discovery
+    10/25/50, forecasting 100/250/500)."""
     max_fits: int = DEFAULT_BUDGET
     validation_fraction: float = 0.25
     split: str = "block"
@@ -497,7 +508,7 @@ class SelectionReport:
 
     def as_dict(self) -> dict:
         return _jsonable({
-            "objective": self.objective, "criterion": self.criterion, "rule": self.rule,
+            "schema": REPORT_SCHEMA, "objective": self.objective, "criterion": self.criterion, "rule": self.rule,
             "pool": [_config_dict(c) for c in self.pool], "table": self.table,
             "chosen": self.chosen, "chosen_config": self.chosen_config,
             "selection": self.selection, "split": self.split, "n_fits": self.n_fits,
@@ -508,10 +519,15 @@ class SelectionReport:
 
     def summary_lines(self) -> list:
         sel = self.selection
-        lines = [f"selection: objective={self.objective}, criterion={self.criterion}, "
-                 f"rule={self.rule}" + (f" (SE {sel['se']:.3g})" if sel.get("se") is not None
-                                        else f" (tolerance {sel.get('tolerance')})"
-                                        if self.rule == "tolerance" else "")]
+        hz = (self.settings or {}).get("horizons_used") or (self.settings or {}).get("horizons")
+        label = CRITERION_LABELS.get(self.criterion, self.criterion)
+        if self.criterion == "rollout" and hz:
+            label += " over " + "/".join(str(h) for h in hz) + " steps"
+        lines = [f"selection: objective={self.objective}, criterion={label} "
+                 f"(\"{self.criterion}\"), rule={self.rule}"
+                 + (f" (SE {sel['se']:.3g})" if sel.get("se") is not None
+                    else f" (tolerance {sel.get('tolerance')})" if self.rule == "tolerance"
+                    else "")]
         c = self.chosen_config
         if c is not None:
             lines.append(f"  chosen #{self.chosen}: {_short(c)}")
@@ -565,7 +581,8 @@ class SelectionReport:
         w = [max(len(x[j]) for x in [head] + body) for j in range(len(head))]
         shown = f"best {min(n, len(self.pool))} of {len(self.pool)}" \
             if len(self.pool) > n else f"all {len(self.pool)}"
-        out = [f"  candidates ({shown} by validation {col}; * = chosen):"]
+        out = [f"  candidates ({shown} by validation {CRITERION_LABELS.get(col, col)}; "
+               "* = chosen):"]
         out += ["    " + "  ".join(x.ljust(wj) for x, wj in zip(row, w)).rstrip()
                 for row in [head] + body]
         return out
@@ -1055,7 +1072,8 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
                      feature_names, control_names, time_unit)
     reference = DEFAULT_REFERENCE if reference is None else reference
     warn, checks = [], []
-    hz = tuple(DEFAULT_HORIZONS if horizons is None else (int(h) for h in horizons))
+    hz = tuple(OBJECTIVE_HORIZONS[objective] if horizons is None else
+               (int(h) for h in horizons))
     if not hz or min(hz) < 1:
         raise ValueError("horizons must be positive step counts")
     # purge from the pool's differentiation/lag axes (known before any data-scaled threshold)
@@ -1093,7 +1111,9 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
     vlen = min(sum(s.n for s in un) for f in sp.folds for un in f.valid)
     if not short and max(hz) > vlen - 1:
         kept = tuple(h for h in hz if h <= vlen - 1)
-        warn.append(f"horizons {[h for h in hz if h > vlen - 1]} exceed the validation length "
+        # E1: the long forecasting defaults are reduced to what the validation block holds;
+        # that is reported as a check, an explicit horizons= that does not fit still warns
+        (warn if horizons is not None else checks).append(f"horizons {[h for h in hz if h > vlen - 1]} exceed the validation length "
                     f"({vlen} samples) and were dropped" + ("" if kept else
                                                             f"; using horizon {vlen - 1}"))
         hz = kept or (vlen - 1,)

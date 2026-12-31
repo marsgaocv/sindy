@@ -26,21 +26,33 @@ report = model.selection          # SelectionReport; report.as_dict() is JSON-re
 again = sindy.fit(X_valid, dt, **model.settings)          # refit the chosen settings
 ```
 
-**Caution on noisy data.** With the default `objective="discovery"`, tuning can drop true
-terms on noisy data. In the noisy-Lorenz tutorial (2 % noise, `examples/05_autotune_noisy.ipynb`)
-`autotune=True` lost the −y term and returned ρ ≈ 25.5, while `objective="forecasting"`
-recovered all seven terms. In our tests the forecasting objective was the more reliable of the
-two on noisy data (§9). Compare both, and read the diagnostics below.
+**What the two objectives score.** Both score each candidate by its validation *simulation
+error*: the candidate model is simulated from validation states and compared with the observed
+validation data (criterion `"rollout"`).
+- `objective="discovery"` (the default) uses short horizons, 10, 25 and 50 steps. It asks
+  whether the identified equations reproduce the local dynamics.
+- `objective="forecasting"` uses long horizons, 100, 250 and 500 steps. Horizons that do not fit
+  in the validation data are dropped, with a message (see the diagnostics below).
+
+Before this change (E1) the discovery objective scored the error of the fitted derivatives instead. On
+noisy data that rule often dropped true terms. In preregistered tests (30 fresh seeds, 6 systems,
+noise 0–10 %) simulation error raised the support F1 from 0.51 to 0.74 and exact recovery by 14
+points, and the long horizons cut forecasting error by 43–49 % (§9). To reproduce the earlier
+behaviour, pass `tuning=sindy.select.Options(criterion="derivative")` or, for forecasting,
+`Options(horizons=(10, 25, 50))`. Settings you pass explicitly are always used as given.
 
 ### Diagnostics after tuning
 After tuning, `model.selection.checks` lists diagnostic messages. They also appear in
 `model.summary()`, and `sindy.fit` raises each one as a `UserWarning`. They never change the
 selected model.
 
-- **Criteria disagree** (`objective="discovery"`): the rollout (forecasting) criterion,
-  evaluated on the same candidates, prefers a model with different terms (for candidates
-  with different libraries, a different number of terms). Refit
-  with `objective="forecasting"` and compare the two models.
+- **Criteria disagree** (only with `criterion="derivative"`): the simulation-error criterion,
+  evaluated on the same candidates, prefers a model with different terms (for candidates with
+  different libraries, a different number of terms). Compare with the default criterion.
+- **Horizons reduced**: a default horizon longer than the validation data was dropped (common
+  with `objective="forecasting"` on one short trajectory). Give more validation data, or pass
+  `Options(horizons=...)` to choose them yourself; an explicit horizon that does not fit is
+  dropped too and recorded in `model.selection.warnings`.
 - **Long rollout diverges** (delay and discrete models): validation scores only short
   rollouts (10, 25 and 50 steps by default), but the selected model diverges when simulated
   across the whole validation block. Check `forecast(...).ok` before trusting the forecasts,
@@ -77,8 +89,8 @@ Explicit values are never changed. Without anything to tune, `sindy.fit` is the 
 | `validation_fraction` (0.25) | share of the data used for validation (`valid_fraction`) |
 | `split` ("block") | `"block"` or `"rolling"` for one trajectory (`scheme`) |
 | `n_folds` (3), `n_validation_blocks` (1) | rolling folds; validation units in a block split (`n_valid_blocks`) |
-| `criterion` (None: from the objective), `rule` ("auto"), `tolerance` (0.05) | §3, §4 |
-| `horizons` (None: 10, 25, 50 steps), `n_origins` (20) | rollout criterion |
+| `criterion` (None: simulation error, `"rollout"`), `rule` ("auto"), `tolerance` (0.05) | §3, §4 |
+| `horizons` (None: 10, 25, 50 steps for discovery; 100, 250, 500 for forecasting; 10, 25, 50 for delay and discrete models), `n_origins` (20) | simulation-error criterion |
 | `n_bootstrap` (8) | stability refits per candidate (0 skips them) |
 | `n_thresholds` (10), `seed` (0) | sparsity-grid size; bootstrap seed |
 | `refit` (True) | §5 |
@@ -313,14 +325,23 @@ These come from our tests on simulated systems: 10 seeds, 4 ODE systems plus 2 p
 observed views, one sample size per system, noise 0/1/5 %, one validation trajectory. They are
 observations, not general guarantees.
 
-- **Discovery at high noise.** With one validation unit, `objective="discovery"` (derivative
-  criterion, 5 % tolerance, fewest-terms tie-break) underfit clearly at 5 % noise: on average
+- **Discovery at high noise (before E1, derivative criterion).** With one validation unit, the
+  former discovery rule (derivative criterion, 5 % tolerance, fewest-terms tie-break) underfit
+  clearly at 5 % noise: on average
   2.0, 1.8 and 2.2 of 4 true terms on the oscillator, Van der Pol and Duffing. At 1 % it underfit
   only on the oscillator. In these tests, the forecasting objective had the higher support F1 on
   average. With noisy data, compare both objectives, inspect `model.selection.table`, and prefer
   several validation units so that the 1-SE rule applies (several validation trajectories, or the
   internal split with `Options(n_validation_blocks=k)`).
-- **Selection can be worse than the defaults.** Under 5 % noise, forecasting selection forecast
+- **Simulation error for discovery (E1).** On fresh seeds through `sindy.fit(..., autotune=True)`
+  (single trajectory, internal split, 720 cases) the simulation-error criterion raised the
+  support F1 from 0.511 to 0.743 (95 % CI of the gain [0.217, 0.245]) and exact recovery by 14
+  points (research/m8f/M8F_B_REPORT.md).
+- **Long horizons for forecasting (E1).** With horizons 100/250/500 the tuned forecasting error
+  fell by 49 % on chaotic and 43 % on non-chaotic systems, at about 9.5 s extra per fit. For
+  delay models (`lags="auto"`) long horizons helped on chaotic data but were 5–7 % worse on two
+  noisy non-chaotic systems, so they stay opt-in there: `tuning=Options(horizons=(100, 250, 500))`.
+- **Selection can be worse than the defaults (before E1, short horizons).** Under 5 % noise, forecasting selection forecast
   worse than the default configuration on the oscillator (score 0.147 vs 0.108) and on Lorenz
   (1.19 vs 0.63); at 1 % it was better on every system. On Lorenz (dt = 0.002) the default rollout
   horizons (10/25/50 steps) are far shorter than the forecast horizon of interest. Set
