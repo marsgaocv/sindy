@@ -34,7 +34,7 @@ validation data (criterion `"rollout"`).
 - `objective="forecasting"` uses long horizons, 100, 250 and 500 steps. Horizons that do not fit
   in the validation data are dropped, with a message (see the diagnostics below).
 
-Before this change (E1) the discovery objective scored the error of the fitted derivatives instead. On
+Earlier versions scored the discovery objective by the error of the fitted derivatives instead. On
 noisy data that rule often dropped true terms. In preregistered tests (30 fresh seeds, 6 systems,
 noise 0–10 %) simulation error raised the support F1 from 0.51 to 0.74 and exact recovery by 14
 points, and the long horizons cut forecasting error by 43–49 % (§9). To reproduce the earlier
@@ -325,7 +325,7 @@ These come from our tests on simulated systems: 10 seeds, 4 ODE systems plus 2 p
 observed views, one sample size per system, noise 0/1/5 %, one validation trajectory. They are
 observations, not general guarantees.
 
-- **Discovery at high noise (before E1, derivative criterion).** With one validation unit, the
+- **Discovery at high noise (earlier derivative criterion).** With one validation unit, the
   former discovery rule (derivative criterion, 5 % tolerance, fewest-terms tie-break) underfit
   clearly at 5 % noise: on average
   2.0, 1.8 and 2.2 of 4 true terms on the oscillator, Van der Pol and Duffing. At 1 % it underfit
@@ -333,15 +333,15 @@ observations, not general guarantees.
   average. With noisy data, compare both objectives, inspect `model.selection.table`, and prefer
   several validation units so that the 1-SE rule applies (several validation trajectories, or the
   internal split with `Options(n_validation_blocks=k)`).
-- **Simulation error for discovery (E1).** On fresh seeds through `sindy.fit(..., autotune=True)`
+- **Simulation error for discovery.** On fresh seeds through `sindy.fit(..., autotune=True)`
   (single trajectory, internal split, 720 cases) the simulation-error criterion raised the
   support F1 from 0.511 to 0.743 (95 % CI of the gain [0.217, 0.245]) and exact recovery by 14
-  points (research/m8f/M8F_B_REPORT.md).
-- **Long horizons for forecasting (E1).** With horizons 100/250/500 the tuned forecasting error
+  points.
+- **Long horizons for forecasting.** With horizons 100/250/500 the tuned forecasting error
   fell by 49 % on chaotic and 43 % on non-chaotic systems, at about 9.5 s extra per fit. For
   delay models (`lags="auto"`) long horizons helped on chaotic data but were 5–7 % worse on two
   noisy non-chaotic systems, so they stay opt-in there: `tuning=Options(horizons=(100, 250, 500))`.
-- **Selection can be worse than the defaults (before E1, short horizons).** Under 5 % noise, forecasting selection forecast
+- **Selection can be worse than the defaults (earlier short forecasting horizons).** Under 5 % noise, forecasting selection forecast
   worse than the default configuration on the oscillator (score 0.147 vs 0.108) and on Lorenz
   (1.19 vs 0.63); at 1 % it was better on every system. On Lorenz (dt = 0.002) the default rollout
   horizons (10/25/50 steps) are far shorter than the forecast horizon of interest. Set
