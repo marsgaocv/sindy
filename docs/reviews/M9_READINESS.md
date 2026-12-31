@@ -11,7 +11,7 @@ started. No sealed data has been generated or read.**
 | Package | API v2 with E1 tuning defaults; Full suite, negative controls, independent reviews; CI green on GitHub (cross-platform numerics diagnosed, D-0042) |
 | Benchmark protocol | SINDy-Bench protocol v2 frozen at M7 (scoring, failure policy, statistics, timing, code counts) |
 | Development baselines | 4 settings over every declared development case (seeds 7001–7005, 6,720 instances): default and PySINDy reference from M7; selected and history re-frozen for E1 (FREEZE_MANIFEST_v3) |
-| Change control | Freeze manifests v1, v2 (M7) and v3 (E1); the untuned default is bitwise identical to M7 |
+| Change control | Freeze manifests v1, v2 (M7) and v3 (E1); the untuned default is bitwise identical to M7; protocol amendment `docs/bench/SINDY_BENCH_PROTOCOL_v2_AMENDMENT_E1.md` redefines the selected setting (the frozen protocol text still describes the derivative criterion) |
 | Harness | Sandboxed workers, `purpose: test` refused outside custody, resumable runs, journals |
 
 ## 2. Gaps before M9 can start
