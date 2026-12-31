@@ -1,5 +1,17 @@
 # Next
 
+**M8f (D-0044/D-0045): Phase A merged and VERIFIED (re-review verified); Phase B and C studies done; no
+default changed; local only, NOT pushed.** Report results/reports/m8f_report.md. Branch
+rsi/continuous (eafd22494c+). Identity gate 4540/4540 bitwise vs M7 (results/m8f/identity), Full
+suite 1246 passed 1 skipped (results/m8f/verify), timing results/m8f/perf (no slowdown flagged),
+review research/upstream/reviews/M8f-A.md. Gate run data archived in
+/home/mars/sindy_archive/worktree_runs/m8f-verify (checksums in runs_sha256.txt). STOPPED for the
+user's review. Open decisions: E1 bundle re-freeze (rollout criterion for discovery, horizons
+100/250/500 for forecasting tuning, report labels); delay lags="auto" horizons (guard or opt-in);
+weak-form alpha="auto" opt-in and a units-free threshold study; reject wider delay search; push
+of M8f. No push, sealed data, RSI-I, release or M9.
+
+## Earlier state (M8d)
 **M8d (D-0041): usability fixes verified; M8a–M8d pushed to GitHub main (see research/push/M8_PUSH_AUDIT.md).**
 Report results/reports/m8d_report.md. STOPPED for discussion. Open decisions: E1 (U1/U3 defaults),
 weak-form ridge scaling (U2), delay spacing and search space (U10), PDE simulate/tune/save (U8),
