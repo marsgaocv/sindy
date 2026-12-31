@@ -59,10 +59,11 @@ x0' = -0.100 x0 + 2.000 x1
 x1' = -2.000 x0 - 0.100 x1
 ```
 
-**Caution: tuning on noisy data.** With noisy data, the default tuning objective
-(`autotune=True`, which means `objective="discovery"`) can drop true terms. In our tests
-`objective="forecasting"` was more reliable; compare both. `sindy.fit` warns when the two
-criteria select different terms (`docs/guide/selection.md`).
+**How tuning scores candidates.** Each candidate is simulated from validation states and
+compared with the validation data (simulation error): over 10, 25 and 50 steps for the default
+`objective="discovery"`, over 100, 250 and 500 steps for `objective="forecasting"`. On noisy data
+tuning can still pick a poor model; read the warnings and `model.selection.table`, and check
+the model on data it has not seen (`docs/guide/selection.md`).
 
 Use the model:
 ```python

@@ -84,8 +84,9 @@ z_k = [y_k, y_{k-1}, …, y_{k-L+1}] (and u_k with inputs). Its terms are named 
   span only 0.08 time units. Terms are then named `x0[k-5]`, `x0[k-10]`, …; windows passed to
   `simulate`, `predict_next` or `forecast(x)` need `window_rows` rows. The default `lag_step=1`
   uses consecutive samples.
-- **Tuning L**: `lags="auto"` chooses L from (1, 2, 4, 8) on validation data, `lags=[2, 4]` from
-  the given values (`docs/guide/selection.md`). With `lag_step=s` the same L values are searched
+- **Tuning L**: `lags="auto"` chooses L from (1, 2, 4, 8) by simulation error over 10, 25 and
+  50 steps on validation data, `lags=[2, 4]` from the given values (`docs/guide/selection.md`;
+  longer horizons: `tuning=sindy.select.Options(horizons=...)`). With `lag_step=s` the same L values are searched
   at that spacing (s itself is not tuned). Defaults are the package defaults
   (`Polynomial(2)`, `STLSQ()`).
 - Delay models support `mode="shared"` only, and `all_pairs` and `stop` do not apply.
@@ -130,6 +131,8 @@ pred = sindy.fit(context, dt).forecast(steps=64)       # times 5.0 ... 5.63
 tuned = sindy.fit(context, dt, autotune=True, objective="forecasting").forecast(steps=64)
 assert pred.x.shape == tuned.x.shape == (64, 2)
 ```
+The validation part of a 500-sample context is shorter than the default forecasting horizons
+of 250 and 500 steps; those are dropped and `sindy.fit` warns (see `model.selection.checks`).
 
 The v1 function remains as `sindy.forecasting.forecast(context, horizon, dt=...,
 kind="state" | "discrete" | "history", tune=...)`. It returns a `ContextForecast` that also

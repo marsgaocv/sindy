@@ -1,6 +1,7 @@
 # Migrating from API v1 to v2
 
-API v2 keeps the numerical algorithms and defaults; it changes names and call shapes.
+API v2 keeps the numerical algorithms and defaults; it changes names and call shapes. One later
+change of tuning defaults is listed under [Changed defaults](#changed-defaults).
 v1 names still work for one release and emit a `FutureWarning` that names the replacement,
 except where the table says "changed" (those behave differently and do not warn). To find
 remaining v1 calls, run your code with `python -W error::FutureWarning`.
@@ -64,6 +65,24 @@ The top level now has 20 names: `fit`, `save`, `load`, `SINDy`, `Polynomial`, `F
 
 The full list of moved names is `_V1` in `src/sindy/__init__.py`. The PySINDy compatibility
 layer `sindy.compat.pysindy` is unchanged.
+
+## Changed defaults
+
+Tuning (`autotune=True`, `"auto"` or candidate lists) now scores candidates by their validation
+simulation error with new default horizons. Untuned fits and every setting you pass
+explicitly are unchanged.
+
+| setting | before | now | previous behaviour |
+|---|---|---|---|
+| `objective="discovery"` (default) | error of the fitted derivatives (`criterion="derivative"`) | simulation error over 10, 25 and 50 steps (`criterion="rollout"`) | `tuning=sindy.select.Options(criterion="derivative")` |
+| `objective="forecasting"` | simulation error over 10, 25 and 50 steps | over 100, 250 and 500 steps; horizons longer than the validation data are dropped with a check message | `tuning=sindy.select.Options(horizons=(10, 25, 50))` |
+| delay models (`lags="auto"`), discrete models | simulation error over 10, 25 and 50 steps | unchanged | — |
+
+On noisy data the new discovery rule keeps weak true terms that the derivative rule dropped.
+The selection report names the criterion and horizons (`selection: objective=discovery,
+criterion=simulation error over 10/25/50 steps ("rollout"), ...`), and
+`model.selection.as_dict()` carries `"schema": 2`. Details and measurements:
+`docs/guide/selection.md`.
 
 ## Deprecation policy
 
