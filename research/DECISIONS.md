@@ -171,3 +171,26 @@ Phase C (preregistered, seeds 6401–6430; research/m8f/M8F_C_REPORT.md):
   recovery); validation-selected α +6.7 pp as an opt-in candidate; α = 0 best overall but fails
   the heat-equation guard; a units-free threshold study is needed before any change.
 Lead decisions: no default changed and nothing re-frozen; defaults await the user's decision.
+
+## D-0046 — M8f final follow-up authorized: push M8f, implement E1, PDE alpha study, versioned re-freeze (2026-12-30)
+User scope: push verified M8f (done: main d6379432fb); implement E1 (simulation error for discovery
+tuning, horizons 100/250/500 for forecasting tuning, clearer report labels; untuned fits and explicit
+settings unchanged); longer horizons for `lags="auto"` stay opt-in; no wider lag search; weak-form
+default alpha = 0.05 kept; focused development comparison of fixed vs automatically selected alpha
+with a ground-truth-free threshold procedure; one versioned re-freeze of affected development
+baselines with unaffected results verified bitwise; docs, examples, notebooks; review; push with a
+verified tag; M9 readiness report. Partial-observation gap vs linear AR recorded as a future research
+question (no new forecasting algorithm). No M9, sealed data, release or spending.
+Lead decisions:
+- E1 in `sindy.select.tune` only: `OBJECTIVES["discovery"] = "rollout"` (horizons 10/25/50, M8f-B
+  arm R) and forecasting horizons default (100, 250, 500) (arm Fl). `DEFAULT_HORIZONS` stays
+  (10, 25, 50): the delay/context paths and adapters that read it are unchanged. Default horizons
+  that do not fit the validation block are reduced as before, reported as a check (explicit ones
+  still warn).
+- Re-freeze: new protocols for the "selected" and history baselines (copies of the m8b identity
+  protocols with E1 text), run through the committed v2 registry patch (harness files stay frozen);
+  FREEZE_MANIFEST_v3 records the new runs; M7 runs and manifests stay as historical evidence. The
+  untuned "default" baseline must remain bitwise identical to M7, and every non-tuning record inside
+  the re-run protocols must be bitwise identical too.
+- PDE alpha study: preregistered, fresh development seeds 6501–6530 (smoke 9907–9909), study code
+  only.
