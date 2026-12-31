@@ -508,7 +508,8 @@ class SelectionReport:
 
     def as_dict(self) -> dict:
         return _jsonable({
-            "schema": REPORT_SCHEMA, "objective": self.objective, "criterion": self.criterion, "rule": self.rule,
+            "schema": REPORT_SCHEMA, "objective": self.objective, "criterion": self.criterion,
+            "rule": self.rule,
             "pool": [_config_dict(c) for c in self.pool], "table": self.table,
             "chosen": self.chosen, "chosen_config": self.chosen_config,
             "selection": self.selection, "split": self.split, "n_fits": self.n_fits,
@@ -1109,13 +1110,25 @@ def tune(x, dt=None, t=None, *, objective: str = "discovery", validation=None,
     short = [f for f in sp.folds if sum(s.n for s in f.train) < min_tr
              or any(sum(s.n for s in un) < min_va for un in f.valid)]
     vlen = min(sum(s.n for s in un) for f in sp.folds for un in f.valid)
+    if not short and horizons is None and objective == "forecasting":
+        # E1 defaults: keep the long horizons that still leave n_origins rollout origins per
+        # validation unit; if none do, use the short defaults (so selection never rests on a
+        # single rollout per candidate). Reported as a check.
+        fit = tuple(h for h in hz if h <= vlen - 1 - n_origins)
+        if fit != hz:
+            new_hz = fit or DEFAULT_HORIZONS
+            checks.append(f"horizons {[h for h in hz if h not in fit]} need more validation "
+                          f"data ({vlen} samples, {n_origins} rollout origins); using "
+                          f"{list(new_hz)}")
+            hz = new_hz
+            settings["horizons_used"] = list(hz)
     if not short and max(hz) > vlen - 1:
         kept = tuple(h for h in hz if h <= vlen - 1)
-        # E1: the long forecasting defaults are reduced to what the validation block holds;
-        # that is reported as a check, an explicit horizons= that does not fit still warns
-        (warn if horizons is not None else checks).append(f"horizons {[h for h in hz if h > vlen - 1]} exceed the validation length "
-                    f"({vlen} samples) and were dropped" + ("" if kept else
-                                                            f"; using horizon {vlen - 1}"))
+        # default horizons that do not fit are reported as a check, explicit ones as a warning
+        (warn if horizons is not None else checks).append(
+            f"horizons {[h for h in hz if h > vlen - 1]} exceed the validation length "
+            f"({vlen} samples) and were dropped" + ("" if kept else
+                                                    f"; using horizon {vlen - 1}"))
         hz = kept or (vlen - 1,)
         settings["horizons_used"] = list(hz)
     folds_used = len(sp.folds)
@@ -1225,9 +1238,10 @@ def _criteria_disagree(table, coefs, chosen, pool, rule, tolerance):
            if isinstance(na, int) and isinstance(nb, int) and na < nb else
            "The two criteria select different terms on this data")
     return [f"the discovery criterion chose #{chosen} ({na} active coefficients: "
-            f"{_short(_config_dict(pool[chosen]))}); the forecasting (rollout) criterion on the "
-            f"same candidates prefers #{alt} ({nb}: {_short(_config_dict(pool[alt]))}). {why}: "
-            "compare objective=\"forecasting\" and model.selection.table"]
+            f"{_short(_config_dict(pool[chosen]))}); the simulation-error (rollout) criterion "
+            f"on the same candidates prefers #{alt} ({nb}: {_short(_config_dict(pool[alt]))}). "
+            f"{why}: compare with the default criterion (omit criterion=\"derivative\") and "
+            "model.selection.table"]
 
 
 def _merge(segs, sp):

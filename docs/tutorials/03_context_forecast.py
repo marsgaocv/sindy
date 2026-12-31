@@ -57,8 +57,8 @@ print(f"batch: {len(models)} models, states {batch.x.shape}, ok = {batch.ok}, "
 # 3. autotune=True, objective="forecasting": context-internal selection (chronological
 #    train | gap | valid split of the context, rollout criterion). refit="all" refits the
 #    chosen settings on the whole context, gap included. The validation block (125 samples)
-#    is shorter than the default forecasting horizons of 250 and 500 steps, so only the
-#    100-step horizon is scored; the dropped horizons are listed in `sel.checks` (and raised
+#    cannot hold the default forecasting horizons of 250 and 500 steps with 20 rollout
+#    origins, so only the 100-step horizon is scored; the dropped horizons are listed in `sel.checks` (and raised
 #    as a UserWarning).
 tuned_model = sindy.fit(contexts[0], dt, autotune=True, objective="forecasting",
                         tuning=sindy.select.Options(refit="all"))

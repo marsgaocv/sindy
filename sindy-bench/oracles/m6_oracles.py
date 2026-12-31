@@ -514,14 +514,20 @@ def own_rule(table, col, rule, tol=0.05):
                                     i)), len(elig)
 
 
-@oracle(0.0, "tolerance rule (one validation unit; forecasting and discovery runs): the chosen "
+@oracle(0.0, "tolerance rule (one validation unit; forecasting, discovery with the derivative "
+             "criterion and discovery with the default simulation-error criterion): the chosen "
              "index equals the rule recomputed from the report table (5 % of |L_best|, floor "
              "1e-8; fewest terms, largest sparsity parameter, pool order); the fixture has "
              "several eligible candidates")
 def sel_tolerance_rule():
     bad = 0.0
+    # discovery legs: the derivative criterion pinned (pre-E1 rule) and the E1 default (rollout)
     for m, col in ((base_run(), "rollout"),
-                   (tune_weak(X_WEAK, objective="discovery", test_fraction=0.0), "derivative")):
+                   (tune_weak(X_WEAK, objective="discovery", test_fraction=0.0,
+                              criterion="derivative"), "derivative"),
+                   (tune_weak(X_WEAK, objective="discovery", test_fraction=0.0), "rollout")):
+        if m.selection.criterion != col:
+            return 1.0
         rep = m.selection
         want, n_el = own_rule(rep.table, col, "tolerance")
         bad += float(rep.rule != "tolerance") + float(rep.chosen != want) + float(n_el < 2)
@@ -533,8 +539,8 @@ def noisy_weak(level, seed=11):
     return X_WEAK + level * np.std(X_WEAK) * rng.standard_normal(X_WEAK.shape)
 
 
-@oracle(1e-12, "one-standard-error rule (4 validation blocks, 5 % noise, discovery, derivative "
-               "criterion): the "
+@oracle(1e-12, "one-standard-error rule (4 validation blocks, 5 % noise, discovery; derivative "
+               "criterion pinned, then the default simulation-error criterion): the "
                "recorded SE equals std(unit losses of best, ddof=1)/√4 and the bound, the "
                "number of eligible candidates and the chosen index equal the rule recomputed "
                "from the table (on this fixture SE and SD select different candidates)")
@@ -551,9 +557,24 @@ def sel_one_se_rule():
     u = np.asarray(t[best]["derivative_units"], dtype=float)
     se = float(np.std(u, ddof=1) / np.sqrt(u.size))
     sel = rep.selection
-    return float(rep.rule != "1se") + float(rep.chosen != want) + float(u.size != 4) + \
+    bad = float(rep.rule != "1se") + float(rep.chosen != want) + float(u.size != 4) + \
         float(sel.get("n_eligible") != n_el) + abs(float(sel["se"]) - se) / se + \
         abs(float(sel["bound"]) - (loss[best] + max(se, 1e-8))) / abs(loss[best])
+    # the same rule on the default (E1) criterion: simulation error over 10/25/50 steps
+    m2 = sindy.fit(noisy_weak(0.05), dt=DT, tune=True, objective="discovery", n_valid_blocks=4,
+                   **{**SEL_KW, "n_thresholds": 8})
+    r2 = m2.selection
+    t2 = r2.table
+    want2, n_el2 = own_rule(t2, "rollout", "1se")
+    loss2 = [r["rollout"] for r in t2]
+    best2 = min((i for i, r in enumerate(t2) if np.isfinite(loss2[i]) and r.get("failed") is None),
+                key=lambda i: (loss2[i], i))
+    u2 = np.asarray(t2[best2]["rollout_units"], dtype=float)
+    se2 = float(np.std(u2, ddof=1) / np.sqrt(u2.size))
+    s2 = r2.selection
+    return bad + float(r2.criterion != "rollout") + float(r2.rule != "1se") + \
+        float(r2.chosen != want2) + float(u2.size != 4) + float(s2.get("n_eligible") != n_el2) + \
+        abs(float(s2["se"]) - se2) / max(se2, 1e-300)
 
 
 class Stiff:

@@ -52,7 +52,7 @@ def test_u1_criteria_disagree_reports_support_difference_only():
     coefs = [[a], [b], [b]]
     msg = _sel._criteria_disagree(table, coefs, 0, pool, "tolerance", 0.05)
     assert len(msg) == 1 and "#0 (6" in msg[0] and "#1 (7" in msg[0]
-    assert 'objective="forecasting"' in msg[0]
+    assert 'omit criterion="derivative"' in msg[0]       # points to the default criterion
     # same support at a different threshold: no message
     assert _sel._criteria_disagree(table, [[b], [b], [b]], 0, pool, "tolerance", 0.05) == []
     # the rollout criterion agrees with the discovery choice: no message
@@ -63,13 +63,16 @@ def test_u1_criteria_disagree_reports_support_difference_only():
 @pytest.mark.slow
 def test_u1_noisy_discovery_tuning_warns_and_selection_is_unchanged():
     x = lorenz(2000, 0.005, noise=0.02)
+    # the diagnostic belongs to the derivative criterion (the default before E1, D-0046)
     with pytest.warns(UserWarning, match="discovery criterion chose") as rec:
-        m = sindy.fit(x, 0.005, autotune=True)
+        m = sindy.fit(x, 0.005, autotune=True,
+                      tuning=sindy.select.Options(criterion="derivative"))
     assert rec[0].filename == __file__              # points at the user's call
     rep = m.selection
     assert rep.objective == "discovery" and len(rep.checks) == 1
     assert rep.checks[0] not in rep.warnings        # frozen outputs record warnings, not checks
     assert "check: the discovery criterion" in m.summary()
+    assert "omit criterion=" in rep.checks[0]
     # the diagnostic never changes the choice: the same rule on the same table
     chosen, _ = _sel.select(rep.table, "derivative", "auto")
     assert chosen == rep.chosen

@@ -49,10 +49,11 @@ selected model.
 - **Criteria disagree** (only with `criterion="derivative"`): the simulation-error criterion,
   evaluated on the same candidates, prefers a model with different terms (for candidates with
   different libraries, a different number of terms). Compare with the default criterion.
-- **Horizons reduced**: a default horizon longer than the validation data was dropped (common
-  with `objective="forecasting"` on one short trajectory). Give more validation data, or pass
-  `Options(horizons=...)` to choose them yourself; an explicit horizon that does not fit is
-  dropped too and recorded in `model.selection.warnings`.
+- **Horizons reduced**: a default forecasting horizon was dropped because the validation data
+  cannot hold it with 20 rollout origins (common on one short trajectory); if no long horizon
+  fits, 10, 25 and 50 steps are used. Give more validation data, or pass
+  `Options(horizons=...)` to choose them yourself; an explicit horizon longer than the
+  validation data is dropped too and recorded in `model.selection.warnings`.
 - **Long rollout diverges** (delay and discrete models): validation scores only short
   rollouts (10, 25 and 50 steps by default), but the selected model diverges when simulated
   across the whole validation block. Check `forecast(...).ok` before trusting the forecasts,
@@ -212,15 +213,17 @@ output j on the training block. Both are floored at `1e-6·max + 1e-12`.
 |---|---|
 | `derivative` | mean over rows and outputs of ((Θ(x̃)ξ − ẋ_ref)/s_d,j)². ẋ_ref and x̃ come from the **fixed reference differentiation** applied to the validation segment alone. The default is `SavitzkyGolay(left=4, right=4, order=3, iwindow=True)`, a local cubic over 9 samples. It is the same target for every candidate whatever its own differentiation (§7.2: no candidate gets cleaner validation derivatives). It is O(h⁴) on clean data and has about 20× less noise variance than a central difference. `reference=` replaces it. |
 | `one_step` | one RK4 step of the candidate from every validation sample to the next (controls linear at the half step). Score: mean of ((x̂_{k+1} − x_{k+1})/s_x,j)². |
-| `rollout` | up to `n_origins=20` evenly spaced origins per unit, vectorized RK4 on the sample grid with the observed controls. At each prespecified horizon h (steps; default 10, 25, 50; horizons longer than the unit are dropped with a warning): e_h = sqrt(mean_{k≤h} mean_j ((x̂_k − x_k)/s_x,j)²), capped at `MAX_ERROR = 10`. A rollout that becomes non-finite or leaves `1e3·max|x_train|` is charged `MAX_ERROR`. Score: mean over horizons of the mean over origins. `rollout_by_horizon` and `rollout_failures` are kept. |
+| `rollout` | up to `n_origins=20` evenly spaced origins per unit, vectorized RK4 on the sample grid with the observed controls. At each prespecified horizon h (steps; default 10, 25, 50 for discovery and 100, 250, 500 for forecasting; see §4 for horizons that do not fit): e_h = sqrt(mean_{k≤h} mean_j ((x̂_k − x_k)/s_x,j)²), capped at `MAX_ERROR = 10`. A rollout that becomes non-finite or leaves `1e3·max|x_train|` is charged `MAX_ERROR`. Score: mean over horizons of the mean over origins. `rollout_by_horizon` and `rollout_failures` are kept. |
 | `stability` | training data only: `n_bootstrap=8` block-bootstrap resamples (10 contiguous row blocks, seed 0) of the training rows, refitted with the candidate's optimizer. Score: the fraction that reproduce the support exactly (`jaccard` gives the mean Jaccard index). Alone it is degenerate (the empty model is perfectly stable). It is a diagnostic or a secondary criterion. |
 | `pareto` | flag for the sparsity–accuracy frontier: not dominated in (n_terms, derivative). |
 | `aic`, `bic` (`aicc`) | Gaussian i.i.d. likelihood per output on the validation derivative residuals: AIC = Σ_j n ln(RSS_j/n) + 2k_j, BIC = Σ_j n ln(RSS_j/n) + k_j ln n (k_j = active terms of output j). Applicability rule: residuals are thinned with stride 2·reach(reference) + 1, so that under i.i.d. measurement noise no two kept residuals share a sample. AIC/BIC are reported only if the thinned residuals' lag-1 autocorrelation satisfies \|ρ₁\| ≤ 0.3 (max over outputs, averaged over units). Otherwise the value is `NaN` / `null` with `ic_applicable=False`, which is "not applicable". In practice wrong models (structured, smooth residuals) are rejected by this check, and on clean data AIC/BIC are always n/a. |
 
 ## 4. Selection rules (predeclared, recorded)
 
-`objective="discovery"` → criterion `derivative`. `objective="forecasting"` → criterion
-`rollout`. `Options(criterion=)` overrides it, and `Options(rule=)` (`"auto"`, `"1se"`, `"tolerance"`,
+Both objectives use the criterion `rollout` (simulation error): `objective="discovery"` over
+10, 25 and 50 steps, `objective="forecasting"` over 100, 250 and 500 steps. When a long forecasting
+horizon leaves fewer than `n_origins` rollout origins in a validation unit it is dropped, and if
+none is left the short horizons are used, so a candidate is never scored on a single rollout. `Options(criterion=)` overrides it, and `Options(rule=)` (`"auto"`, `"1se"`, `"tolerance"`,
 `"min"`) sets the rule.
 
 Let L_i be the criterion loss (stability: 1 − stability) and best = argmin L over candidates
@@ -352,5 +355,5 @@ observations, not general guarantees.
 - **Cost.** The default pool is 121 candidates and 1,090 fits including the bootstrap stability
   refits. Single-threaded tuning took 3–5 s with 1,000–2,000 training samples and 9–16 s with
   5,000. Use `tuning=sindy.select.Options(n_bootstrap=0)` when the stability column is not
-  needed (122 fits). With the rollout criterion (forecasting) the chosen candidate does not
-  change. Tuning of maps runs no stability refits.
+  needed (122 fits). With the rollout criterion (the default for both objectives) the chosen
+  candidate does not change. Tuning of maps runs no stability refits.

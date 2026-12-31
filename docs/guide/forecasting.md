@@ -131,8 +131,9 @@ pred = sindy.fit(context, dt).forecast(steps=64)       # times 5.0 ... 5.63
 tuned = sindy.fit(context, dt, autotune=True, objective="forecasting").forecast(steps=64)
 assert pred.x.shape == tuned.x.shape == (64, 2)
 ```
-The validation part of a 500-sample context is shorter than the default forecasting horizons
-of 250 and 500 steps; those are dropped and `sindy.fit` warns (see `model.selection.checks`).
+The validation part of a 500-sample context cannot hold the default forecasting horizons of 250
+and 500 steps with 20 rollout origins; those are dropped and `sindy.fit` warns (see
+`model.selection.checks`). If no long horizon fits, 10, 25 and 50 steps are used.
 
 The v1 function remains as `sindy.forecasting.forecast(context, horizon, dt=...,
 kind="state" | "discrete" | "history", tune=...)`. It returns a `ContextForecast` that also

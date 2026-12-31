@@ -2,7 +2,7 @@
 
 For every case that compare_runs.py reports as different, open both output.npz files and list
 the differing arrays; for JSON-valued arrays (m6c_json, selection records) descend into the JSON
-and list the differing top-level keys / arms. Writes a JSON summary and prints a table.
+and list every differing leaf path (full depth, timing keys ignored as in compare_runs). Writes a JSON summary and prints a table.
 Usage: e1_refreeze_diff.py COMPARE_JSON RUN_A RUN_B OUT_JSON
 """
 import collections
@@ -17,13 +17,20 @@ def _load(run, work):
     return np.load(Path(run) / "work" / work / "artifacts" / "output.npz", allow_pickle=False)
 
 
-def _json_paths(a, b, prefix="", depth=0, out=None):
-    """Paths (up to depth 2) at which two JSON values differ."""
+def _json_paths(a, b, ignore, prefix="", out=None):
+    """Every leaf path at which two JSON values differ (full depth); keys in `ignore` (the
+    timing keys that compare_runs.py --ignore-metadata also ignores) are skipped at any depth."""
     out = [] if out is None else out
-    if isinstance(a, dict) and isinstance(b, dict) and depth < 2:
+    if isinstance(a, dict) and isinstance(b, dict):
         for k in sorted(set(a) | set(b)):
+            if k in ignore:
+                continue
             if a.get(k, "<missing>") != b.get(k, "<missing>"):
-                _json_paths(a.get(k), b.get(k), f"{prefix}{k}/", depth + 1, out)
+                _json_paths(a.get(k), b.get(k), ignore, f"{prefix}{k}/", out)
+    elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        for i, (u, v) in enumerate(zip(a, b)):
+            if u != v:
+                _json_paths(u, v, ignore, f"{prefix}[]/", out)
     elif a != b:
         out.append(prefix.rstrip("/") or "<root>")
     return out
@@ -31,6 +38,7 @@ def _json_paths(a, b, prefix="", depth=0, out=None):
 
 def main(cmp_path, run_a, run_b, out_path):
     cmp = json.load(open(cmp_path))
+    ignore = {"latency", "timings", "tune_wall_s", "wall_time"}      # timing only; settings shown
     arrays, paths, by_task = collections.Counter(), collections.Counter(), collections.Counter()
     n_diff = 0
     examples = {}
@@ -49,7 +57,7 @@ def main(cmp_path, run_a, run_b, out_path):
                     ja, jb = json.loads(str(a[arr])), json.loads(str(b[arr]))
                 except ValueError:
                     continue
-                for q in _json_paths(ja, jb):
+                for q in sorted(set(_json_paths(ja, jb, ignore))):
                     paths[f"{arr}:{q}"] += 1
                     examples.setdefault(f"{arr}:{q}", cid)
     out = {"n_cases": cmp["n_cases"], "n_match": cmp["n_match"], "n_differ": n_diff,

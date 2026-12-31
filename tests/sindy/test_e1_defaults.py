@@ -56,7 +56,7 @@ def test_explicit_pre_e1_settings_reproduce_the_previous_package():
             _numerics().assert_close_to_scale({k: got[k]}, {k: ref[k]}, rtol=1e-8)
 
 
-def test_untuned_fit_is_unchanged_bitwise():
+def test_untuned_fit_is_unchanged():
     ref = np.load(DATA / "e1_reference.npz")
     t, x = gen._data()
     got = _fit(x, 0.01).coefficients()
@@ -98,9 +98,13 @@ def test_default_horizons_too_long_are_reduced_with_a_check_not_a_warning():
     xs = x[:600]                         # internal split: validation block ~150 samples
     m = _fit(xs, 0.01, autotune=True, objective="forecasting")
     r = m.selection
-    assert r.settings["horizons_used"] == [100]
-    assert any("exceed the validation length" in c for c in r.checks)
-    assert not any("exceed the validation length" in w for w in r.warnings)
+    assert r.settings["horizons_used"] == [100]          # 150 samples: 100 + 20 origins fit
+    assert any("need more validation data" in c for c in r.checks)
+    assert not r.warnings
+    # too short for any long horizon with 20 origins: the short defaults, never one rollout
+    r3 = _fit(x[:400], 0.01, autotune=True, objective="forecasting").selection
+    assert r3.settings["horizons_used"] == [10, 25, 50]
+    assert all(m >= 20 for m in (row.get("rollout_members") or 20 for row in r3.table))
     r2 = _fit(xs, 0.01, autotune=True, objective="forecasting",
               tuning=Options(horizons=(100, 250, 500))).selection
     assert any("exceed the validation length" in w for w in r2.warnings)

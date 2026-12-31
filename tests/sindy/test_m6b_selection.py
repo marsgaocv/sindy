@@ -388,7 +388,7 @@ def test_criteria_compare_on_one_pool():
     r = m.selection
     assert r.split["n_units"] == 3 and r.rule == "1se"
     picks = {c: sel.select(r, c)[0] for c in sel.CRITERIA}
-    assert picks["derivative"] == r.chosen
+    assert r.criterion == "rollout" and picks[r.criterion] == r.chosen
     assert all(p is None or 0 <= p < len(r.pool) for p in picks.values())
     row = r.table[r.chosen]
     assert len(row["derivative_units"]) == 3 and len(row["rollout_by_horizon"]) == 2
