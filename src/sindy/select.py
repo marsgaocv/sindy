@@ -1349,7 +1349,7 @@ def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons=N
     base = {"kind": kind, "lags": base_l if kind == "history" else None,
             "library": _params(lib0), "optimizer": _params(opt0),
             "sparsity": _sparsity_param(opt0), "base": True}
-    if s != 1:
+    if s != 1 and base_l > 1:           # a one-lag window has no spacing
         base["lag_step"] = s
     split_d = sp.as_dict()
     split_d["describe"] = sp.describe()
@@ -1407,7 +1407,7 @@ def _tune_map(context, kind, dt, u, lags, library, optimizer, fit_kw, horizons=N
                 c = {"kind": kind, "lags": L if kind == "history" else None,
                      "library": _params(lib), "optimizer": _params(opt),
                      "sparsity": _sparsity_param(opt)}
-                if s != 1:
+                if s != 1 and kind == "history" and L > 1:
                     c["lag_step"] = s
                 k = repr((c["lags"], c["library"], c["optimizer"]))
                 if k not in seen:

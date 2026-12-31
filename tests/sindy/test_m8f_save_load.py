@@ -117,16 +117,15 @@ def test_custom_function_library_inside_a_pde_library(tmp_path):
         sindy.load(p, library=sindy.PDELibrary(g, method="spectral"))
 
 
-def test_ode_files_are_version_3_and_old_files_still_load(tmp_path):
+def test_ode_files_stay_version_2_and_old_files_still_load(tmp_path):
     t = np.linspace(0, 5, 501)
     m = sindy.fit(np.c_[np.exp(-t), np.exp(-2 * t)], t)
     doc = sio.to_dict(m)
-    assert doc["format_version"] == 3 and doc["pde"] is None and doc["kind"] == "continuous"
+    assert doc["format_version"] == 2 and "pde" not in doc and doc["kind"] == "continuous"
     m2 = sindy.load(sindy.save(m, tmp_path / "m.json"))
     assert np.array_equal(m2.coefficients(), m.coefficients())
-    v2 = dict(doc, format_version=2)
-    v2.pop("pde")
-    assert np.array_equal(sio.from_dict(v2).coefficients(), m.coefficients())
+    v3 = dict(doc, format_version=3, pde=None)        # a version-3 file of a plain model
+    assert np.array_equal(sio.from_dict(v3).coefficients(), m.coefficients())
     v1 = sindy.load(DATA / "model_v1_m3.json")
     assert np.array_equal(v1.coefficients(), np.load(DATA / "model_v1_m3_expected_coef.npy"))
     with pytest.raises(ValueError, match=r"reads \[1, 2, 3\]"):

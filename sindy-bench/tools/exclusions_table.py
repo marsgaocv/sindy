@@ -32,7 +32,7 @@ EXTRA = [
      "one `PDELibrary`/`WeakPDELibrary` with `function_library=` for the pointwise terms",
      "docs/pde.md; replay 20261228-022319: 3 failures, category (b)"),
     ("—", "forecasting a PDE model or its rollout helpers (`forecast`, `rhs`, `rollout_error`); "
-     "`simulate` on a grid with a non-periodic axis (M8f: `simulate(u0, t)` integrates PDE models "
+     "`simulate` on a grid with a non-periodic axis (`simulate(u0, t)` integrates PDE models "
      "on periodic grids by the method of lines)",
      "unsupported combination", "boundary conditions are not part of the fitted model; "
      "forecasting fields is not implemented",
@@ -97,7 +97,7 @@ EXTRA = [
      "`ValueError`; a continuous model `sindy.fit(x, t)` and `simulate(x0, t)`",
      "docs/guide/forecasting.md"),
     ("PR-17 (M6 models)", "`sindy.save` of DirectForecaster, baselines, and of `model.selection` "
-     "(M8f: delay and PDE models are saved, format version 3)", "deferred", "not serialized yet",
+     "(delay and PDE models are saved, format version 3)", "deferred", "not serialized yet",
      "refit from the recorded configuration (`model.selection.chosen_config`)",
      "docs/guide/saving.md"),
     # ---- M7 freeze (D-0031; review M7-R4): a former exclusion now provided by the compat layer

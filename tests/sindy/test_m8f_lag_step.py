@@ -22,41 +22,67 @@ numerics = importlib.util.module_from_spec(_nspec)
 _nspec.loader.exec_module(numerics)
 
 
-def _close_json(a, b, rtol):
+# Cross-platform criterion (another libm or OpenBLAS kernel; research/m8d/CI_NUMERICS_DIAGNOSIS.md).
+# Arrays: within CROSS_RTOL of each array's channel scale. Measured on the reference host with the
+# Haswell and Sandybridge OpenBLAS kernels: largest differences 3.3e-10 and 5.4e-10 of channel scale
+# (200-step delay rollouts amplify ulp-level coefficient differences), so 1e-8 leaves a ~19x margin
+# and is still scientifically negligible; a 1e-7 perturbation of the reference is rejected (negative
+# control below). Not yet measured with another libm (glibc >= 2.28); this test is Standard-suite
+# only, which is defined on the reference environment. Report fields: discrete
+# values (indices, lags, pool, term counts, flags, strings) exactly; floats within
+# CROSS_RTOL * |reference| + SCORE_ATOL, where SCORE_ATOL = 1e-10 covers validation scores at the
+# noise floor (~1e-12 on these O(1) series; measured differences up to 1.6e-12).
+CROSS_RTOL = 1e-8
+SCORE_ATOL = 1e-10
+
+
+def _close_json(a, b):
     if isinstance(a, dict):
         assert isinstance(b, dict) and a.keys() == b.keys()
         for k in a:
-            _close_json(a[k], b[k], rtol)
+            _close_json(a[k], b[k])
     elif isinstance(a, list):
         assert isinstance(b, list) and len(a) == len(b)
         for u, v in zip(a, b):
-            _close_json(u, v, rtol)
+            _close_json(u, v)
     elif isinstance(a, float) and isinstance(b, float):
-        assert b == pytest.approx(a, rel=rtol, abs=1e-12)
+        assert abs(a - b) <= CROSS_RTOL * abs(a) + SCORE_ATOL, (a, b)
     else:
         assert a == b
 
 
-@pytest.mark.standard
-def test_default_reproduces_the_previous_package():
-    """Bit for bit on the reference numerical environment. Elsewhere (another libm or OpenBLAS
-    kernel, research/m8d/CI_NUMERICS_DIAGNOSIS.md) the same outputs within 1e-9 relative: these
-    systems are not chaotic, so ulp-level differences stay many orders below that bound."""
-    ref = np.load(DATA / "m8f_reference.npz")
-    got = gen.cases()
-    assert set(got) == set(ref.files)
-    exact = numerics.is_reference()
-    for k in ref.files:
+def _assert_matches_reference(ref, got, exact):
+    assert set(got) == set(ref)
+    for k in ref:
         if k in ("auto_report", "tuned_report"):
             a, b = json.loads(str(ref[k])), json.loads(str(got[k]))
             if exact:
                 assert a == b
             else:
-                _close_json(a, b, 1e-9)
+                _close_json(a, b)
         elif exact:
             assert np.array_equal(ref[k], got[k]), k
         else:
-            np.testing.assert_allclose(got[k], ref[k], rtol=1e-9, atol=1e-12, err_msg=k)
+            numerics.assert_close_to_scale({k: got[k]}, {k: ref[k]}, rtol=CROSS_RTOL)
+
+
+@pytest.mark.standard
+def test_default_reproduces_the_previous_package():
+    """Bit for bit on the reference numerical environment; elsewhere within the measured
+    cross-platform criterion above."""
+    ref = np.load(DATA / "m8f_reference.npz")
+    got = gen.cases()
+    _assert_matches_reference({k: ref[k] for k in ref.files}, got, numerics.is_reference())
+
+
+def test_cross_platform_criterion_rejects_a_perturbed_reference():
+    """Negative control: arrays off by 1e-7 relative (10x the bound) fail the tolerance branch."""
+    ref = np.load(DATA / "m8f_reference.npz")
+    arrays = {k: ref[k] for k in ref.files if k not in ("auto_report", "tuned_report")}
+    bad = {k: v * (1 + 1e-7) for k, v in arrays.items()}
+    with pytest.raises(AssertionError):
+        _assert_matches_reference(arrays, bad, exact=False)
+    _assert_matches_reference(arrays, dict(arrays), exact=False)
 
 
 def _series(n=800, dt=0.02):
@@ -155,7 +181,7 @@ def test_auto_searches_only_the_lag_count():
     lags_b = sorted({c["lags"] for c in b.selection.pool})
     assert lags_a == lags_b
     assert len(a.selection.pool) == len(b.selection.pool)
-    assert all(c["lag_step"] == 3 for c in b.selection.pool)
+    assert all(c.get("lag_step") == (3 if c["lags"] > 1 else None) for c in b.selection.pool)
     assert all("lag_step" not in c for c in a.selection.pool)
     assert b.lag_step == 3 and b.selection.settings["lag_step"] == 3
     assert "lag_step" not in a.selection.settings

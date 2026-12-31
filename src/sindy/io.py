@@ -21,6 +21,7 @@ from . import differentiation as _diff
 from . import libraries as _lib
 from . import optimizers as _opt
 from .model import DiscreteSINDy, FitStatus, SINDy
+from .pde import _is_pde_library
 
 FORMAT = "sindy-model"
 FORMAT_VERSION = 3
@@ -63,8 +64,9 @@ def to_dict(model) -> dict:
     grid = f.get("grid")
     st = f["status"]
     n_in = len(f["feature_names"]) + len(f["control_names"])
-    return _jsonable({
-        "format": FORMAT, "format_version": FORMAT_VERSION,
+    doc = _jsonable({
+        # plain ODE/map models keep format version 2, readable by earlier releases
+        "format": FORMAT, "format_version": FORMAT_VERSION if grid is not None else 2,
         "kind": model.kind,
         "mode": f["mode"],
         "library": model.library.params(),
@@ -91,6 +93,9 @@ def to_dict(model) -> dict:
                      "periodic": list(grid.periodic), "names": list(grid.names)},
             "field": f.get("field")},
     })
+    if grid is None:                     # format version 2 content exactly
+        del doc["pde"]
+    return doc
 
 
 def _delay_dict(model) -> dict:
@@ -99,6 +104,7 @@ def _delay_dict(model) -> dict:
     doc = to_dict(model._fitted())
     e = model._m("ends")
     doc["kind"] = "delay"
+    doc["format_version"] = FORMAT_VERSION
     doc["delay"] = _jsonable({
         "lags": model.lags, "lag_step": model.lag_step, "window": WINDOW,
         "window_rows": model.window_rows, "dt": model._m("dt"), "names": model._m("names"),
@@ -240,7 +246,7 @@ def from_dict(doc: dict, library=None, differentiation=None):
         g = pde["grid"]
         grid = Grid(*[np.array(c, dtype=np.float64) for c in g["coords"]],
                     periodic=g["periodic"], names=g["names"])
-    field_lib = grid is not None and (hasattr(lib, "transform_field") or hasattr(lib, "weak_rows"))
+    field_lib = grid is not None and _is_pde_library(lib)
     want = lib.terms(len(names), grid.ndim) if field_lib else lib.terms(len(names) + len(cnames))
     if want != terms:
         raise ValueError("library terms do not match the saved term list (order or content)")
@@ -299,7 +305,7 @@ def _delay_model(inner, dd):
 
 
 def _check_probe(lib, probe, n_in, grid=None):
-    flat = grid is not None and (hasattr(lib, "transform_field") or hasattr(lib, "weak_rows"))
+    flat = grid is not None and _is_pde_library(lib)
     want = np.array([float(v) for v in probe] if flat else
                     [[float(v) for v in row] for row in probe], dtype=np.float64)
     got = _probe(lib, n_in, grid)

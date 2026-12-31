@@ -69,7 +69,7 @@ sindy.save(model, "heat.json")                 # PDE models can be saved and rel
   happens at a boundary, so a non-periodic grid raises a `ValueError` instead of guessing. For
   other boundary conditions, integrate `model(field)` with `scipy.integrate.solve_ivp` and impose
   them yourself. A library without spatial derivatives (applied pointwise) needs no boundary.
-* **Integrator.** The default is `method="RK45"`, `rtol=1e-6`, `atol=1e-8`; any `solve_ivp` method
+* **Integrator.** The default is `method="RK45"`, `rtol=1e-6`, `atol=1e-8` (`atol` is absolute: for fields much smaller than 1, pass a smaller `atol`); any `solve_ivp` method
   or `"rk4"` and other tolerances can be passed. Stiff problems (strong diffusion on fine grids)
   integrate faster with `method="BDF"` or `"Radau"`, which build a dense Jacobian (memory grows
   with the square of the number of grid values). As for ODE models, a solver failure or
